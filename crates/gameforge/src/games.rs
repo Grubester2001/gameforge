@@ -13,6 +13,7 @@ pub mod entry_board;
 pub mod freecell;
 pub mod go_fish;
 pub mod hanoi;
+pub mod hearts;
 pub mod klondike;
 pub mod lights_out;
 pub mod mancala;

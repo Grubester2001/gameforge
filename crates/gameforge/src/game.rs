@@ -23,6 +23,7 @@ use crate::games::dots_and_boxes::{self, DotsAndBoxesGame};
 use crate::games::freecell::FreeCellGame;
 use crate::games::go_fish::GoFishGame;
 use crate::games::hanoi::HanoiGame;
+use crate::games::hearts::HeartsGame;
 use crate::games::klondike::KlondikeGame;
 use crate::games::lights_out::LightsOutGame;
 use crate::games::mancala::MancalaGame;
@@ -83,6 +84,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::GoFish => Box::new(GoFishGame::new(random_seed(), 2)),
         GameId::CrazyEights => Box::new(CrazyEightsGame::new(random_seed(), 2)),
         GameId::Blackjack => Box::new(BlackjackGame::new(random_seed())),
+        GameId::Hearts => Box::new(HeartsGame::new(random_seed())),
         GameId::Minesweeper => Box::new(MinesweeperGame::new(random_seed(), BoardConfig::BEGINNER)),
         GameId::TicTacToe => Box::new(TicTacToeGame::new(random_seed(), Opponent::default())),
         GameId::Sudoku => Box::new(SudokuGame::new(Level::Easy, random_seed())),

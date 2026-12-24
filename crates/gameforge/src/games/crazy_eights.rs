@@ -250,6 +250,7 @@ mod tests {
     use gameforge_core::cards::Card;
 
     use super::*;
+    use crate::seat_table::hand_cards;
 
     fn harness(game: CrazyEightsGame) -> Harness<'static, CrazyEightsGame> {
         Harness::builder()
@@ -287,7 +288,10 @@ mod tests {
         let layout = harness.state().layout.clone().expect("laid out");
         let card = harness.state().game.hand(0)[index];
 
-        click(&mut harness, layout.hand_cards(7)[index].center());
+        click(
+            &mut harness,
+            hand_cards(layout.hand, layout.card, 7)[index].center(),
+        );
 
         assert_eq!(harness.state().game.top(), Some(card));
         assert_eq!(harness.state().game.hand(0).len(), 6);

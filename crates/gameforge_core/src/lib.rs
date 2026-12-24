@@ -20,6 +20,7 @@ pub mod entry;
 pub mod freecell;
 pub mod go_fish;
 pub mod hanoi;
+pub mod hearts;
 mod help;
 pub mod klondike;
 pub mod lights_out;

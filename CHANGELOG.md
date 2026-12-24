@@ -8,6 +8,13 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Hearts is playable against three computers: passing left, right, across and holding in
+  turn, the 2 of clubs opening, no points on the first trick, hearts broken before they
+  lead, the queen of spades, shooting the moon, and a game to 100. Legal cards rise, a
+  refused card is explained, and each finished trick stays on view with who took it.
+  The computers pass the queen and high spades, duck under the winning card and shed
+  the queen when void. The seat table's panel and hand painting are now free functions,
+  so tables laid out differently can share them.
 - Blackjack is playable from a four-deck shoe with a $1000 bank: bets in steps of $10,
   hit, stand, double and split (up to four hands, split Aces take one card), a dealer
   who checks for blackjack and stands on every 17, 3 to 2 blackjacks, and Reset bank

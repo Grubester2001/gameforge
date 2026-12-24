@@ -101,9 +101,8 @@ impl SeatLayout {
                 .min(MAX_CARD_WIDTH),
         );
         let margin = card.x * 0.2;
-        // Room for the title line, the face-down cards, the panel padding and the margin.
-        let seat_height =
-            caption_size(card) * 1.4 + card.y * SEAT_CARD_SCALE + SEAT_PADDING * 3.0 + margin;
+        // The panel plus the margin it is shrunk by.
+        let seat_height = seat_panel_height(card) + margin;
         let computers = players.saturating_sub(1).max(1);
         #[allow(clippy::cast_precision_loss)] // a table has a handful of seats
         let seat_width = area.width() / computers as f32;
@@ -115,7 +114,7 @@ impl SeatLayout {
                     .shrink(margin / 2.0)
             })
             .collect();
-        let hand_top = area.bottom() - card.y * (1.0 + LIFT) - 24.0;
+        let hand_top = area.bottom() - hand_height(card);
         let middle_top = area.top() + seat_height + margin;
         let stock = Rect::from_min_size(pos2(area.left() + margin, middle_top), card);
         let pile = stock.translate(vec2(card.x * 1.3, 0.0));
@@ -141,30 +140,10 @@ impl SeatLayout {
         FontId::proportional(caption_size(self.card))
     }
 
-    /// Rectangles of the cards in a hand of `count`, left to right, not raised.
-    #[must_use]
-    pub fn hand_cards(&self, count: usize) -> Vec<Rect> {
-        let room = self.hand.width() - self.card.x;
-        #[allow(clippy::cast_precision_loss)] // a hand holds at most 52 cards
-        let step = (self.card.x * 0.6).min(room / count.saturating_sub(1).max(1) as f32);
-        let top = self.hand.top() + self.card.y * LIFT;
-        (0..count)
-            .map(|index| {
-                #[allow(clippy::cast_precision_loss)]
-                let left = self.hand.left() + index as f32 * step;
-                Rect::from_min_size(pos2(left, top), self.card)
-            })
-            .collect()
-    }
-
     /// Index of the card in a hand of `count` under `pos`; the rightmost card wins overlaps.
     #[must_use]
     pub fn hand_card_at(&self, count: usize, pos: Pos2) -> Option<usize> {
-        // Raised cards stick up above their resting place, so accept clicks there too.
-        let lift = vec2(0.0, self.card.y * LIFT);
-        self.hand_cards(count)
-            .iter()
-            .rposition(|rect| rect.contains(pos) || rect.translate(-lift).contains(pos))
+        hand_card_at(self.hand, self.card, count, pos)
     }
 
     /// The computer seat whose panel contains `pos`.
@@ -176,42 +155,10 @@ impl SeatLayout {
             .map(|index| index + 1)
     }
 
-    /// Paint a computer seat's panel: `title`, then `cards` face-down cards.
-    ///
-    /// # Arguments
-    ///
-    /// * `ui` - Where to draw.
-    /// * `seat` - The seat, 1 or more.
-    /// * `title` - Name and status, such as "Computer 2    Books: 1 Q".
-    /// * `cards` - How many cards the seat holds.
-    /// * `highlighted` - Draw the border in [`HIGHLIGHT`], for the seat to play or to pick.
+    /// Paint a computer seat's panel; see [`paint_seat_panel`].
     pub fn paint_seat(&self, ui: &Ui, seat: usize, title: &str, cards: usize, highlighted: bool) {
-        let Some(&rect) = self.seats.get(seat.wrapping_sub(1)) else {
-            return;
-        };
-        let painter = ui.painter();
-        let border = if highlighted {
-            HIGHLIGHT
-        } else {
-            ui.visuals().weak_text_color()
-        };
-        painter.rect_stroke(rect, 6.0, Stroke::new(1.5, border), StrokeKind::Inside);
-        painter.text(
-            rect.left_top() + vec2(SEAT_PADDING, SEAT_PADDING),
-            Align2::LEFT_TOP,
-            title,
-            self.font(),
-            ui.visuals().text_color(),
-        );
-        let small = self.card * SEAT_CARD_SCALE;
-        let room = rect.width() - small.x - SEAT_PADDING * 2.0;
-        #[allow(clippy::cast_precision_loss)] // at most 52 cards
-        let step = (small.x * 0.3).min(room / cards.saturating_sub(1).max(1) as f32);
-        for index in 0..cards {
-            #[allow(clippy::cast_precision_loss)]
-            let min = rect.left_bottom()
-                + vec2(SEAT_PADDING + index as f32 * step, -small.y - SEAT_PADDING);
-            paint_card_back(painter, Rect::from_min_size(min, small));
+        if let Some(&rect) = self.seats.get(seat.wrapping_sub(1)) {
+            paint_seat_panel(ui, rect, self.card, title, (cards, highlighted));
         }
     }
 
@@ -249,8 +196,7 @@ impl SeatLayout {
         }
     }
 
-    /// Fan your `cards` along the bottom, raising each card for which `raised` is true, and
-    /// write `caption` beneath them.
+    /// Fan your `cards` along the bottom; see [`paint_hand`].
     pub fn paint_hand(
         &self,
         ui: &Ui,
@@ -258,24 +204,127 @@ impl SeatLayout {
         raised: impl Fn(Card) -> bool,
         caption: &str,
     ) {
-        let painter = ui.painter();
-        let lift = vec2(0.0, -self.card.y * LIFT);
-        for (rect, &card) in self.hand_cards(cards.len()).iter().zip(cards) {
-            let rect = if raised(card) {
-                rect.translate(lift)
-            } else {
-                *rect
-            };
-            paint_card_face(painter, rect, card);
-        }
-        painter.text(
-            self.hand.left_bottom(),
-            Align2::LEFT_BOTTOM,
-            caption,
-            self.font(),
-            ui.visuals().text_color(),
-        );
+        paint_hand(ui, (self.hand, self.card), cards, raised, caption);
     }
+}
+
+/// Rectangles of the cards in a hand of `count` fanned across `area`, left to right, not
+/// raised. Cards overlap more as the hand grows, so it always fits.
+#[must_use]
+pub fn hand_cards(area: Rect, card: Vec2, count: usize) -> Vec<Rect> {
+    let room = area.width() - card.x;
+    #[allow(clippy::cast_precision_loss)] // a hand holds at most 52 cards
+    let step = (card.x * 0.6).min(room / count.saturating_sub(1).max(1) as f32);
+    let top = area.top() + card.y * LIFT;
+    (0..count)
+        .map(|index| {
+            #[allow(clippy::cast_precision_loss)]
+            let left = area.left() + index as f32 * step;
+            Rect::from_min_size(pos2(left, top), card)
+        })
+        .collect()
+}
+
+/// Index of the card under `pos` in a hand of `count` fanned across `area`; the rightmost
+/// card wins overlaps, and a raised card answers above its resting place too.
+#[must_use]
+pub fn hand_card_at(area: Rect, card: Vec2, count: usize, pos: Pos2) -> Option<usize> {
+    let lift = vec2(0.0, card.y * LIFT);
+    hand_cards(area, card, count)
+        .iter()
+        .rposition(|rect| rect.contains(pos) || rect.translate(-lift).contains(pos))
+}
+
+/// Paint a computer seat's panel: a border, `title`, and the seat's cards face down.
+///
+/// # Arguments
+///
+/// * `ui` - Where to draw.
+/// * `rect` - The panel.
+/// * `card` - Size of a full card; the panel shows them smaller.
+/// * `title` - Name and status, such as "Computer 2    Books: 1 Q".
+/// * `(cards, highlighted)` - How many cards the seat holds, and whether to draw the border
+///   in [`HIGHLIGHT`] for the seat to play or to pick.
+pub fn paint_seat_panel(
+    ui: &Ui,
+    rect: Rect,
+    card: Vec2,
+    title: &str,
+    (cards, highlighted): (usize, bool),
+) {
+    let painter = ui.painter();
+    let border = if highlighted {
+        HIGHLIGHT
+    } else {
+        ui.visuals().weak_text_color()
+    };
+    painter.rect_stroke(rect, 6.0, Stroke::new(1.5, border), StrokeKind::Inside);
+    painter.text(
+        rect.left_top() + vec2(SEAT_PADDING, SEAT_PADDING),
+        Align2::LEFT_TOP,
+        title,
+        FontId::proportional(caption_size(card)),
+        ui.visuals().text_color(),
+    );
+    let small = card * SEAT_CARD_SCALE;
+    let room = rect.width() - small.x - SEAT_PADDING * 2.0;
+    #[allow(clippy::cast_precision_loss)] // at most 52 cards
+    let step = (small.x * 0.3).min(room / cards.saturating_sub(1).max(1) as f32);
+    for index in 0..cards {
+        #[allow(clippy::cast_precision_loss)]
+        let min =
+            rect.left_bottom() + vec2(SEAT_PADDING + index as f32 * step, -small.y - SEAT_PADDING);
+        paint_card_back(painter, Rect::from_min_size(min, small));
+    }
+}
+
+/// Height of a seat panel for cards of size `card`: the title line, the face-down cards and
+/// the padding.
+#[must_use]
+pub fn seat_panel_height(card: Vec2) -> f32 {
+    caption_size(card) * 1.4 + card.y * SEAT_CARD_SCALE + SEAT_PADDING * 3.0
+}
+
+/// Fan `cards` across a hand area, raising each card for which `raised` is true, and write
+/// `caption` beneath them.
+///
+/// # Arguments
+///
+/// * `ui` - Where to draw.
+/// * `(area, card)` - The hand's strip and the size of one card.
+/// * `cards` - The cards, left to right.
+/// * `raised` - Which cards stand out, such as the playable ones.
+/// * `caption` - A line under the hand, such as the score.
+pub fn paint_hand(
+    ui: &Ui,
+    (area, card): (Rect, Vec2),
+    cards: &[Card],
+    raised: impl Fn(Card) -> bool,
+    caption: &str,
+) {
+    let painter = ui.painter();
+    let lift = vec2(0.0, -card.y * LIFT);
+    for (rect, &face) in hand_cards(area, card, cards.len()).iter().zip(cards) {
+        let rect = if raised(face) {
+            rect.translate(lift)
+        } else {
+            *rect
+        };
+        paint_card_face(painter, rect, face);
+    }
+    painter.text(
+        area.left_bottom(),
+        Align2::LEFT_BOTTOM,
+        caption,
+        FontId::proportional(caption_size(card)),
+        ui.visuals().text_color(),
+    );
+}
+
+/// Height of a hand strip for cards of size `card`: a raised card plus the caption.
+#[must_use]
+pub fn hand_height(card: Vec2) -> f32 {
+    card.y * (1.0 + LIFT) + 24.0
 }
 
 #[cfg(test)]
@@ -294,7 +343,7 @@ mod tests {
         assert!(layout.pile.left() > layout.stock.right());
         assert!(layout.log.left() > layout.pile.right());
         assert!(layout.hand.top() > layout.stock.bottom());
-        let cards = layout.hand_cards(20);
+        let cards = hand_cards(layout.hand, layout.card, 20);
         assert!(
             cards
                 .last()
@@ -305,7 +354,7 @@ mod tests {
     #[test]
     fn hit_testing_finds_the_top_card_and_the_seat() {
         let layout = SeatLayout::new(Rect::from_min_size(Pos2::ZERO, vec2(900.0, 600.0)), 3);
-        let cards = layout.hand_cards(5);
+        let cards = hand_cards(layout.hand, layout.card, 5);
 
         assert_eq!(layout.hand_card_at(5, cards[4].center()), Some(4));
         assert_eq!(

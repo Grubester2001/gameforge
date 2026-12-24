@@ -224,6 +224,7 @@ mod tests {
     use gameforge_core::cards::{Card, Suit};
 
     use super::*;
+    use crate::seat_table::hand_cards;
 
     fn harness(game: GoFishGame) -> Harness<'static, GoFishGame> {
         Harness::builder()
@@ -247,7 +248,8 @@ mod tests {
     fn with_one_opponent_clicking_a_card_asks_for_its_rank() {
         let mut harness = harness(GoFishGame::new(1, 2));
         harness.step();
-        let first = layout(&harness).hand_cards(7)[0].center();
+        let table = layout(&harness);
+        let first = hand_cards(table.hand, table.card, 7)[0].center();
 
         click(&mut harness, first);
 
@@ -270,7 +272,10 @@ mod tests {
         harness.step();
         let table = layout(&harness);
 
-        click(&mut harness, table.hand_cards(7)[0].center());
+        click(
+            &mut harness,
+            hand_cards(table.hand, table.card, 7)[0].center(),
+        );
         assert!(harness.state().selected.is_some());
         let asked_before = harness.state().game.events().len();
         click(&mut harness, table.seats[1].center());

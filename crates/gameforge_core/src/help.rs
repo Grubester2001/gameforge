@@ -295,8 +295,18 @@ pub(crate) const HEARTS: HelpContent = HelpContent {
         "Follow the suit that was led if you can; otherwise play any card.",
         "The highest card of the led suit wins the trick, and its winner leads next.",
         "Hearts cannot be led until a heart has been played, unless you hold only hearts.",
+        "No hearts or queen of spades may be played on the first trick, unless you hold \
+         nothing else.",
     ],
-    controls: &[],
+    controls: &[
+        "To pass, click three cards (they rise), then press the Pass button above the table. \
+         Click a raised card again to put it back.",
+        "On your turn, the cards you may play are raised. Click one to play it.",
+        "The status bar explains why a card is not allowed.",
+        "Each panel shows a player's score and, in brackets, the points taken this hand.",
+        "The finished trick stays on the table for a moment, captioned with who took it.",
+        "Press Next hand when a hand is scored.",
+    ],
     scoring: &[
         "Each heart you take scores 1 point, and the queen of spades scores 13.",
         "Shooting the moon: take all 13 hearts and the queen of spades, and every other player \
