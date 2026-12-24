@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+# Shared metadata: member crates opt in with `field.workspace = true`.
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+authors = ["Brandon Graeber"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/BrandonG2001/gameforge"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+
+# Release builds: whole-program optimization and a stripped, smaller binary.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true

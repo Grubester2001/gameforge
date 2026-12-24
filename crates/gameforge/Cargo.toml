@@ -1,0 +1,24 @@
+[package]
+name = "gameforge"
+description = "A command center for classic card, board and brain games."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+eframe = "0.38.1"
+gameforge_core = { version = "0.1.0", path = "../gameforge_core" }
+
+[dev-dependencies]
+egui_kittest = { version = "0.38.1", features = ["eframe"] }
+
+# Only used by build.rs to embed the Windows executable icon.
+[build-dependencies]
+winresource = "0.1.34"
+
+[lints]
+workspace = true
