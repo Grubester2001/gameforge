@@ -8,6 +8,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Hangman is playable: words from eight built-in categories (or any), or a secret word
+  typed in by a second player, guessed by clicking the on-screen keyboard or typing.
+  The gallows gains a part for each of six misses, guessed keys turn green or red, and a
+  loss reveals the missing letters.
 - Poker (Five-Card Draw, 2 to 6 players) and Texas Hold 'em (2 to 9 players) are playable
   against computers, hand after hand from 1000 chips each until one player holds them all.
   Draw has antes, a betting round, a draw of up to three cards and a second round; Hold

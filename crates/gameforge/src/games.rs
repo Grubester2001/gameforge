@@ -12,6 +12,7 @@ pub mod dots_and_boxes;
 pub mod entry_board;
 pub mod freecell;
 pub mod go_fish;
+pub mod hangman;
 pub mod hanoi;
 pub mod hearts;
 pub mod klondike;

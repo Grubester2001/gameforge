@@ -22,6 +22,7 @@ use crate::games::crazy_eights::CrazyEightsGame;
 use crate::games::dots_and_boxes::{self, DotsAndBoxesGame};
 use crate::games::freecell::FreeCellGame;
 use crate::games::go_fish::GoFishGame;
+use crate::games::hangman::HangmanGame;
 use crate::games::hanoi::HanoiGame;
 use crate::games::hearts::HeartsGame;
 use crate::games::klondike::KlondikeGame;
@@ -86,6 +87,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::CrazyEights => Box::new(CrazyEightsGame::new(random_seed(), 2)),
         GameId::Blackjack => Box::new(BlackjackGame::new(random_seed())),
         GameId::Hearts => Box::new(HeartsGame::new(random_seed())),
+        GameId::Hangman => Box::new(HangmanGame::new(random_seed())),
         GameId::FiveCardDraw => Box::new(DrawPokerGame::new(random_seed(), 2)),
         GameId::TexasHoldem => Box::new(HoldEmGame::new(random_seed(), 4)),
         GameId::Minesweeper => Box::new(MinesweeperGame::new(random_seed(), BoardConfig::BEGINNER)),
@@ -114,8 +116,8 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::LightsOut => Box::new(LightsOutGame::new(random_seed())),
         GameId::FifteenPuzzle => Box::new(SlidingGame::new(4, random_seed())),
         GameId::TowerOfHanoi => Box::new(HanoiGame::new(Hanoi::MIN_DISKS)),
-        // Every other game shows a placeholder until it is built.
-        _ => Box::new(ComingSoon { info: id.info() }),
+        // Games not built yet show a placeholder.
+        GameId::WordSearch => Box::new(ComingSoon { info: id.info() }),
     }
 }
 

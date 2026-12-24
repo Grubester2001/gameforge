@@ -929,7 +929,15 @@ pub(crate) const HANGMAN: HelpContent = HelpContent {
         "A wrong letter adds a part to the drawing. Six wrong guesses lose.",
         "Reveal every letter to win.",
     ],
-    controls: &[],
+    controls: &[
+        "Click a letter on the on-screen keyboard, or type it on your own keyboard.",
+        "Guessed keys turn green when the letter is in the word and red when it is not.",
+        "Choose Computer picks the word or Two players above the board. With the computer, \
+         pick a category or leave it on Any category.",
+        "In a two-player game, Player 1 types the secret word (it stays hidden) and presses \
+         Start, then Player 2 guesses.",
+        "After a loss the missing letters are shown in red. Press New game for another word.",
+    ],
     scoring: &[],
     tips: &[
         "Start with vowels and common consonants such as E, T, A, O, N, R and S.",
