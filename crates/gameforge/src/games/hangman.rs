@@ -19,10 +19,11 @@ use crate::stats::Outcome;
 const KEY_ROWS: [&str; 3] = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
 /// Size of one on-screen key, in points.
 const KEY_SIZE: f32 = 38.0;
-/// Letters that were found, and the colour of a key guessed right.
-const HIT: Color32 = Color32::from_rgb(67, 160, 71);
+/// Letters that were found, and the colour of a key guessed right. Blue and vermilion stay
+/// distinct for colourblind players, unlike green and red.
+const HIT: Color32 = Color32::from_rgb(0, 114, 178);
 /// Letters guessed wrong, and those revealed after a loss.
-const MISS: Color32 = Color32::from_rgb(229, 57, 53);
+const MISS: Color32 = Color32::from_rgb(213, 94, 0);
 /// Largest letter on the board, in points.
 const MAX_LETTER: f32 = 44.0;
 

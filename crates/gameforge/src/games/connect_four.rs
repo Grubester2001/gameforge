@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use eframe::egui::{Color32, CornerRadius, Pos2, Sense, Stroke, Ui, pos2};
+use eframe::egui::{Color32, CornerRadius, Painter, Pos2, Sense, Stroke, Ui, pos2};
 use gameforge_core::connect_four::{COLUMNS, ConnectFour, ROWS};
 use gameforge_core::random_seed;
 
@@ -23,6 +23,19 @@ const DISC_COLORS: [Color32; 2] = [
     Color32::from_rgb(240, 196, 64),
 ];
 const PLAYER_NAMES: [&str; 2] = ["Red", "Yellow"];
+/// The inner ring on Yellow discs, so the two sides differ by more than colour.
+const DISC_MARK: Color32 = Color32::from_rgb(150, 110, 20);
+
+/// Paint `player`'s disc at `center`, faded by `opacity` (1.0 is solid). Yellow discs carry
+/// an inner ring so colourblind players can tell them from Red ones.
+fn paint_disc(painter: &Painter, center: Pos2, radius: f32, player: u8, opacity: f32) {
+    let player = usize::from(player);
+    painter.circle_filled(center, radius, DISC_COLORS[player].gamma_multiply(opacity));
+    if player == 1 {
+        let ring = Stroke::new(radius * 0.12, DISC_MARK.gamma_multiply(opacity));
+        painter.circle_stroke(center, radius * 0.45, ring);
+    }
+}
 const WIN_COLOR: Color32 = Color32::WHITE;
 
 /// The most recent disc, drawn falling into place.
@@ -124,8 +137,8 @@ impl ConnectFourGame {
         if let Some(column) = hover_column
             && self.game.awaiting_human()
         {
-            let color = DISC_COLORS[usize::from(self.board().to_move())].gamma_multiply(0.6);
-            painter.circle_filled(layout.cell_rect(column, 0).center(), radius, color);
+            let center = layout.cell_rect(column, 0).center();
+            paint_disc(painter, center, radius, self.board().to_move(), 0.6);
         }
         // The board, then its empty holes, then the discs on top.
         painter.rect_filled(board_rect, CornerRadius::same(8), BOARD_COLOR);
@@ -140,7 +153,7 @@ impl ConnectFourGame {
             for row in 0..ROWS {
                 if let Some(player) = self.board().disc(column, row) {
                     let center = self.disc_center(layout, column, row, now);
-                    painter.circle_filled(center, radius, DISC_COLORS[usize::from(player)]);
+                    paint_disc(painter, center, radius, player, 1.0);
                 }
             }
         }

@@ -20,12 +20,13 @@ use crate::stopwatch::Stopwatch;
 const MAX_CELL: f32 = 110.0;
 /// Seconds a mismatched pair stays face up.
 const MISMATCH_SECONDS: f64 = 1.0;
-/// Picture colors; with 8 shapes they make the 32 pictures.
+/// Picture colors; with 8 shapes they make the 32 pictures. They come from the Okabe-Ito
+/// palette and differ in brightness too, so colourblind players can tell them apart.
 const PICTURE_COLORS: [Color32; 4] = [
-    Color32::from_rgb(229, 57, 53),
-    Color32::from_rgb(66, 135, 245),
-    Color32::from_rgb(67, 160, 71),
-    Color32::from_rgb(240, 196, 64),
+    Color32::from_rgb(213, 94, 0),
+    Color32::from_rgb(0, 114, 178),
+    Color32::from_rgb(0, 158, 115),
+    Color32::from_rgb(240, 228, 66),
 ];
 /// Border color of a found pair in a two-player game, by player.
 const PLAYER_COLORS: [Color32; 2] = [

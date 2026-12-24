@@ -12,6 +12,13 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   cards, piles or pits you can click, Enter or Space acts on it, and F does a right-click's
   job (flag a mine, mark a nonogram square empty). A mouse click hides the
   highlight again. Each Help window now ends with a Keyboard section.
+
+### Changed
+
+- Colourblind-safe colours: Yellow discs in Connect Four carry an inner ring, Memory Match
+  pictures use the Okabe-Ito palette (vermilion, blue, bluish green, yellow) instead of red
+  and green, and Hangman marks right and wrong guesses blue and vermilion. Card suits were
+  already told apart by shape, and the other games by brightness, letters or shape.
 - A Stats screen (from the home screen) lists each game's played, won, lost and drawn
   counts, win rate, current and best win streak, saved between sessions, with a reset per
   game and a confirmed Reset all. Every game reports how it ended; a result is counted
