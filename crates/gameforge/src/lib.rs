@@ -3,6 +3,7 @@
 //! The binary in `main.rs` only starts the window; everything it shows lives here so it
 //! can be exercised by `egui_kittest` tests without opening a real window.
 
+mod achievements;
 mod app;
 mod card_painter;
 mod card_table;

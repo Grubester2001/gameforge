@@ -3,6 +3,7 @@
 use eframe::egui::{self, Align, Key, Layout, Modifiers, Ui};
 use gameforge_core::{APP_NAME, CATALOG, Category, GameId, GameInfo};
 
+use crate::achievements::{self, Achievements, Progress};
 use crate::daily::{self, Daily, Day};
 use crate::game::{Game, create_game};
 use crate::settings::{AppTheme, MAX_ZOOM, MIN_ZOOM, Settings, clamp_zoom};
@@ -18,7 +19,21 @@ pub struct GameForgeApp {
     stats: Stats,
     tutorials: Tutorials,
     daily: Daily,
+    achievements: Achievements,
+    /// The latest achievement notice, while it shows.
+    notice: Option<Notice>,
 }
+
+/// A short notice of newly earned achievements.
+#[derive(Debug, Clone, PartialEq)]
+struct Notice {
+    text: String,
+    /// UI time when it appeared.
+    shown_at: f64,
+}
+
+/// Seconds an achievement notice stays up.
+const NOTICE_SECONDS: f64 = 4.0;
 
 /// The screen currently filling the window.
 #[derive(Debug)]
@@ -28,6 +43,7 @@ enum Screen {
     Game(ActiveGame),
     Settings,
     Daily,
+    Achievements,
     /// The stats table; `confirm_reset` is set while "Reset all" waits for confirmation.
     Stats {
         confirm_reset: bool,
@@ -49,30 +65,36 @@ struct ActiveGame {
 }
 
 impl ActiveGame {
-    /// Count the game's result once it has one.
+    /// Count the game's result once it has one, returning whether it was counted now.
     ///
     /// A result is counted once; counting starts again only after the game has no result
     /// and nothing to undo (a new game or a new hand), so undoing a finished game and
     /// finishing it again does not count twice.
-    fn record_outcome(&mut self, stats: &mut Stats) {
+    fn record_outcome(&mut self, stats: &mut Stats) -> bool {
         match self.game.outcome() {
             Some(outcome) if !self.recorded => {
                 stats.record(self.info.id(), outcome);
                 self.recorded = true;
+                return true;
             }
             None if self.recorded && !self.game.can_undo() => self.recorded = false,
             Some(_) | None => {}
         }
+        false
     }
 
-    /// Mark the daily challenge complete once today's deal (not one started afresh) is won.
-    fn record_daily(&self, daily: &mut Daily) {
+    /// Mark the daily challenge complete once today's deal (not one started afresh) is won,
+    /// returning whether it was completed now.
+    fn record_daily(&self, daily: &mut Daily) -> bool {
         let id = self.info.id();
-        if let Some(day) = self.daily
-            && self.game.outcome() == Some(Outcome::Won)
-            && self.game.seed() == Some(day.seed(id))
-        {
-            daily.complete(id, day);
+        match self.daily {
+            Some(day)
+                if self.game.outcome() == Some(Outcome::Won)
+                    && self.game.seed() == Some(day.seed(id)) =>
+            {
+                daily.complete(id, day)
+            }
+            Some(_) | None => false,
         }
     }
 }
@@ -86,6 +108,7 @@ enum Navigation {
     /// Today's challenge of a game.
     DailyGame(GameId),
     Daily,
+    Achievements,
     Settings,
     Stats,
 }
@@ -100,13 +123,54 @@ impl GameForgeApp {
     pub fn new(creation_context: &eframe::CreationContext<'_>) -> Self {
         let settings = Settings::load(creation_context.storage);
         settings.apply(&creation_context.egui_ctx);
-        Self {
+        let mut app = Self {
             screen: Screen::Home,
             settings,
             stats: Stats::load(creation_context.storage),
             tutorials: Tutorials::load(creation_context.storage),
             daily: Daily::load(creation_context.storage),
-        }
+            achievements: Achievements::load(creation_context.storage),
+            notice: None,
+        };
+        // Records saved before achievements existed earn theirs quietly.
+        app.update_achievements();
+        app
+    }
+
+    /// Earn any achievements the records now qualify for, returning a notice naming them.
+    fn update_achievements(&mut self) -> Option<String> {
+        let earned = self.achievements.update(&Progress {
+            stats: &self.stats,
+            daily: &self.daily,
+            today: Day::today(),
+        });
+        let names: Vec<&str> = earned.iter().map(|achievement| achievement.name).collect();
+        (!names.is_empty()).then(|| format!("Achievement earned: {}", names.join(", ")))
+    }
+
+    /// Show the achievement notice in the bottom-right corner until it times out.
+    fn show_notice(&mut self, ui: &Ui) {
+        let now = ui.input(|input| input.time);
+        let Some(notice) = self
+            .notice
+            .as_ref()
+            .filter(|notice| now - notice.shown_at < NOTICE_SECONDS)
+        else {
+            self.notice = None;
+            return;
+        };
+        egui::Area::new(egui::Id::unique("achievement_notice"))
+            .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -40.0])
+            .order(egui::Order::Foreground)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.strong(&notice.text);
+                });
+            });
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs_f64(
+                NOTICE_SECONDS - (now - notice.shown_at),
+            ));
     }
 
     fn navigate(&mut self, to: Navigation) {
@@ -133,6 +197,7 @@ impl GameForgeApp {
                 })
             }
             Navigation::Daily => Screen::Daily,
+            Navigation::Achievements => Screen::Achievements,
             Navigation::Settings => Screen::Settings,
             Navigation::Stats => Screen::Stats {
                 confirm_reset: false,
@@ -165,14 +230,21 @@ impl eframe::App for GameForgeApp {
             Screen::Category(category) => category_screen(ui, *category),
             Screen::Game(active) => {
                 let navigation = game_screen(ui, active);
-                active.record_outcome(&mut self.stats);
-                active.record_daily(&mut self.daily);
+                // `|` (not `||`) runs both, so a daily win is never skipped.
+                if active.record_outcome(&mut self.stats) | active.record_daily(&mut self.daily)
+                    && let Some(text) = self.update_achievements()
+                {
+                    let shown_at = ui.input(|input| input.time);
+                    self.notice = Some(Notice { text, shown_at });
+                }
                 navigation
             }
             Screen::Daily => daily_screen(ui, &self.daily, Day::today()),
+            Screen::Achievements => achievements_screen(ui, &self.achievements),
             Screen::Settings => settings_screen(ui, &mut self.settings, &mut self.tutorials),
             Screen::Stats { confirm_reset } => stats_screen(ui, &mut self.stats, confirm_reset),
         };
+        self.show_notice(ui);
         if let Some(to) = navigation {
             self.navigate(to);
         }
@@ -183,6 +255,7 @@ impl eframe::App for GameForgeApp {
         self.stats.save(storage);
         self.tutorials.save(storage);
         self.daily.save(storage);
+        self.achievements.save(storage);
     }
 }
 
@@ -221,12 +294,15 @@ fn tile_grid(ui: &mut Ui, add_tiles: impl FnOnce(&mut Ui)) {
 fn home_screen(ui: &mut Ui) -> Option<Navigation> {
     let mut navigation = None;
     top_bar(ui, APP_NAME, false, |ui| {
-        // Right to left: Settings sits at the far right, then Stats, then Daily.
+        // Right to left: Settings sits at the far right, then Stats, Achievements and Daily.
         if ui.button("Settings").clicked() {
             navigation = Some(Navigation::Settings);
         }
         if ui.button("Stats").clicked() {
             navigation = Some(Navigation::Stats);
+        }
+        if ui.button("Achievements").clicked() {
+            navigation = Some(Navigation::Achievements);
         }
         if ui.button("Daily").clicked() {
             navigation = Some(Navigation::Daily);
@@ -479,6 +555,41 @@ fn daily_screen(ui: &mut Ui, daily: &Daily, today: Day) -> Option<Navigation> {
         return Some(Navigation::Home);
     }
     navigation
+}
+
+/// Every achievement with how to earn it and, once earned, the day it was.
+fn achievements_screen(ui: &mut Ui, earned: &Achievements) -> Option<Navigation> {
+    let title = format!(
+        "Achievements: {} of {}",
+        earned.count(),
+        achievements::ALL.len()
+    );
+    let back = top_bar(ui, &title, true, |_| {});
+    egui::CentralPanel::default().show(ui, |ui| {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            egui::Grid::new("achievements_grid")
+                .num_columns(3)
+                .spacing([24.0, 12.0])
+                .striped(true)
+                .show(ui, |ui| {
+                    for achievement in &achievements::ALL {
+                        let day = earned.earned_on(achievement);
+                        if day.is_some() {
+                            ui.strong(achievement.name);
+                        } else {
+                            ui.weak(achievement.name);
+                        }
+                        ui.label(achievement.description);
+                        ui.label(day.map_or_else(
+                            || "Locked".to_owned(),
+                            |day| format!("Earned {}", day.date()),
+                        ));
+                        ui.end_row();
+                    }
+                });
+        });
+    });
+    (back || escape_pressed(ui)).then_some(Navigation::Home)
 }
 
 /// The stats table: one row per game finished at least once, in catalog order.
@@ -803,5 +914,31 @@ mod tests {
         active.record_daily(&mut daily);
 
         assert!(daily.get(GameId::Sudoku).done_on(today));
+    }
+
+    #[test]
+    fn a_first_win_shows_a_notice_and_appears_on_the_achievements_screen() {
+        let mut harness = harness();
+        harness.state_mut().screen = Screen::Game(ActiveGame {
+            info: GameId::Chess.info(),
+            game: Box::new(Scripted {
+                outcome: Some(Outcome::Won),
+                can_undo: false,
+                seed: None,
+            }),
+            help_open: false,
+            tutorial_open: false,
+            recorded: false,
+            daily: None,
+        });
+        harness.run();
+
+        harness.get_by_label("Achievement earned: First win");
+        click(&mut harness, "Back");
+        click(&mut harness, "Back");
+        click(&mut harness, "Achievements");
+
+        harness.get_by_label("Achievements: 1 of 11");
+        harness.get_by_label(&format!("Earned {}", Day::today().date()));
     }
 }

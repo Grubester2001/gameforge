@@ -26,6 +26,7 @@ roadmap" Claude document.
   off. Choices are saved.
 - Daily offers the same Sudoku, Minesweeper board and Solitaire deal to everyone each day
   (new ones at midnight UTC), with a streak for each.
+- Achievements lists eleven goals across games and when each was earned.
 - Stats keeps every game's wins, losses, draws, win rate and win streaks between sessions,
   with a reset for one game or all of them. Hand-by-hand games such as Blackjack and
   Crazy Eights count each hand; games between two people at one screen are not counted.

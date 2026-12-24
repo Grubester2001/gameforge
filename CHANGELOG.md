@@ -12,6 +12,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Minesweeper board and one draw-one Solitaire deal per day, the same for everyone,
   starting at midnight UTC. Winning today's deal marks it done and extends a streak, kept
   with the best streak between sessions.
+- Achievements (from the home screen): eleven goals across games, such as winning a game
+  in every category, every card game, 10 in a row, or all three daily challenges on one
+  day. Each is earned once, dated, kept even if stats are reset, and announced with a
+  short notice.
 
 ## [1.0.0] - 2026-12-24
 

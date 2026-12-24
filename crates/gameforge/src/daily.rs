@@ -41,6 +41,28 @@ impl Day {
         Self(seconds / DAY_SECONDS)
     }
 
+    /// The calendar date as text, such as "2026-12-24".
+    #[must_use]
+    pub fn date(self) -> String {
+        // Howard Hinnant's days-to-civil conversion: count in 400-year eras starting in
+        // March, so leap days fall at the end of each year.
+        let days = self.0 + 719_468;
+        let era = days / 146_097;
+        let day_of_era = days % 146_097;
+        let year_of_era =
+            (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+        let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+        let month_index = (5 * day_of_year + 2) / 153;
+        let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+        let month = if month_index < 10 {
+            month_index + 3
+        } else {
+            month_index - 9
+        };
+        let year = year_of_era + era * 400 + u64::from(month <= 2);
+        format!("{year}-{month:02}-{day:02}")
+    }
+
     /// The day before this one, or `None` for day 0.
     fn previous(self) -> Option<Self> {
         self.0.checked_sub(1).map(Self)
@@ -141,10 +163,14 @@ impl Daily {
 
     /// Mark game `id`'s challenge of `day` complete, extending its streak. Completing the
     /// same day again changes nothing.
-    pub fn complete(&mut self, id: GameId, day: Day) {
+    ///
+    /// # Returns
+    ///
+    /// Whether this call completed it.
+    pub fn complete(&mut self, id: GameId, day: Day) -> bool {
         let entry = self.entries.entry(key(id)).or_default();
         if entry.last >= Some(day) {
-            return;
+            return false;
         }
         entry.streak = if entry.last.is_some() && entry.last == day.previous() {
             entry.streak + 1
@@ -153,6 +179,7 @@ impl Daily {
         };
         entry.best = entry.best.max(entry.streak);
         entry.last = Some(day);
+        true
     }
 
     /// Game `id`'s results; empty if it was never completed.
@@ -174,6 +201,13 @@ mod tests {
         assert_eq!(day.seed(GameId::Sudoku), Day(20_000).seed(GameId::Sudoku));
         assert_ne!(day.seed(GameId::Sudoku), day.seed(GameId::Minesweeper));
         assert_ne!(day.seed(GameId::Sudoku), Day(20_001).seed(GameId::Sudoku));
+    }
+
+    #[test]
+    fn days_convert_to_calendar_dates() {
+        assert_eq!(Day(0).date(), "1970-01-01");
+        assert_eq!(Day(11_016).date(), "2000-02-29");
+        assert_eq!(Day(20_811).date(), "2026-12-24");
     }
 
     #[test]
