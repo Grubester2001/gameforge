@@ -1,0 +1,134 @@
+# Builds the release archives for every supported platform.
+#
+# Pushing a tag such as v1.0.0 publishes them as a GitHub release; running the workflow by
+# hand (Actions > Release > Run workflow) only uploads them as build artifacts, to check the
+# packaging before tagging.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x86-64
+            os: windows-latest
+            platform: windows-x86_64
+          - name: Linux x86-64
+            os: ubuntu-22.04
+            platform: linux-x86_64
+            appimage_arch: x86_64
+          - name: Linux ARM64
+            os: ubuntu-22.04-arm
+            platform: linux-arm64
+            appimage_arch: aarch64
+    steps:
+      - uses: actions/checkout@v4
+
+      # Ubuntu 22.04 builds against an older glibc, so the binaries run on more distributions.
+      - name: Install Linux windowing libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev \
+            libxcb-xfixes0-dev desktop-file-utils
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Name the archives
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then version="snapshot-${GITHUB_SHA::7}"; fi
+          echo "STEM=gameforge-${version}-${{ matrix.platform }}" >> "$GITHUB_ENV"
+
+      - name: Package Windows zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist/$env:STEM | Out-Null
+          Copy-Item target/release/gameforge.exe, README.md, CHANGELOG.md, LICENSE-MIT, LICENSE-APACHE dist/$env:STEM
+          Compress-Archive -Path dist/$env:STEM -DestinationPath dist/$env:STEM.zip
+
+      - name: Package Linux tar.gz and AppImage
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "dist/$STEM"
+          cp target/release/gameforge README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "dist/$STEM"
+          tar -C dist -czf "dist/$STEM.tar.gz" "$STEM"
+
+          appdir=dist/GameForge.AppDir
+          mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" \
+            "$appdir/usr/share/icons/hicolor/256x256/apps"
+          cp target/release/gameforge "$appdir/usr/bin/"
+          cp packaging/linux/gameforge.desktop "$appdir/usr/share/applications/"
+          cp assets/icon.png "$appdir/usr/share/icons/hicolor/256x256/apps/gameforge.png"
+          # The AppImage root holds the launcher, desktop entry and icon.
+          ln -s usr/bin/gameforge "$appdir/AppRun"
+          ln -s usr/share/applications/gameforge.desktop "$appdir/gameforge.desktop"
+          ln -s usr/share/icons/hicolor/256x256/apps/gameforge.png "$appdir/gameforge.png"
+          desktop-file-validate "$appdir/gameforge.desktop"
+
+          tool=appimagetool-${{ matrix.appimage_arch }}.AppImage
+          curl -fsSL -o "$tool" \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/$tool"
+          chmod +x "$tool"
+          # Runners have no FUSE, so the tool unpacks itself instead of mounting.
+          APPIMAGE_EXTRACT_AND_RUN=1 ARCH=${{ matrix.appimage_arch }} \
+            "./$tool" "$appdir" "dist/$STEM.AppImage"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.STEM }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.AppImage
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      # The release notes are the changelog section for this version.
+      - name: Extract release notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v heading="## [${version}]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          test -s notes.md
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "GameForge $GITHUB_REF_NAME" --notes-file notes.md --verify-tag

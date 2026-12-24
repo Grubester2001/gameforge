@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GameForge
+Comment=A command center for classic card, board, brain and word games
+Exec=gameforge
+Icon=gameforge
+Categories=Game;CardGame;BoardGame;LogicGame;
+Terminal=false
