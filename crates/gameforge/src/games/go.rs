@@ -1,0 +1,303 @@
+//! Go board: stones on the line crossings, a Pass button, captures and a running count.
+
+use std::borrow::Cow;
+
+use eframe::egui::{Color32, CornerRadius, Pos2, Sense, Stroke, Ui};
+use gameforge_core::go::{BLACK, Go, KOMI, PASS, POINTS, SIZE};
+use gameforge_core::random_seed;
+
+use super::computer::Match;
+use super::{Opponent, opponent_picker};
+use crate::game::Game;
+use crate::grid::GridLayout;
+use crate::keyboard::KeyCursor;
+use crate::stats::Outcome;
+
+const MAX_CELL: f32 = 64.0;
+const BOARD_COLOR: Color32 = Color32::from_rgb(214, 170, 96);
+const LINE_COLOR: Color32 = Color32::from_rgb(60, 40, 20);
+const STONE_COLORS: [Color32; 2] = [
+    Color32::from_rgb(25, 25, 28),
+    Color32::from_rgb(240, 240, 235),
+];
+const SIDE_NAMES: [&str; 2] = ["Black", "White"];
+const LAST_MOVE_COLOR: Color32 = Color32::from_rgb(229, 57, 53);
+/// The marked points of a 9 x 9 board, as (row, column).
+const STAR_POINTS: [(usize, usize); 5] = [(2, 2), (2, 6), (4, 4), (6, 2), (6, 6)];
+
+/// The Go game as hosted by the launcher. The player is Black and moves first.
+#[derive(Debug)]
+pub struct GoGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
+    game: Match<Go>,
+    last_move: Option<u8>,
+    /// Who passed most recently, shown until the next stone.
+    passed: Option<usize>,
+    layout: Option<GridLayout>,
+}
+
+impl GoGame {
+    /// Start a game against `opponent`, with `seed` driving the computer's choices.
+    #[must_use]
+    pub fn new(seed: u64, opponent: Opponent) -> Self {
+        Self {
+            cursor: KeyCursor::default(),
+            game: Match::new(Go::new(), opponent, seed, Go::ai_settings),
+            last_move: None,
+            passed: None,
+            layout: None,
+        }
+    }
+
+    fn board(&self) -> &Go {
+        self.game.position()
+    }
+
+    /// Note that `side` just played `mv`.
+    fn record(&mut self, side: usize, mv: u8) {
+        if mv == PASS {
+            self.passed = Some(side);
+        } else {
+            self.passed = None;
+            self.last_move = Some(mv);
+        }
+    }
+
+    /// Play `mv` for the person to move, if it is legal.
+    fn play(&mut self, mv: u8) {
+        let side = self.board().to_move();
+        if self.game.play_human(mv) {
+            self.record(side, mv);
+        }
+    }
+
+    /// The name of `side` in messages: "You" and "The computer" against the computer.
+    fn name(&self, side: usize) -> &'static str {
+        if matches!(self.game.opponent(), Opponent::Computer(_)) {
+            ["You", "The computer"][side]
+        } else {
+            SIDE_NAMES[side]
+        }
+    }
+
+    fn paint(&self, ui: &Ui, layout: &GridLayout) {
+        let painter = ui.painter();
+        let cell = layout.cell();
+        painter.rect_filled(layout.rect(), CornerRadius::same(4), BOARD_COLOR);
+        let center = |row: usize, column: usize| -> Pos2 { layout.cell_rect(column, row).center() };
+        // Lines run from the first point to the last, so stones sit on the crossings.
+        let line = Stroke::new(1.0, LINE_COLOR);
+        for index in 0..SIZE {
+            painter.line_segment([center(index, 0), center(index, SIZE - 1)], line);
+            painter.line_segment([center(0, index), center(SIZE - 1, index)], line);
+        }
+        for (row, column) in STAR_POINTS {
+            painter.circle_filled(center(row, column), cell * 0.08, LINE_COLOR);
+        }
+        for point in 0..POINTS {
+            let Some(side) = self.board().stone(point) else {
+                continue;
+            };
+            let position = center(point / SIZE, point % SIZE);
+            painter.circle_filled(position, cell * 0.46, STONE_COLORS[side]);
+            painter.circle_stroke(position, cell * 0.46, Stroke::new(1.0, STONE_COLORS[0]));
+        }
+        if let Some(point) = self.last_move.map(usize::from) {
+            painter.circle_filled(
+                center(point / SIZE, point % SIZE),
+                cell * 0.1,
+                LAST_MOVE_COLOR,
+            );
+        }
+    }
+}
+
+impl Game for GoGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.game.outcome()
+    }
+
+    fn new_game(&mut self) {
+        *self = Self::new(random_seed(), self.game.opponent());
+    }
+
+    fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+
+    fn undo(&mut self) {
+        self.game.undo();
+        self.last_move = None;
+        self.passed = None;
+    }
+
+    fn status(&self) -> Cow<'_, str> {
+        let board = self.board();
+        let state = if board.is_over() {
+            let winner = board.leader();
+            let margin = board.score().abs();
+            if winner == BLACK && matches!(self.game.opponent(), Opponent::Computer(_)) {
+                format!("You win by {margin}!")
+            } else {
+                format!("{} wins by {margin}", self.name(winner))
+            }
+        } else if self.game.is_thinking() {
+            "The computer is thinking...".to_owned()
+        } else if matches!(self.game.opponent(), Opponent::Computer(_)) {
+            "Your turn (Black)".to_owned()
+        } else {
+            format!("{} to move", SIDE_NAMES[board.to_move()])
+        };
+        let pass = self
+            .passed
+            .filter(|_| !board.is_over())
+            .map(|side| format!("{} passed. ", self.name(side)))
+            .unwrap_or_default();
+        let [black, white] = board.areas();
+        Cow::Owned(format!(
+            "{pass}{state}    Area: Black {black} : {white} + {KOMI} White    \
+             Captured: Black {} : {} White",
+            board.captures(BLACK),
+            board.captures(1 - BLACK),
+        ))
+    }
+
+    fn ui(&mut self, ui: &mut Ui) {
+        if let Some(opponent) = opponent_picker(ui, self.game.opponent()) {
+            *self = Self::new(random_seed(), opponent);
+        }
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(
+                    self.game.awaiting_human(),
+                    eframe::egui::Button::new("Pass"),
+                )
+                .clicked()
+            {
+                self.play(PASS);
+            }
+        });
+        ui.separator();
+
+        if let Some(mv) = self.game.poll_computer() {
+            // The computer plays White.
+            self.record(1 - BLACK, mv);
+        }
+        if self.game.is_thinking() {
+            ui.ctx().request_repaint();
+        }
+
+        let layout = GridLayout::fit(ui.available_rect_before_wrap(), SIZE, SIZE, MAX_CELL);
+        let response = ui.allocate_rect(layout.rect(), Sense::click());
+        if let Some((x, y)) = self
+            .cursor
+            .press(ui, &response, &layout.centers())
+            .map(|press| press.pos)
+            .and_then(|pos| layout.cell_at(pos))
+            && let Ok(point) = u8::try_from(y * SIZE + x)
+        {
+            self.play(point);
+        }
+        self.paint(ui, &layout);
+        self.cursor.paint(ui, &layout.centers(), layout.cell());
+        self.layout = Some(layout);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    use gameforge_core::ai::Difficulty;
+
+    use super::*;
+
+    fn harness(opponent: Opponent) -> Harness<'static, GoGame> {
+        let mut harness = Harness::builder().with_size([700.0, 700.0]).build_ui_state(
+            |ui, game: &mut GoGame| game.ui(ui),
+            GoGame::new(4, opponent),
+        );
+        harness.run_steps(2);
+        harness
+    }
+
+    fn click_point(harness: &mut Harness<'_, GoGame>, point: usize) {
+        let pos = harness
+            .state()
+            .layout
+            .expect("laid out")
+            .cell_rect(point % SIZE, point / SIZE)
+            .center();
+        harness.hover_at(pos);
+        harness.drag_at(pos);
+        harness.run_steps(2);
+        harness.drop_at(pos);
+        harness.run_steps(2);
+    }
+
+    fn wait_for_computer(harness: &mut Harness<'_, GoGame>) {
+        for _ in 0..5000 {
+            if !harness.state().game.is_thinking() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            harness.step();
+        }
+    }
+
+    #[test]
+    fn clicking_a_point_places_a_stone_and_passes_the_turn() {
+        let mut harness = harness(Opponent::Human);
+
+        click_point(&mut harness, 40);
+
+        let state = harness.state();
+        assert_eq!(state.board().stone(40), Some(BLACK));
+        assert_eq!(state.last_move, Some(40));
+        assert!(state.status().starts_with("White to move"));
+    }
+
+    #[test]
+    fn clicking_a_stone_does_nothing() {
+        let mut harness = harness(Opponent::Human);
+        click_point(&mut harness, 40);
+
+        click_point(&mut harness, 40);
+
+        assert_eq!(harness.state().board().to_move(), 1 - BLACK);
+    }
+
+    #[test]
+    fn two_passes_end_the_game_with_white_ahead_on_komi() {
+        let mut harness = harness(Opponent::Human);
+
+        harness.get_by_label("Pass").click();
+        harness.run_steps(2);
+        assert!(
+            harness
+                .state()
+                .status()
+                .starts_with("Black passed. White to move")
+        );
+        harness.get_by_label("Pass").click();
+        harness.run_steps(2);
+
+        let state = harness.state();
+        assert!(state.board().is_over());
+        assert!(state.status().starts_with("White wins by 7.5"));
+    }
+
+    #[test]
+    fn the_computer_replies_and_undo_restores_the_start() {
+        let mut harness = harness(Opponent::Computer(Difficulty::Easy));
+
+        click_point(&mut harness, 40);
+        wait_for_computer(&mut harness);
+
+        assert_eq!(harness.state().board().to_move(), BLACK);
+        assert!(harness.state().status().starts_with("Your turn"));
+        harness.state_mut().undo();
+        assert_eq!(*harness.state().board(), Go::new());
+    }
+}

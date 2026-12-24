@@ -21,6 +21,7 @@ pub mod draw_poker;
 pub mod entry;
 pub mod five_dice;
 pub mod freecell;
+pub mod go;
 pub mod go_fish;
 pub mod hangman;
 pub mod hanoi;

@@ -20,6 +20,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in every category, every card game, 10 in a row, or all three daily challenges on one
   day. Each is earned once, dated, kept even if stats are reset, and announced with a
   short notice.
+- Go (Board Games): 9 x 9 Go with captures, the ko rule, area scoring and 7.5 komi,
+  against a second player or a computer that searches with thousands of random games
+  (Monte Carlo tree search) spread over every CPU core.
 - Sea Battle (Board Games): find and sink the computer's hidden fleet of five ships on a
   10 x 10 sea before it sinks yours. Hits are crosses and misses dots; the computer hunts
   on a checkerboard pattern and follows up its hits.

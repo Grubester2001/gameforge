@@ -23,6 +23,7 @@ use crate::games::crazy_eights::CrazyEightsGame;
 use crate::games::dots_and_boxes::{self, DotsAndBoxesGame};
 use crate::games::five_dice::FiveDiceGame;
 use crate::games::freecell::FreeCellGame;
+use crate::games::go::GoGame;
 use crate::games::go_fish::GoFishGame;
 use crate::games::hangman::HangmanGame;
 use crate::games::hanoi::HanoiGame;
@@ -141,6 +142,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::WordGuess => Box::new(WordGuessGame::new(random_seed())),
         GameId::FiveDice => Box::new(FiveDiceGame::new(random_seed())),
         GameId::SeaBattle => Box::new(SeaBattleGame::new(random_seed())),
+        GameId::Go => Box::new(GoGame::new(random_seed(), Opponent::default())),
     }
 }
 

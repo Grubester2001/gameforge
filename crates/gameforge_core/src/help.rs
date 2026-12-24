@@ -974,6 +974,42 @@ pub(crate) const SEA_BATTLE: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const GO: HelpContent = HelpContent {
+    goal: "Surround more of the board than your opponent: your stones plus the empty points \
+           that only your stones touch.",
+    setup: &["The board is a 9 x 9 grid of lines and starts empty. Black moves first."],
+    how_to_play: &[
+        "On your turn place one stone on any empty point where the lines cross, or pass.",
+        "Stones joined along the lines (not diagonally) form a group. The empty points \
+         beside a group are its liberties.",
+        "A group whose last liberty is filled by the opponent is captured and removed.",
+        "You may not play a stone that would have no liberty, unless it captures.",
+        "Ko: you may not take back a single stone at once if that would repeat the board; \
+         play elsewhere first.",
+        "The game ends when both players pass in a row.",
+    ],
+    controls: &[
+        "Click a point to place a stone, or move there with the arrow keys and press Enter.",
+        "Press Pass when you think nothing useful is left to play.",
+        "You play Black. Pick Easy, Medium or Hard for a computer opponent, or 2 players to \
+         take turns at one computer.",
+        "A red dot marks the last stone placed. Undo takes back your move and the reply.",
+    ],
+    scoring: &[
+        "Area scoring: each player counts their stones on the board plus the empty regions \
+         surrounded only by their stones.",
+        "White adds 7.5 points (komi) for moving second; the half point rules out a tie.",
+        "Remove stones you agree are dead by capturing them before passing: the count takes \
+         the board exactly as it is.",
+    ],
+    tips: &[
+        "Corners are easiest to claim, then the edges, then the center.",
+        "A group with two separate eyes (enclosed empty points) can never be captured.",
+        "When a group of yours has only one liberty (atari), add a liberty or it will be \
+         taken.",
+    ],
+};
+
 pub(crate) const FIVE_DICE: HelpContent = HelpContent {
     goal: "Score more points than the computer by filling all thirteen rows of your \
            scorecard with the best dice combinations you can roll.",
