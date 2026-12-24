@@ -122,8 +122,15 @@ pub(crate) const CRAZY_EIGHTS: HelpContent = HelpContent {
         "Eights are wild: play one on any card and name the suit the next player must follow.",
         "If you cannot play, draw from the stock until you can. If the stock is empty, pass.",
         "The first player with no cards left wins the hand.",
+        "If the stock is empty and nobody can play, the hand with the fewest points wins it.",
     ],
-    controls: &[],
+    controls: &[
+        "Choose 2, 3 or 4 players above the table; changing it starts a new game.",
+        "On your turn, the cards you can play are raised. Click one to play it.",
+        "After clicking an eight, pick the suit to follow from the buttons above the table.",
+        "When nothing fits, click the stock or press Draw; with an empty stock, press Pass.",
+        "Press Next hand after a hand ends. Scores add up until you start a new game.",
+    ],
     scoring: &[
         "The winner scores the cards left in the other hands: 50 per eight, 10 per King, \
          Queen or Jack, 1 per Ace, and face value for the rest.",

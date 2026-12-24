@@ -1,38 +1,19 @@
-//! Go Fish table: computer seats across the top, the stock and a running commentary in the
+//! Go Fish table: computer seats across the top, the pond and a running commentary in the
 //! middle, and your hand along the bottom.
 
 use std::borrow::Cow;
 
-use eframe::egui::{
-    Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
-};
+use eframe::egui::{Pos2, Sense, Ui};
 use gameforge_core::cards::Rank;
 use gameforge_core::go_fish::{Event, GoFish, MAX_PLAYERS, MIN_PLAYERS};
 use gameforge_core::random_seed;
 
-use crate::card_painter::{card_size, paint_card_back, paint_card_face, paint_empty_slot};
 use crate::game::Game;
 use crate::games::Pacer;
+use crate::seat_table::{SeatLayout, player_count_picker, seat_name, seat_object};
 
-/// Widest a card may be drawn, in points.
-const MAX_CARD_WIDTH: f32 = 100.0;
 /// Seconds between computer asks, so you can read what happened.
 const COMPUTER_DELAY: f64 = 1.2;
-/// Lines of commentary shown in the middle of the table.
-const LOG_LINES: usize = 7;
-/// How far a selected card rises out of the hand, as a fraction of card height.
-const LIFT: f32 = 0.15;
-const HIGHLIGHT: Color32 = Color32::from_rgb(240, 196, 64);
-const PLAYER_COUNTS: [usize; MAX_PLAYERS - MIN_PLAYERS + 1] = [2, 3, 4];
-
-/// The name of `seat` for the commentary: "You" or "Computer 1" to "Computer 3".
-fn seat_name(seat: usize) -> Cow<'static, str> {
-    if seat == 0 {
-        Cow::Borrowed("You")
-    } else {
-        Cow::Owned(format!("Computer {seat}"))
-    }
-}
 
 /// One line of commentary for `event`, hiding cards that only their owner may see.
 fn describe(event: &Event) -> String {
@@ -43,19 +24,14 @@ fn describe(event: &Event) -> String {
             rank,
             received,
         } => {
-            let target = if target == 0 {
-                Cow::Borrowed("you")
-            } else {
-                seat_name(target)
-            };
             let answer = match received {
                 0 => Cow::Borrowed("Go fish!"),
-                1 => Cow::Borrowed("got 1"),
                 count => Cow::Owned(format!("got {count}")),
             };
             format!(
-                "{} asked {target} for {}: {answer}",
+                "{} asked {} for {}: {answer}",
                 seat_name(asker),
+                seat_object(target),
                 rank.plural()
             )
         }
@@ -78,79 +54,13 @@ fn describe(event: &Event) -> String {
     }
 }
 
-/// Screen positions of the table, computed fresh each frame from the available area.
-#[derive(Debug, Clone, PartialEq)]
-struct TableLayout {
-    card: Vec2,
-    /// One panel per computer seat, seat 1 first.
-    seats: Vec<Rect>,
-    stock: Rect,
-    log: Rect,
-    /// Where your hand is fanned, along the bottom.
-    hand: Rect,
-}
-
-impl TableLayout {
-    fn new(area: Rect, players: usize) -> Self {
-        let card = card_size(
-            (area.height() * 0.24 / card_size(1.0).y)
-                .min(area.width() / 9.0)
-                .min(MAX_CARD_WIDTH),
-        );
-        let margin = card.x * 0.2;
-        let seat_height = card.y * 0.7 + 40.0;
-        let computers = players.saturating_sub(1).max(1);
-        #[allow(clippy::cast_precision_loss)] // at most 3 computer seats
-        let seat_width = area.width() / computers as f32;
-        let seats = (0..computers)
-            .map(|index| {
-                #[allow(clippy::cast_precision_loss)]
-                let left = area.left() + index as f32 * seat_width;
-                Rect::from_min_size(pos2(left, area.top()), vec2(seat_width, seat_height))
-                    .shrink(margin / 2.0)
-            })
-            .collect();
-        let hand_top = area.bottom() - card.y * (1.0 + LIFT) - 24.0;
-        let middle_top = area.top() + seat_height + margin;
-        let stock = Rect::from_min_size(pos2(area.left() + margin, middle_top), card);
-        let log = Rect::from_min_max(
-            pos2(stock.right() + card.x * 0.6, middle_top),
-            pos2(area.right() - margin, hand_top - margin),
-        );
-        Self {
-            card,
-            seats,
-            stock,
-            log,
-            hand: Rect::from_min_max(
-                pos2(area.left() + margin, hand_top),
-                pos2(area.right() - margin, area.bottom()),
-            ),
-        }
-    }
-
-    /// Rectangles of the cards in a hand of `count`, left to right, at rest.
-    fn hand_cards(&self, count: usize) -> Vec<Rect> {
-        let room = self.hand.width() - self.card.x;
-        #[allow(clippy::cast_precision_loss)] // a hand holds at most 52 cards
-        let step = (self.card.x * 0.6).min(room / count.saturating_sub(1).max(1) as f32);
-        let top = self.hand.top() + self.card.y * LIFT;
-        (0..count)
-            .map(|index| {
-                #[allow(clippy::cast_precision_loss)]
-                let left = self.hand.left() + index as f32 * step;
-                Rect::from_min_size(pos2(left, top), self.card)
-            })
-            .collect()
-    }
-
-    /// The computer seat whose panel contains `pos`.
-    fn seat_at(&self, pos: Pos2) -> Option<usize> {
-        self.seats
-            .iter()
-            .position(|rect| rect.contains(pos))
-            .map(|index| index + 1)
-    }
+/// The ranks of `books` as short labels, such as "7 Q K".
+fn book_labels(books: &[Rank]) -> String {
+    books
+        .iter()
+        .map(|rank| rank.label())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The Go Fish game as hosted by the launcher.
@@ -160,7 +70,7 @@ pub struct GoFishGame {
     /// The rank you picked from your hand, waiting for you to pick whom to ask.
     selected: Option<Rank>,
     pacer: Pacer,
-    layout: Option<TableLayout>,
+    layout: Option<SeatLayout>,
 }
 
 impl GoFishGame {
@@ -193,32 +103,13 @@ impl GoFishGame {
         }
     }
 
-    fn controls(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            for players in PLAYER_COUNTS {
-                let selected = self.game.players() == players;
-                if ui
-                    .selectable_label(selected, format!("{players} players"))
-                    .clicked()
-                    && !selected
-                {
-                    *self = Self::new(random_seed(), players);
-                }
-            }
-        });
-        ui.separator();
-    }
-
-    fn handle_click(&mut self, layout: &TableLayout, pos: Pos2) {
+    fn handle_click(&mut self, layout: &SeatLayout, pos: Pos2) {
         if !self.your_turn() {
             return;
         }
-        if let Some(index) = layout
-            .hand_cards(self.game.hand(0).len())
-            .iter()
-            .rposition(|rect| rect.contains(pos))
-        {
-            self.selected = Some(self.game.hand(0)[index].rank());
+        let hand = self.game.hand(0);
+        if let Some(index) = layout.hand_card_at(hand.len(), pos) {
+            self.selected = Some(hand[index].rank());
             // With a single opponent there is nobody else to choose, so ask at once.
             if self.game.players() == 2 {
                 self.ask(1);
@@ -230,6 +121,7 @@ impl GoFishGame {
 
     fn run_computers(&mut self, ui: &Ui) {
         if self.game.current() == 0 || self.game.is_over() {
+            self.pacer.hold(ui);
             return;
         }
         if self.pacer.ready(ui, COMPUTER_DELAY)
@@ -240,104 +132,35 @@ impl GoFishGame {
         }
     }
 
-    fn paint(&self, ui: &Ui, layout: &TableLayout) {
-        let painter = ui.painter();
-        let text = ui.visuals().text_color();
-        let font = FontId::proportional((layout.card.x * 0.17).max(13.0));
-
-        for (index, rect) in layout.seats.iter().enumerate() {
-            self.paint_seat(ui, layout, index + 1, *rect);
+    fn paint(&self, ui: &Ui, layout: &SeatLayout) {
+        for seat in 1..self.game.players() {
+            let books = self.game.books(seat);
+            let title = format!(
+                "{}    Books: {} {}",
+                seat_name(seat),
+                books.len(),
+                book_labels(books)
+            );
+            let active = self.game.current() == seat && !self.game.is_over();
+            let can_pick = self.your_turn() && self.selected.is_some() && self.game.can_ask(seat);
+            layout.paint_seat(
+                ui,
+                seat,
+                &title,
+                self.game.hand(seat).len(),
+                active || can_pick,
+            );
         }
-
-        if self.game.stock_len() == 0 {
-            paint_empty_slot(painter, layout.stock, ui.visuals().weak_text_color());
-        } else {
-            paint_card_back(painter, layout.stock);
-        }
-        painter.text(
-            layout.stock.center_bottom() + vec2(0.0, 4.0),
-            Align2::CENTER_TOP,
-            format!("Pond: {}", self.game.stock_len()),
-            font.clone(),
-            text,
+        let pond = self.game.stock_len();
+        layout.paint_stock(ui, pond, &format!("Pond: {pond}"));
+        layout.paint_log(ui, self.game.events().iter().rev().map(describe));
+        let books = self.game.books(0);
+        layout.paint_hand(
+            ui,
+            self.game.hand(0),
+            |card| self.selected == Some(card.rank()),
+            &format!("Your books: {} {}", books.len(), book_labels(books)),
         );
-
-        let events = self.game.events();
-        let line_height = font.size * 1.35;
-        for (line, event) in events.iter().rev().take(LOG_LINES).enumerate() {
-            #[allow(clippy::cast_precision_loss)] // at most LOG_LINES lines
-            let pos = layout.log.left_top() + vec2(0.0, line as f32 * line_height);
-            // The newest line is brightest; older ones fade.
-            let color = if line == 0 {
-                text
-            } else {
-                ui.visuals().weak_text_color()
-            };
-            painter.text(pos, Align2::LEFT_TOP, describe(event), font.clone(), color);
-        }
-
-        let hand = self.game.hand(0);
-        for (rect, card) in layout.hand_cards(hand.len()).iter().zip(hand) {
-            let lifted = self.selected == Some(card.rank());
-            let rect = if lifted {
-                rect.translate(vec2(0.0, -layout.card.y * LIFT))
-            } else {
-                *rect
-            };
-            paint_card_face(painter, rect, *card);
-        }
-
-        let books: Vec<&str> = self.game.books(0).iter().map(|rank| rank.label()).collect();
-        painter.text(
-            layout.hand.left_bottom(),
-            Align2::LEFT_BOTTOM,
-            format!("Your books: {} {}", books.len(), books.join(" ")),
-            font,
-            text,
-        );
-    }
-
-    /// Paint a computer seat: its name, its cards face down and its books.
-    fn paint_seat(&self, ui: &Ui, layout: &TableLayout, seat: usize, rect: Rect) {
-        let painter = ui.painter();
-        let font = FontId::proportional((layout.card.x * 0.17).max(13.0));
-        let text = ui.visuals().text_color();
-        let weak = ui.visuals().weak_text_color();
-        let active = self.game.current() == seat && !self.game.is_over();
-        let can_pick = self.your_turn() && self.selected.is_some() && self.game.can_ask(seat);
-        let border = if active || can_pick { HIGHLIGHT } else { weak };
-        painter.rect_stroke(rect, 6.0, Stroke::new(1.5, border), StrokeKind::Inside);
-
-        let books: Vec<&str> = self
-            .game
-            .books(seat)
-            .iter()
-            .map(|rank| rank.label())
-            .collect();
-        let title = format!(
-            "{}    Books: {} {}",
-            seat_name(seat),
-            books.len(),
-            books.join(" ")
-        );
-        painter.text(
-            rect.left_top() + vec2(8.0, 6.0),
-            Align2::LEFT_TOP,
-            title,
-            font,
-            text,
-        );
-
-        let small = layout.card * 0.6;
-        let count = self.game.hand(seat).len();
-        let room = rect.width() - small.x - 16.0;
-        #[allow(clippy::cast_precision_loss)] // at most 52 cards
-        let step = (small.x * 0.3).min(room / count.saturating_sub(1).max(1) as f32);
-        for index in 0..count {
-            #[allow(clippy::cast_precision_loss)]
-            let min = rect.left_bottom() + vec2(8.0 + index as f32 * step, -small.y - 6.0);
-            paint_card_back(painter, Rect::from_min_size(min, small));
-        }
     }
 }
 
@@ -369,9 +192,17 @@ impl Game for GoFishGame {
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        self.controls(ui);
+        let picked = ui
+            .horizontal(|ui| {
+                player_count_picker(ui, self.game.players(), MIN_PLAYERS..=MAX_PLAYERS)
+            })
+            .inner;
+        if let Some(players) = picked {
+            *self = Self::new(random_seed(), players);
+        }
+        ui.separator();
         let area = ui.available_rect_before_wrap();
-        let layout = TableLayout::new(area, self.game.players());
+        let layout = SeatLayout::new(area, self.game.players());
         let response = ui.allocate_rect(area, Sense::click());
         if response.clicked()
             && let Some(pos) = response.interact_pointer_pos()
@@ -408,24 +239,8 @@ mod tests {
         harness.step();
     }
 
-    fn layout(harness: &Harness<'_, GoFishGame>) -> TableLayout {
+    fn layout(harness: &Harness<'_, GoFishGame>) -> SeatLayout {
         harness.state().layout.clone().expect("laid out")
-    }
-
-    #[test]
-    fn layout_keeps_seats_stock_log_and_hand_apart() {
-        let layout = TableLayout::new(Rect::from_min_size(Pos2::ZERO, vec2(900.0, 600.0)), 4);
-
-        assert_eq!(layout.seats.len(), 3);
-        assert!(layout.stock.top() > layout.seats[0].bottom());
-        assert!(layout.log.left() > layout.stock.right());
-        assert!(layout.hand.top() > layout.stock.bottom());
-        let cards = layout.hand_cards(20);
-        assert!(
-            cards
-                .last()
-                .is_some_and(|rect| rect.right() <= layout.hand.right() + 0.01)
-        );
     }
 
     #[test]

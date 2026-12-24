@@ -8,6 +8,13 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Crazy Eights is playable with 2 to 4 players: match the suit or rank, eights are wild
+  and name the suit to follow, draw until you can play, pass once the stock is empty, and
+  a blocked hand goes to the lowest count. Playable cards rise out of your hand, the
+  winner of each hand scores the cards left in the others (50 per eight), and scores
+  add up hand after hand. The computer follows suit before spending an eight and names
+  its longest suit. Go Fish and Crazy Eights share the seat table: computer panels, the
+  stock, commentary and your hand; computer seats wait a full beat after your turn.
 - Go Fish is playable with 2 to 4 players (you and up to three computers): asking by
   rank, fishing from the pond with another turn for a lucky catch, books of four,
   refilling an empty hand, and a running commentary that hides other players' draws.

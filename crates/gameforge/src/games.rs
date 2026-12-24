@@ -6,6 +6,7 @@ pub mod chess;
 pub mod code_breaker;
 pub mod computer;
 pub mod connect_four;
+pub mod crazy_eights;
 pub mod dots_and_boxes;
 pub mod entry_board;
 pub mod freecell;
@@ -57,6 +58,12 @@ impl Pacer {
         }
         self.last = now;
         true
+    }
+
+    /// Restart the clock, so the next action waits a full interval from now. Call it while
+    /// no automatic action is due, such as during your own turn.
+    pub fn hold(&mut self, ui: &Ui) {
+        self.last = ui.input(|input| input.time);
     }
 }
 
