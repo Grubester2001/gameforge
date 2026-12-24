@@ -11,6 +11,7 @@ use gameforge_core::sudoku::Level;
 use gameforge_core::{GameId, GameInfo, random_seed};
 
 use crate::games::Opponent;
+use crate::games::checkers::CheckersGame;
 use crate::games::code_breaker::CodeBreakerGame;
 use crate::games::connect_four::ConnectFourGame;
 use crate::games::hanoi::HanoiGame;
@@ -73,6 +74,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::Nonograms => Box::new(NonogramGame::new(0)),
         GameId::ConnectFour => Box::new(ConnectFourGame::new(random_seed(), Opponent::default())),
         GameId::Reversi => Box::new(ReversiGame::new(random_seed(), Opponent::default())),
+        GameId::Checkers => Box::new(CheckersGame::new(random_seed(), Opponent::default())),
         GameId::LightsOut => Box::new(LightsOutGame::new(random_seed())),
         GameId::FifteenPuzzle => Box::new(SlidingGame::new(4, random_seed())),
         GameId::TowerOfHanoi => Box::new(HanoiGame::new(Hanoi::MIN_DISKS)),

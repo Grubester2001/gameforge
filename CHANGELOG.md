@@ -8,6 +8,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Checkers is playable against the computer (Easy, Medium, Hard) or a second player:
+  forced captures with movable pieces ringed, multi-jumps, kings, the 40-move draw rule,
+  last-move path and undo. Hard searches 10 moves ahead in under 0.4 s.
 - Reversi is playable against the computer (Easy, Medium, Hard) or a second player, with
   legal-move hints, a last-move marker, automatic passes and undo. Move generation runs
   on bitboards and matches the published move counts to depth 7; Hard searches 8 moves

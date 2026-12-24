@@ -402,8 +402,18 @@ pub(crate) const CHECKERS: HelpContent = HelpContent {
         "Captures are mandatory. If a jump lands where another jump is possible, keep jumping.",
         "A piece reaching the far row is crowned a king, which may also move and jump backward.",
     ],
-    controls: &[],
-    scoring: &["The player who cannot move, or has no pieces, loses."],
+    controls: &[
+        "Click one of your pieces, then click a highlighted square to move it there.",
+        "Pieces that can move are ringed in blue. When a capture is possible, only capturing \
+         pieces are ringed and the status bar says you must capture.",
+        "A multi-jump is one move: click the square where the piece finally lands.",
+        "Kings carry a gold ring. You play Dark and move first; Undo takes back your move and \
+         the reply.",
+    ],
+    scoring: &[
+        "The player who cannot move, or has no pieces, loses.",
+        "If 40 moves each pass with no capture and no man moved, the game is a draw.",
+    ],
     tips: &[
         "Keep your back row filled to stop opposing pieces becoming kings.",
         "Trade pieces when you are ahead.",

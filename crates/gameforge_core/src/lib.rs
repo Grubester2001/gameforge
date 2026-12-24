@@ -7,6 +7,7 @@
 pub mod ai;
 pub mod cards;
 mod catalog;
+pub mod checkers;
 pub mod code_breaker;
 pub mod connect_four;
 pub mod entry;
