@@ -17,11 +17,12 @@ pub mod memory;
 pub mod minesweeper;
 pub mod nonogram;
 pub mod reversi;
+pub mod shogi;
 pub mod sliding;
 pub mod sudoku;
 pub mod tictactoe;
 
-use eframe::egui::Ui;
+use eframe::egui::{Color32, Pos2, ScrollArea, Shape, Stroke, Ui};
 use gameforge_core::ai::Difficulty;
 
 /// Who the player faces in a two-player game.
@@ -59,4 +60,30 @@ pub fn opponent_picker(ui: &mut Ui, current: Opponent) -> Option<Opponent> {
         }
     });
     chosen
+}
+
+/// The moves of a game as a numbered list, two to a line (the first player's move, then
+/// the reply), scrolled to the latest.
+pub fn numbered_moves(ui: &mut Ui, moves: &[String]) {
+    ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
+        for (index, pair) in moves.chunks(2).enumerate() {
+            let reply = pair.get(1).map_or("", String::as_str);
+            ui.monospace(format!("{:>3}. {:<8}{reply}", index + 1, pair[0]));
+        }
+    });
+}
+
+/// A filled convex polygon from points in either winding order. egui fills convex
+/// polygons whose points run clockwise on screen (y grows downward), which is a positive
+/// signed area, so points running the other way are reversed.
+pub fn convex_shape(mut points: Vec<Pos2>, fill: Color32, stroke: Stroke) -> Shape {
+    let doubled_area: f32 = points
+        .iter()
+        .zip(points.iter().cycle().skip(1))
+        .map(|(a, b)| a.x * b.y - b.x * a.y)
+        .sum();
+    if doubled_area < 0.0 {
+        points.reverse();
+    }
+    Shape::convex_polygon(points, fill, stroke)
 }

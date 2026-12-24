@@ -1,0 +1,589 @@
+//! Shogi board: pieces on the board and in hand, drops, the promotion choice, the move
+//! list and the computer.
+
+use std::borrow::Cow;
+use std::f32::consts::PI;
+
+use eframe::egui::epaint::TextShape;
+use eframe::egui::{
+    Align2, Color32, FontId, Painter, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, pos2, vec2,
+};
+use gameforge_core::ai::SearchGame;
+use gameforge_core::random_seed;
+use gameforge_core::shogi::{GOTE, HAND_KINDS, Kind, Move, Outcome, Piece, SENTE, SIZE, Shogi};
+
+use super::computer::Match;
+use super::{Opponent, convex_shape, numbered_moves, opponent_picker};
+use crate::game::Game;
+use crate::grid::GridLayout;
+
+const MAX_CELL: f32 = 64.0;
+/// Board columns plus one column for each player's hand.
+const COLUMNS: usize = SIZE + 2;
+/// Hand columns: Gote's on the left (top down), Sente's on the right (bottom up).
+const GOTE_HAND_COLUMN: usize = 0;
+const SENTE_HAND_COLUMN: usize = SIZE + 1;
+const PANEL_WIDTH: f32 = 170.0;
+const WOOD: Color32 = Color32::from_rgb(222, 184, 116);
+const HAND_WOOD: Color32 = Color32::from_rgb(160, 120, 70);
+const LINE: Color32 = Color32::from_rgb(60, 40, 20);
+const TILE: Color32 = Color32::from_rgb(248, 228, 180);
+const TILE_EDGE: Color32 = Color32::from_rgb(90, 60, 30);
+const TEXT: Color32 = Color32::from_rgb(20, 20, 20);
+const PROMOTED_TEXT: Color32 = Color32::from_rgb(200, 20, 20);
+/// Translucent overlays, premultiplied: each color channel is already scaled by alpha.
+const LAST_MOVE_TINT: Color32 = Color32::from_rgba_premultiplied(70, 70, 10, 90);
+const SELECTED_TINT: Color32 = Color32::from_rgba_premultiplied(17, 52, 86, 110);
+const TARGET_COLOR: Color32 = Color32::from_rgba_premultiplied(9, 40, 9, 120);
+const CHECK_TINT: Color32 = Color32::from_rgba_premultiplied(110, 16, 16, 140);
+const PLAYER_NAMES: [&str; 2] = ["Sente", "Gote"];
+
+/// What the player has picked up: a piece on the board or a piece in hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Selection {
+    Board(u8),
+    Hand(Kind),
+}
+
+/// The tile outline in a unit square: a pentagon pointing toward the opponent.
+const TILE_POINTS: [(f32, f32); 5] = [
+    (0.5, 0.06),
+    (0.82, 0.2),
+    (0.9, 0.94),
+    (0.1, 0.94),
+    (0.18, 0.2),
+];
+
+/// Draw `piece` in `rect`: a tile pointing at the opponent with the piece's letter, red
+/// when promoted. Gote's pieces are turned around, as on a real board.
+fn paint_piece(painter: &Painter, rect: Rect, piece: Piece) {
+    let size = rect.width();
+    let points: Vec<Pos2> = TILE_POINTS
+        .iter()
+        .map(|&(x, y)| {
+            let y = if piece.owner == GOTE { 1.0 - y } else { y };
+            rect.min + vec2(x, y) * size
+        })
+        .collect();
+    painter.add(convex_shape(points, TILE, Stroke::new(1.0, TILE_EDGE)));
+    let color = if piece.kind.is_promoted() {
+        PROMOTED_TEXT
+    } else {
+        TEXT
+    };
+    let letter = piece.kind.unpromoted().symbol();
+    let galley = painter.layout_no_wrap(letter.to_owned(), FontId::proportional(size * 0.5), color);
+    let center = rect.center() + vec2(0.0, if piece.owner == GOTE { -0.04 } else { 0.06 } * size);
+    // Text rotates about its top-left corner; half a turn puts that corner bottom-right.
+    let (corner, angle) = if piece.owner == GOTE {
+        (center + galley.size() / 2.0, PI)
+    } else {
+        (center - galley.size() / 2.0, 0.0)
+    };
+    painter.add(TextShape::new(corner, galley, color).with_angle(angle));
+}
+
+/// The Shogi game as hosted by the launcher. The player is Sente, at the bottom.
+#[derive(Debug)]
+pub struct ShogiGame {
+    game: Match<Shogi>,
+    selected: Option<Selection>,
+    /// A move that may or may not promote, waiting for the player's choice.
+    promotion: Option<(u8, u8)>,
+    layout: Option<GridLayout>,
+}
+
+impl ShogiGame {
+    /// Start a game against `opponent`, with `seed` driving the computer's choices.
+    #[must_use]
+    pub fn new(seed: u64, opponent: Opponent) -> Self {
+        Self {
+            game: Match::new(Shogi::new(), opponent, seed, Shogi::ai_settings),
+            selected: None,
+            promotion: None,
+            layout: None,
+        }
+    }
+
+    fn shogi(&self) -> &Shogi {
+        self.game.position()
+    }
+
+    /// Legal moves for the current selection (none while the computer thinks).
+    fn moves_for(&self, selection: Selection) -> Vec<Move> {
+        if !self.game.awaiting_human() {
+            return Vec::new();
+        }
+        self.shogi()
+            .legal_moves()
+            .into_iter()
+            .filter(|&mv| match (selection, mv) {
+                (Selection::Board(square), Move::Step { from, .. }) => from == square,
+                (Selection::Hand(kind), Move::Drop { kind: dropped, .. }) => dropped == kind,
+                _ => false,
+            })
+            .collect()
+    }
+
+    /// What lies under board cell (`column`, `row`): a board square or a hand kind.
+    fn hit(column: usize, row: usize) -> Option<Selection> {
+        match column {
+            GOTE_HAND_COLUMN => HAND_KINDS.get(row).copied().map(Selection::Hand),
+            SENTE_HAND_COLUMN => HAND_KINDS.get(SIZE - 1 - row).copied().map(Selection::Hand),
+            _ => u8::try_from(row * SIZE + column - 1)
+                .ok()
+                .map(Selection::Board),
+        }
+    }
+
+    /// The cell showing `owner`'s hand pieces of `kind`.
+    fn hand_cell(owner: u8, kind: Kind) -> (usize, usize) {
+        let index = HAND_KINDS
+            .iter()
+            .position(|&held| held == kind)
+            .unwrap_or(0);
+        if owner == GOTE {
+            (GOTE_HAND_COLUMN, index)
+        } else {
+            (SENTE_HAND_COLUMN, SIZE - 1 - index)
+        }
+    }
+
+    fn square_cell(square: u8) -> (usize, usize) {
+        let square = usize::from(square);
+        (square % SIZE + 1, square / SIZE)
+    }
+
+    /// Handle a click on `target`: pick up a piece, or move the picked one there.
+    fn click(&mut self, target: Selection) {
+        self.promotion = None;
+        if let (Some(selection), Selection::Board(square)) = (self.selected, target) {
+            let moves: Vec<Move> = self
+                .moves_for(selection)
+                .into_iter()
+                .filter(|mv| mv.to() == square)
+                .collect();
+            match moves.as_slice() {
+                [mv] => {
+                    self.game.play_human(*mv);
+                    self.selected = None;
+                    return;
+                }
+                [Move::Step { from, to, .. }, _] => {
+                    self.promotion = Some((*from, *to));
+                    return;
+                }
+                _ => {}
+            }
+        }
+        let mover = self.shogi().position().side_to_move();
+        let own = match target {
+            Selection::Board(square) => self
+                .shogi()
+                .position()
+                .piece(square)
+                .is_some_and(|piece| piece.owner == mover),
+            Selection::Hand(kind) => {
+                let (column, _) = Self::hand_cell(mover, kind);
+                let clicked_own_hand = matches!(
+                    (mover, column),
+                    (SENTE, SENTE_HAND_COLUMN) | (GOTE, GOTE_HAND_COLUMN)
+                );
+                clicked_own_hand && self.shogi().position().in_hand(mover, kind) > 0
+            }
+        };
+        self.selected = (own && !self.moves_for(target).is_empty()).then_some(target);
+    }
+
+    fn promote(&mut self, promote: bool) {
+        if let Some((from, to)) = self.promotion.take() {
+            self.game.play_human(Move::Step { from, to, promote });
+            self.selected = None;
+        }
+    }
+
+    fn paint(&self, ui: &Ui, layout: &GridLayout) {
+        let painter = ui.painter();
+        let position = self.shogi().position();
+        let cell = layout.cell_rect(0, 0).width();
+        let board = layout
+            .cell_rect(1, 0)
+            .union(layout.cell_rect(SIZE, SIZE - 1));
+        painter.rect_filled(board, 2.0, WOOD);
+        for column in [GOTE_HAND_COLUMN, SENTE_HAND_COLUMN] {
+            let hand = layout
+                .cell_rect(column, 0)
+                .union(layout.cell_rect(column, SIZE - 1));
+            painter.rect_filled(hand.shrink(cell * 0.08), 4.0, HAND_WOOD);
+        }
+        Self::paint_grid(painter, board, cell);
+
+        let last = self.shogi().moves().last().copied();
+        let targets: Vec<u8> = self
+            .selected
+            .map(|selection| self.moves_for(selection).iter().map(|mv| mv.to()).collect())
+            .unwrap_or_default();
+        let mover = position.side_to_move();
+        let label_font = FontId::proportional(cell * 0.16);
+        for square in 0..u8::try_from(SIZE * SIZE).unwrap_or(0) {
+            let (column, row) = Self::square_cell(square);
+            let rect = layout.cell_rect(column, row);
+            let moved_here = last.is_some_and(|mv| {
+                mv.to() == square || matches!(mv, Move::Step { from, .. } if from == square)
+            });
+            if moved_here {
+                painter.rect_filled(rect.shrink(1.0), 0.0, LAST_MOVE_TINT);
+            }
+            if self.selected == Some(Selection::Board(square)) {
+                painter.rect_filled(rect.shrink(1.0), 0.0, SELECTED_TINT);
+            }
+            if let Some(piece) = position.piece(square) {
+                if piece.kind == Kind::King && piece.owner == mover && position.in_check() {
+                    painter.circle_filled(rect.center(), cell * 0.46, CHECK_TINT);
+                }
+                paint_piece(painter, rect.shrink(cell * 0.04), piece);
+            }
+            if targets.contains(&square) {
+                painter.circle_filled(rect.center(), cell * 0.12, TARGET_COLOR);
+            }
+            // Files 9 to 1 across the top, ranks a to i down the right side.
+            if row == 0 {
+                painter.text(
+                    rect.center_top() - vec2(0.0, 1.0),
+                    Align2::CENTER_BOTTOM,
+                    (SIZE + 1 - column).to_string(),
+                    label_font.clone(),
+                    Color32::GRAY,
+                );
+            }
+            if column == SIZE {
+                let rank = char::from(b'a' + u8::try_from(row).unwrap_or(0)).to_string();
+                painter.text(
+                    rect.right_top() + vec2(-2.0, 1.0),
+                    Align2::RIGHT_TOP,
+                    rank,
+                    label_font.clone(),
+                    LINE,
+                );
+            }
+        }
+        self.paint_hands(painter, layout);
+    }
+
+    /// The grid lines and the four star points.
+    fn paint_grid(painter: &Painter, board: Rect, cell: f32) {
+        let line = Stroke::new(1.0, LINE);
+        for index in 0..=SIZE {
+            #[allow(clippy::cast_precision_loss)] // at most 9
+            let offset = index as f32 * cell;
+            painter.line_segment(
+                [
+                    pos2(board.left() + offset, board.top()),
+                    pos2(board.left() + offset, board.bottom()),
+                ],
+                line,
+            );
+            painter.line_segment(
+                [
+                    pos2(board.left(), board.top() + offset),
+                    pos2(board.right(), board.top() + offset),
+                ],
+                line,
+            );
+        }
+        for (column, row) in [(3, 3), (6, 3), (3, 6), (6, 6)] {
+            #[allow(clippy::cast_precision_loss)] // small grid numbers
+            let point = board.min + vec2(column as f32, row as f32) * cell;
+            painter.circle_filled(point, cell * 0.05, LINE);
+        }
+    }
+
+    /// Both players' pieces in hand, with counts above one.
+    fn paint_hands(&self, painter: &Painter, layout: &GridLayout) {
+        let position = self.shogi().position();
+        let mover = position.side_to_move();
+        let cell = layout.cell_rect(0, 0).width();
+        for owner in [SENTE, GOTE] {
+            for kind in HAND_KINDS {
+                let count = position.in_hand(owner, kind);
+                if count == 0 {
+                    continue;
+                }
+                let (column, row) = Self::hand_cell(owner, kind);
+                let rect = layout.cell_rect(column, row);
+                if owner == mover && self.selected == Some(Selection::Hand(kind)) {
+                    painter.rect_filled(rect.shrink(cell * 0.08), 2.0, SELECTED_TINT);
+                }
+                paint_piece(painter, rect.shrink(cell * 0.14), Piece { owner, kind });
+                if count > 1 {
+                    painter.text(
+                        rect.right_bottom() - vec2(3.0, 2.0),
+                        Align2::RIGHT_BOTTOM,
+                        count.to_string(),
+                        FontId::proportional(cell * 0.24),
+                        Color32::WHITE,
+                    );
+                }
+            }
+        }
+    }
+}
+
+impl Game for ShogiGame {
+    fn new_game(&mut self) {
+        *self = Self::new(random_seed(), self.game.opponent());
+    }
+
+    fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+
+    fn undo(&mut self) {
+        self.game.undo();
+        self.selected = None;
+        self.promotion = None;
+    }
+
+    fn status(&self) -> Cow<'_, str> {
+        let shogi = self.shogi();
+        let against_computer = matches!(self.game.opponent(), Opponent::Computer(_));
+        let name = |player: u8| {
+            if against_computer {
+                ["You", "The computer"][usize::from(player)]
+            } else {
+                PLAYER_NAMES[usize::from(player)]
+            }
+        };
+        let verb = |player: u8| {
+            if against_computer && player == SENTE {
+                "win"
+            } else {
+                "wins"
+            }
+        };
+        if let Some(outcome) = shogi.outcome() {
+            return Cow::Owned(match outcome {
+                Outcome::Checkmate { winner } => {
+                    format!("Checkmate: {} {}!", name(winner), verb(winner))
+                }
+                Outcome::PerpetualCheck { winner } => format!(
+                    "Perpetual check: {} {} by repetition.",
+                    name(winner),
+                    verb(winner)
+                ),
+                Outcome::Repetition => "Draw by fourfold repetition (sennichite).".to_owned(),
+            });
+        }
+        if self.game.is_thinking() {
+            return Cow::Borrowed("The computer is thinking...");
+        }
+        let mover = shogi.position().side_to_move();
+        let check = if shogi.position().in_check() {
+            "Check! "
+        } else {
+            ""
+        };
+        let turn = if against_computer {
+            "Your move (Sente)".to_owned()
+        } else {
+            format!("{} to move", PLAYER_NAMES[usize::from(mover)])
+        };
+        Cow::Owned(format!("{check}{turn}"))
+    }
+
+    fn ui(&mut self, ui: &mut Ui) {
+        if let Some(opponent) = opponent_picker(ui, self.game.opponent()) {
+            *self = Self::new(random_seed(), opponent);
+        }
+        if self.promotion.is_some() {
+            let mut choice = None;
+            ui.horizontal(|ui| {
+                ui.weak("Promote this piece?");
+                if ui.button("Promote").clicked() {
+                    choice = Some(true);
+                }
+                if ui.button("Don't promote").clicked() {
+                    choice = Some(false);
+                }
+            });
+            if let Some(promote) = choice {
+                self.promote(promote);
+            }
+        }
+        ui.separator();
+
+        if self.game.poll_computer().is_some() {
+            self.selected = None;
+        }
+        if self.game.is_thinking() {
+            ui.ctx().request_repaint();
+        }
+
+        let area = ui.available_rect_before_wrap();
+        let board_area = Rect::from_min_max(
+            area.min + vec2(0.0, 14.0),
+            pos2(area.max.x - PANEL_WIDTH, area.max.y),
+        );
+        let layout = GridLayout::fit(board_area, COLUMNS, SIZE, MAX_CELL);
+        let response = ui.allocate_rect(layout.rect(), Sense::click());
+        if response.clicked()
+            && let Some(target) = response
+                .interact_pointer_pos()
+                .and_then(|pos| layout.cell_at(pos))
+                .and_then(|(column, row)| Self::hit(column, row))
+        {
+            self.click(target);
+        }
+        self.paint(ui, &layout);
+        let panel = Rect::from_min_max(
+            pos2(layout.rect().max.x + 20.0, layout.rect().min.y),
+            pos2(area.max.x, layout.rect().max.y),
+        );
+        let moves = self.shogi().notation();
+        ui.scope_builder(UiBuilder::new().max_rect(panel), |ui| {
+            ui.strong("Moves");
+            ui.separator();
+            numbered_moves(ui, moves);
+        });
+        self.layout = Some(layout);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    use gameforge_core::ai::Difficulty;
+
+    use super::*;
+
+    fn harness(opponent: Opponent) -> Harness<'static, ShogiGame> {
+        let mut harness = Harness::builder()
+            .with_size([1000.0, 760.0])
+            .build_ui_state(
+                |ui, game: &mut ShogiGame| game.ui(ui),
+                ShogiGame::new(2, opponent),
+            );
+        harness.run_steps(2);
+        harness
+    }
+
+    fn click_cell(harness: &mut Harness<'_, ShogiGame>, (column, row): (usize, usize)) {
+        let pos = harness
+            .state()
+            .layout
+            .expect("laid out")
+            .cell_rect(column, row)
+            .center();
+        harness.hover_at(pos);
+        harness.drag_at(pos);
+        harness.run_steps(2);
+        harness.drop_at(pos);
+        harness.run_steps(2);
+    }
+
+    #[test]
+    fn cells_map_to_squares_and_hands() {
+        assert_eq!(ShogiGame::hit(1, 0), Some(Selection::Board(0)));
+        assert_eq!(ShogiGame::hit(SIZE, SIZE - 1), Some(Selection::Board(80)));
+        assert_eq!(
+            ShogiGame::hit(GOTE_HAND_COLUMN, 0),
+            Some(Selection::Hand(Kind::Pawn))
+        );
+        assert_eq!(
+            ShogiGame::hit(SENTE_HAND_COLUMN, SIZE - 1),
+            Some(Selection::Hand(Kind::Pawn))
+        );
+        assert_eq!(
+            ShogiGame::hit(SENTE_HAND_COLUMN, 0),
+            None,
+            "only seven kinds in hand"
+        );
+        for kind in HAND_KINDS {
+            for owner in [SENTE, GOTE] {
+                let (column, row) = ShogiGame::hand_cell(owner, kind);
+                assert_eq!(ShogiGame::hit(column, row), Some(Selection::Hand(kind)));
+            }
+        }
+    }
+
+    #[test]
+    fn clicking_a_pawn_and_its_target_plays_the_move() {
+        let mut harness = harness(Opponent::Human);
+
+        // Sente's pawn on 7g (row 6, column 2) to 7f.
+        click_cell(&mut harness, ShogiGame::square_cell(56));
+        assert_eq!(harness.state().selected, Some(Selection::Board(56)));
+        click_cell(&mut harness, ShogiGame::square_cell(47));
+
+        assert_eq!(harness.state().shogi().notation(), ["P-7f"]);
+        assert!(harness.state().status().starts_with("Gote to move"));
+    }
+
+    #[test]
+    fn a_bishop_trade_offers_promotion_and_then_a_drop() {
+        let mut harness = harness(Opponent::Human);
+        // 1. P-7f P-3d opens both bishops' diagonals; 2. Bx2b+ takes Gote's bishop.
+        for (from, to) in [(56, 47), (24, 33)] {
+            click_cell(&mut harness, ShogiGame::square_cell(from));
+            click_cell(&mut harness, ShogiGame::square_cell(to));
+        }
+        click_cell(&mut harness, ShogiGame::square_cell(64));
+        click_cell(&mut harness, ShogiGame::square_cell(16));
+        assert_eq!(harness.state().promotion, Some((64, 16)));
+        harness.get_by_label("Promote").click();
+        harness.run_steps(2);
+        assert_eq!(
+            harness
+                .state()
+                .shogi()
+                .notation()
+                .last()
+                .map(String::as_str),
+            Some("Bx2b+")
+        );
+
+        // Gote's silver on 3a takes the horse back, so each side holds a bishop.
+        click_cell(&mut harness, ShogiGame::square_cell(6));
+        click_cell(&mut harness, ShogiGame::square_cell(16));
+        let position = *harness.state().shogi().position();
+        assert_eq!(position.in_hand(GOTE, Kind::Bishop), 1);
+        assert_eq!(position.in_hand(SENTE, Kind::Bishop), 1);
+
+        // Sente picks the bishop from hand and drops it on 5e.
+        click_cell(&mut harness, ShogiGame::hand_cell(SENTE, Kind::Bishop));
+        assert_eq!(
+            harness.state().selected,
+            Some(Selection::Hand(Kind::Bishop))
+        );
+        click_cell(&mut harness, ShogiGame::square_cell(40));
+        assert_eq!(
+            harness
+                .state()
+                .shogi()
+                .notation()
+                .last()
+                .map(String::as_str),
+            Some("B*5e")
+        );
+    }
+
+    #[test]
+    fn computer_replies_and_undo_takes_both_back() {
+        let mut harness = harness(Opponent::Computer(Difficulty::Easy));
+
+        click_cell(&mut harness, ShogiGame::square_cell(56));
+        click_cell(&mut harness, ShogiGame::square_cell(47));
+        for _ in 0..3000 {
+            if !harness.state().game.is_thinking() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            harness.step();
+        }
+
+        assert_eq!(harness.state().shogi().moves().len(), 2);
+        harness.state_mut().undo();
+        assert_eq!(*harness.state().shogi(), Shogi::new());
+    }
+}

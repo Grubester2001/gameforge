@@ -386,7 +386,17 @@ pub(crate) const SHOGI: HelpContent = HelpContent {
         "You may not drop a pawn on a column that already holds one of your unpromoted pawns, \
          drop a pawn to give immediate checkmate, or drop a piece where it could never move.",
     ],
-    controls: &[],
+    controls: &[
+        "You play Sente, at the bottom. Pieces are tiles pointing at the opponent, marked P, L, \
+         N, S, G, B, R and K; promoted pieces show their letter in red.",
+        "Click one of your pieces, then a dotted square to move it. When a move may promote or \
+         not, choose with the Promote buttons above the board.",
+        "Captured pieces wait in your hand on the right (Gote's on the left). Click one, then \
+         an empty dotted square to drop it.",
+        "Files are numbered 9 to 1 across the top and ranks a to i down the right, as the move \
+         list uses them: P-7f moves a pawn to 7f, S*5e drops a silver, + promotes. Undo takes \
+         back your move and the reply.",
+    ],
     scoring: &[
         "Checkmate wins. The same position repeated four times is a draw, unless one side was \
          giving check every move, in which case that side loses.",

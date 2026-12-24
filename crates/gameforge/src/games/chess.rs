@@ -4,15 +4,14 @@ use std::borrow::Cow;
 
 use eframe::egui::epaint::CircleShape;
 use eframe::egui::{
-    Align2, Color32, FontId, Painter, Pos2, Rect, ScrollArea, Sense, Shape, Stroke, Ui, UiBuilder,
-    pos2, vec2,
+    Align2, Color32, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, UiBuilder, pos2, vec2,
 };
 use gameforge_core::ai::SearchGame;
 use gameforge_core::chess::{BLACK, Chess, Kind, Move, Outcome, Piece, WHITE};
 use gameforge_core::random_seed;
 
 use super::computer::Match;
-use super::{Opponent, opponent_picker};
+use super::{Opponent, convex_shape, numbered_moves, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
 
@@ -142,18 +141,7 @@ fn paint_piece(painter: &Painter, rect: Rect, piece: Piece) {
     let stroke = Stroke::new(size * 0.05, outline);
     let shape = |part: &Part, fill: Color32, stroke: Stroke| match *part {
         Part::Polygon(points) => {
-            let mut points: Vec<Pos2> = points.iter().copied().map(at).collect();
-            // egui fills convex polygons given clockwise on screen (y down), which is a
-            // positive signed area here; reverse any drawn the other way round.
-            let doubled_area: f32 = points
-                .iter()
-                .zip(points.iter().cycle().skip(1))
-                .map(|(a, b)| a.x * b.y - b.x * a.y)
-                .sum();
-            if doubled_area < 0.0 {
-                points.reverse();
-            }
-            Shape::convex_polygon(points, fill, stroke)
+            convex_shape(points.iter().copied().map(at).collect(), fill, stroke)
         }
         Part::Circle(x, y, radius) => Shape::Circle(CircleShape {
             center: at((x, y)),
@@ -364,12 +352,7 @@ impl ChessGame {
             ui.ctx().copy_text(pgn);
         }
         ui.separator();
-        ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
-            for (index, pair) in chess.san_moves().chunks(2).enumerate() {
-                let black = pair.get(1).map_or("", String::as_str);
-                ui.monospace(format!("{:>3}. {:<8}{black}", index + 1, pair[0]));
-            }
-        });
+        numbered_moves(ui, chess.san_moves());
     }
 }
 

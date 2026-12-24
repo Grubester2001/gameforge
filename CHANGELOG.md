@@ -8,6 +8,14 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Shogi is playable against the computer (Easy, Medium, Hard) or a second player, with
+  the full rules: drops from hand, optional and forced promotion, the two-pawn and
+  pawn-drop-mate rules, fourfold repetition and the perpetual-check loss. Pieces are
+  tiles pointing at the opponent (Gote's turned around), promoted pieces are marked in
+  red, and moves are listed in Western notation. The move generator matches the
+  published perft counts to depth 4.
+- Chess and Shogi share one search: iterative deepening alpha-beta with quiescence,
+  killer moves and a time limit, split across CPU cores.
 - Chess is playable against the computer (Easy, Medium, Hard) or a second player, with
   every rule: castling, en passant, promotion with a piece choice, check, checkmate,
   stalemate, threefold repetition, the 50-move rule and insufficient material. The move

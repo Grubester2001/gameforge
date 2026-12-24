@@ -1,29 +1,17 @@
-//! The chess computer: material and piece-square evaluation, alpha-beta search with
-//! quiescence, and iterative deepening against a time limit.
-//!
-//! The root moves are split across CPU cores with rayon. Each thread starts its move with
-//! the best score found so far by any thread (shared through an atomic), so later moves
-//! are searched with a narrower window and prune more.
+//! The chess computer's knowledge: material and piece-square evaluation and move
+//! ordering. The search itself is the shared one in [`crate::deep_search`].
 
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use rand::seq::IndexedRandom;
-use rand::{Rng, RngExt};
-use rayon::prelude::*;
+use rand::Rng;
 
-use super::{Kind, Move, Position, WHITE, squares};
+use super::{Kind, Move, Position, Special, WHITE, squares};
+use crate::deep_search::{self, DeepPosition, Limits};
 
 /// Deepest search, in moves; Hard deepens toward it until time runs out.
 pub const MAX_DEPTH: u32 = 64;
 /// Longest the computer thinks about one move.
 const TIME_LIMIT: Duration = Duration::from_millis(1500);
-/// Score of being checkmated at the root; mates found sooner score further from zero.
-const MATE: i32 = 30_000;
-/// Larger than any score.
-const INFINITY: i32 = 32_000;
-/// How often (in nodes) a search checks the clock.
-const CLOCK_INTERVAL: u64 = 4096;
 
 /// Piece values in centipawns: pawn, knight, bishop, rook, queen, king.
 const VALUES: [i32; 6] = [100, 320, 330, 500, 900, 0];
@@ -153,129 +141,53 @@ pub fn evaluate(position: &Position) -> i32 {
     }
 }
 
-/// Sort key for move ordering: captures by most valuable victim and least valuable
-/// attacker first, then promotions, then the killer moves, then quiet moves.
-fn order_key(position: &Position, mv: Move, killers: [Option<Move>; 2]) -> i32 {
-    let victim = position
-        .piece(mv.to)
-        .map(|piece| VALUES[piece.kind.index()]);
-    let attacker = position
-        .piece(mv.from)
-        .map_or(0, |piece| VALUES[piece.kind.index()]);
-    if let Some(victim) = victim.or((mv.special == super::Special::EnPassant).then_some(100)) {
-        return 10_000 + victim * 10 - attacker / 10;
-    }
-    if let Some(kind) = mv.promotion {
-        return 9_000 + VALUES[kind.index()];
-    }
-    if killers.contains(&Some(mv)) {
-        return 8_000;
-    }
-    0
-}
+impl DeepPosition for Position {
+    type Move = Move;
 
-/// One thread's search state.
-struct Searcher<'a> {
-    /// Hashes of the game's positions before the root, for repetition.
-    history: &'a [u64],
-    /// Hashes from the root down to the current node.
-    path: Vec<u64>,
-    /// Two quiet moves per ply that recently caused a cutoff.
-    killers: Vec<[Option<Move>; 2]>,
-    nodes: u64,
-    deadline: Instant,
-    stopped: &'a AtomicBool,
-}
-
-impl Searcher<'_> {
-    fn out_of_time(&mut self) -> bool {
-        self.nodes += 1;
-        if self.nodes.is_multiple_of(CLOCK_INTERVAL) && Instant::now() >= self.deadline {
-            self.stopped.store(true, Ordering::Relaxed);
-        }
-        self.stopped.load(Ordering::Relaxed)
+    fn legal_moves(&self) -> Vec<Move> {
+        Position::legal_moves(self)
     }
 
-    /// Whether `hash` already occurred on the path or since the last irreversible move.
-    fn repeats(&self, hash: u64, halfmove: u16) -> bool {
-        let recent = usize::from(halfmove);
-        self.path
-            .iter()
-            .rev()
-            .chain(self.history.iter().rev())
-            .take(recent)
-            .any(|&h| h == hash)
+    fn legal_captures(&self) -> Vec<Move> {
+        Position::legal_captures(self)
     }
 
-    /// Alpha-beta negamax: the score for the side to move, within (`alpha`, `beta`).
-    fn negamax(
-        &mut self,
-        position: &Position,
-        depth: u32,
-        mut alpha: i32,
-        beta: i32,
-        ply: usize,
-    ) -> i32 {
-        if self.out_of_time() {
-            return 0;
-        }
-        if ply > 0 && (position.halfmove >= 100 || self.repeats(position.hash, position.halfmove)) {
-            return 0;
-        }
-        if depth == 0 {
-            return self.quiesce(position, alpha, beta);
-        }
-        let mut moves = position.legal_moves();
-        if moves.is_empty() {
-            let ply = i32::try_from(ply).unwrap_or(0);
-            return if position.in_check() { -MATE + ply } else { 0 };
-        }
-        if self.killers.len() <= ply {
-            self.killers.resize(ply + 1, [None; 2]);
-        }
-        let killers = self.killers[ply];
-        moves.sort_by_cached_key(|&mv| -order_key(position, mv, killers));
-        self.path.push(position.hash);
-        let mut best = -INFINITY;
-        for mv in moves {
-            let score = -self.negamax(&position.make(mv), depth - 1, -beta, -alpha, ply + 1);
-            best = best.max(score);
-            alpha = alpha.max(score);
-            if alpha >= beta {
-                let quiet = position.piece(mv.to).is_none() && mv.promotion.is_none();
-                if quiet && self.killers[ply][0] != Some(mv) {
-                    self.killers[ply] = [Some(mv), self.killers[ply][0]];
-                }
-                break;
-            }
-        }
-        self.path.pop();
-        best
+    fn make(&self, mv: Move) -> Self {
+        Position::make(self, mv)
     }
 
-    /// Search captures only until the position is quiet, so the evaluation is not taken
-    /// in the middle of an exchange.
-    fn quiesce(&mut self, position: &Position, mut alpha: i32, beta: i32) -> i32 {
-        if self.out_of_time() {
-            return 0;
+    fn evaluate(&self) -> i32 {
+        evaluate(self)
+    }
+
+    fn hash(&self) -> u64 {
+        self.hash
+    }
+
+    /// Checkmate loses; stalemate is a draw.
+    fn stuck_loses(&self) -> bool {
+        self.in_check()
+    }
+
+    /// A position can only repeat one since the last capture or pawn move.
+    fn repetition_window(&self) -> usize {
+        usize::from(self.halfmove)
+    }
+
+    fn rule_draw(&self) -> bool {
+        self.halfmove >= 100
+    }
+
+    /// Captures by most valuable victim and least valuable attacker, then promotions.
+    fn order_score(&self, mv: Move) -> i32 {
+        let victim = self.piece(mv.to).map(|piece| VALUES[piece.kind.index()]);
+        let attacker = self
+            .piece(mv.from)
+            .map_or(0, |piece| VALUES[piece.kind.index()]);
+        if let Some(victim) = victim.or((mv.special == Special::EnPassant).then_some(100)) {
+            return 10_000 + victim * 10 - attacker / 10;
         }
-        let stand_pat = evaluate(position);
-        if stand_pat >= beta {
-            return stand_pat;
-        }
-        alpha = alpha.max(stand_pat);
-        let mut captures = position.legal_captures();
-        captures.sort_by_cached_key(|&mv| -order_key(position, mv, [None; 2]));
-        let mut best = stand_pat;
-        for mv in captures {
-            let score = -self.quiesce(&position.make(mv), -beta, -alpha);
-            best = best.max(score);
-            alpha = alpha.max(score);
-            if alpha >= beta {
-                break;
-            }
-        }
-        best
+        mv.promotion.map_or(0, |kind| 9_000 + VALUES[kind.index()])
     }
 }
 
@@ -296,60 +208,12 @@ pub fn best_move<R: Rng + ?Sized>(
     random_chance: f64,
     rng: &mut R,
 ) -> Option<Move> {
-    let moves = position.legal_moves();
-    if moves.is_empty() {
-        return None;
-    }
-    if random_chance > 0.0 && rng.random_bool(random_chance.clamp(0.0, 1.0)) {
-        return moves.choose(rng).copied();
-    }
-    let deadline = Instant::now() + TIME_LIMIT;
-    let stopped = AtomicBool::new(false);
-    // The root itself is in `history`; the search's own path starts below it.
-    let earlier = history.split_last().map_or(&[][..], |(_, earlier)| earlier);
-    let mut ordered: Vec<Move> = moves;
-    ordered.sort_by_cached_key(|&mv| -order_key(position, mv, [None; 2]));
-    let mut best: Vec<Move> = Vec::new();
-    for depth in 1..=max_depth.max(1) {
-        let alpha = AtomicI32::new(-INFINITY);
-        let mut scored: Vec<(Move, i32)> = ordered
-            .par_iter()
-            .map(|&mv| {
-                let mut searcher = Searcher {
-                    history: earlier,
-                    path: vec![position.hash],
-                    killers: Vec::new(),
-                    nodes: 0,
-                    deadline,
-                    stopped: &stopped,
-                };
-                // Open the window one below the best so far: a move that cannot beat it
-                // fails low, and any score at or above it is exact.
-                let floor = alpha
-                    .load(Ordering::Relaxed)
-                    .saturating_sub(1)
-                    .max(-INFINITY);
-                let score = -searcher.negamax(&position.make(mv), depth - 1, -INFINITY, -floor, 1);
-                alpha.fetch_max(score, Ordering::Relaxed);
-                (mv, score)
-            })
-            .collect();
-        if stopped.load(Ordering::Relaxed) && !best.is_empty() {
-            break;
-        }
-        scored.sort_by_key(|&(_, score)| -score);
-        let top = scored[0].1;
-        best = scored
-            .iter()
-            .take_while(|&&(_, score)| score == top)
-            .map(|&(mv, _)| mv)
-            .collect();
-        ordered = scored.into_iter().map(|(mv, _)| mv).collect();
-        if top.abs() >= MATE - 100 || stopped.load(Ordering::Relaxed) {
-            break;
-        }
-    }
-    best.choose(rng).copied()
+    let limits = Limits {
+        max_depth,
+        time: TIME_LIMIT,
+        random_chance,
+    };
+    deep_search::best_move(position, history, limits, rng)
 }
 
 #[cfg(test)]
