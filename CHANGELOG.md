@@ -8,6 +8,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Memory Match is playable on 4x4, 6x6 and 8x8 boards, solo (turns and time) or for two
+  players taking turns. 32 painted pictures from 8 shapes in 4 colors.
+- Code Breaker is playable: 4 pegs from 6 colors in 10 guesses, with black and white
+  feedback, keyboard entry, and a letter on every peg so colors are not told apart by
+  hue alone.
+- Shared game stopwatch, used by Minesweeper and Memory Match.
 - Minesweeper custom boards: any width and height from 5 to 50 and any mine count that
   leaves room for the safe opening.
 - Math Sudoku is playable from 4x4 to 9x9: cages with +, -, x and / targets, red labels

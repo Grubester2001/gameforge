@@ -9,6 +9,7 @@ mod game;
 mod games;
 mod grid;
 mod settings;
+mod stopwatch;
 mod widgets;
 
 use anyhow::Context as _;

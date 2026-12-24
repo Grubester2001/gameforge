@@ -7,12 +7,14 @@
 pub mod ai;
 pub mod cards;
 mod catalog;
+pub mod code_breaker;
 pub mod entry;
 pub mod hanoi;
 mod help;
 pub mod klondike;
 pub mod lights_out;
 pub mod math_sudoku;
+pub mod memory;
 pub mod minesweeper;
 pub mod poker;
 pub mod sliding;

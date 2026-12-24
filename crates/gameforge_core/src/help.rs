@@ -643,7 +643,12 @@ pub(crate) const MEMORY_MATCH: HelpContent = HelpContent {
         "If they match, they stay face up. In a two-player game you score the pair and go again.",
         "If they differ, they turn back face down. In a two-player game the turn passes.",
     ],
-    controls: &[],
+    controls: &[
+        "Click a card to turn it over.",
+        "A pair that does not match turns back after a second, or as soon as you click again.",
+        "Pick 4x4, 6x6 or 8x8, and 1 player or 2 players, above the board to deal again.",
+        "In a two-player game, found pairs are outlined in the finder's color.",
+    ],
     scoring: &[
         "Solo: clear the board in the fewest turns and the fastest time.",
         "Two players: whoever finds more pairs wins.",
@@ -663,7 +668,13 @@ pub(crate) const CODE_BREAKER: HelpContent = HelpContent {
         "A white feedback peg means one of your pegs is the right color in the wrong place.",
         "Feedback pegs are not in any particular order.",
     ],
-    controls: &[],
+    controls: &[
+        "Click a color button, or press 1 to 6, to place the next peg of your guess.",
+        "Backspace (or Undo) removes the last peg.",
+        "Click Submit, or press Enter, once all four pegs are placed.",
+        "Each peg shows its color's first letter, so colors never need to be told apart by \
+         hue alone.",
+    ],
     scoring: &["You win by guessing the exact code; fewer guesses is better."],
     tips: &[
         "Start with two pairs of colors, such as red red blue blue.",

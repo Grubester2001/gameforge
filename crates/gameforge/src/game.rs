@@ -5,15 +5,18 @@ use std::borrow::Cow;
 use eframe::egui;
 use gameforge_core::hanoi::Hanoi;
 use gameforge_core::klondike::DrawMode;
+use gameforge_core::memory::BoardSize;
 use gameforge_core::minesweeper::BoardConfig;
 use gameforge_core::sudoku::Level;
 use gameforge_core::{GameId, GameInfo, random_seed};
 
 use crate::games::Opponent;
+use crate::games::code_breaker::CodeBreakerGame;
 use crate::games::hanoi::HanoiGame;
 use crate::games::klondike::KlondikeGame;
 use crate::games::lights_out::LightsOutGame;
 use crate::games::math_sudoku::MathSudokuGame;
+use crate::games::memory::MemoryGame;
 use crate::games::minesweeper::MinesweeperGame;
 use crate::games::sliding::SlidingGame;
 use crate::games::sudoku::SudokuGame;
@@ -62,6 +65,8 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::TicTacToe => Box::new(TicTacToeGame::new(random_seed(), Opponent::default())),
         GameId::Sudoku => Box::new(SudokuGame::new(Level::Easy, random_seed())),
         GameId::MathSudoku => Box::new(MathSudokuGame::new(6, random_seed())),
+        GameId::MemoryMatch => Box::new(MemoryGame::new(BoardSize::Small, 1, random_seed())),
+        GameId::CodeBreaker => Box::new(CodeBreakerGame::new(random_seed())),
         GameId::LightsOut => Box::new(LightsOutGame::new(random_seed())),
         GameId::FifteenPuzzle => Box::new(SlidingGame::new(4, random_seed())),
         GameId::TowerOfHanoi => Box::new(HanoiGame::new(Hanoi::MIN_DISKS)),

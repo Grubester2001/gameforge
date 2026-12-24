@@ -1,7 +1,6 @@
 //! Minesweeper board: difficulty picker, timer, painting and mouse input.
 
 use std::borrow::Cow;
-use std::time::Duration;
 
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui,
@@ -12,6 +11,7 @@ use gameforge_core::random_seed;
 
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::stopwatch::Stopwatch;
 
 /// Largest cell side in points.
 const MAX_CELL: f32 = 40.0;
@@ -62,9 +62,7 @@ impl Default for CustomBoard {
 #[derive(Debug)]
 pub struct MinesweeperGame {
     game: Minesweeper,
-    /// `ui.input().time` when the first cell was revealed.
-    started_at: Option<f64>,
-    elapsed: f64,
+    stopwatch: Stopwatch,
     custom: CustomBoard,
     layout: Option<GridLayout>,
 }
@@ -75,8 +73,7 @@ impl MinesweeperGame {
     pub fn new(seed: u64, config: BoardConfig) -> Self {
         Self {
             game: Minesweeper::new(config, seed),
-            started_at: None,
-            elapsed: 0.0,
+            stopwatch: Stopwatch::default(),
             custom: CustomBoard::default(),
             layout: None,
         }
@@ -85,8 +82,7 @@ impl MinesweeperGame {
     /// Start a fresh game on `config`, keeping the custom-board fields.
     fn restart(&mut self, config: BoardConfig) {
         self.game = Minesweeper::new(config, random_seed());
-        self.started_at = None;
-        self.elapsed = 0.0;
+        self.stopwatch = Stopwatch::default();
     }
 
     /// The preset buttons, plus Custom with its size fields.
@@ -129,18 +125,6 @@ impl MinesweeperGame {
             && let Ok(config) = BoardConfig::new(custom.width, custom.height, custom.mines)
         {
             self.restart(config);
-        }
-    }
-
-    fn update_timer(&mut self, ui: &Ui) {
-        let now = ui.input(|input| input.time);
-        match self.game.status() {
-            Status::Playing => {
-                let started = *self.started_at.get_or_insert(now);
-                self.elapsed = now - started;
-                ui.ctx().request_repaint_after(Duration::from_millis(250));
-            }
-            Status::Ready | Status::Won | Status::Lost => {}
         }
     }
 
@@ -250,9 +234,7 @@ impl Game for MinesweeperGame {
     }
 
     fn status(&self) -> Cow<'_, str> {
-        // Whole seconds are what a player reads off a game timer.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let seconds = self.elapsed as u64;
+        let seconds = self.stopwatch.seconds();
         Cow::Owned(match self.game.status() {
             Status::Ready => format!(
                 "Mines: {}    Click any square to start",
@@ -276,7 +258,8 @@ impl Game for MinesweeperGame {
         let layout = GridLayout::fit(area, config.width(), config.height(), MAX_CELL);
         let response = ui.allocate_rect(layout.rect(), Sense::click());
         self.handle_input(&response, &layout);
-        self.update_timer(ui);
+        let playing = self.game.status() == Status::Playing;
+        self.stopwatch.update(ui, playing);
         self.paint(ui, &layout);
         self.layout = Some(layout);
     }
@@ -370,13 +353,13 @@ mod tests {
     fn new_game_keeps_the_difficulty_and_resets_the_timer() {
         let mut game = MinesweeperGame::new(1, BoardConfig::EXPERT);
         game.game.reveal(3, 3);
-        game.elapsed = 12.0;
+        game.stopwatch = Stopwatch::stopped_at(12.0);
 
         game.new_game();
 
         assert_eq!(game.game.config(), BoardConfig::EXPERT);
         assert_eq!(game.game.status(), Status::Ready);
-        assert!(game.elapsed.abs() < f64::EPSILON);
+        assert_eq!(game.stopwatch, Stopwatch::default());
         assert!(game.status().contains("Click any square"));
     }
 }

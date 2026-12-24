@@ -1,10 +1,12 @@
 //! User interfaces of the playable games, one module per game, plus controls they share.
 
+pub mod code_breaker;
 pub mod entry_board;
 pub mod hanoi;
 pub mod klondike;
 pub mod lights_out;
 pub mod math_sudoku;
+pub mod memory;
 pub mod minesweeper;
 pub mod sliding;
 pub mod sudoku;
