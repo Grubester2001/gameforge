@@ -9,7 +9,7 @@ edition = "2024"
 rust-version = "1.95"
 authors = ["Brandon Graeber"]
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/BrandonG2001/gameforge"
+repository = "https://github.com/Grubester2001/gameforge"
 
 [workspace.lints.rust]
 missing_docs = "warn"
