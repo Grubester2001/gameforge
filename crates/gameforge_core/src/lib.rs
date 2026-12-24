@@ -10,6 +10,7 @@ mod catalog;
 pub mod checkers;
 pub mod code_breaker;
 pub mod connect_four;
+pub mod dots_and_boxes;
 pub mod entry;
 pub mod hanoi;
 mod help;

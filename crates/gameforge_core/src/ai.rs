@@ -63,6 +63,24 @@ pub trait SearchGame: Clone + Send + Sync {
 
     /// Heuristic value of an unfinished position for the side to move; higher is better.
     fn evaluate(&self) -> i32;
+
+    /// Choose a move for the side to move, with the arguments of [`best_move`].
+    ///
+    /// The default runs [`best_move`]. A game whose move tree is too wide to search well,
+    /// such as Dots and Boxes, overrides this with its own strategy and may read `depth`
+    /// as a strength level instead. `where Self: Sized` is needed because the method is
+    /// generic over the random number generator.
+    fn choose_move<R: Rng + ?Sized>(
+        &self,
+        depth: u32,
+        random_chance: f64,
+        rng: &mut R,
+    ) -> Option<Self::Move>
+    where
+        Self: Sized,
+    {
+        best_move(self, depth, random_chance, rng)
+    }
 }
 
 /// Choose a move for the side to move.

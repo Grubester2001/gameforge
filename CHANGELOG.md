@@ -8,6 +8,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Dots and Boxes is playable on boards of 3x3 to 8x8 boxes against the computer (Easy,
+  Medium, Hard) or a second player, with a preview of the line under the pointer, claimed
+  boxes in the owner's color, the last line in gold, and undo. The computer plays a
+  chain-aware strategy: Hard solves the endgame of chains and loops exactly and declines
+  the last two boxes of a chain when that keeps control. Every move takes under 15 ms.
+- Two-player games can supply their own move choice in place of the alpha-beta search.
 - Mancala (Kalah rules) is playable against the computer (Easy, Medium, Hard) or a second
   player: extra turns, captures, the end-of-game sweep, seeds drawn in each pit with their
   counts, a marker where the last seed landed, and undo. Hard searches 16 moves ahead in

@@ -4,7 +4,7 @@
 
 use std::thread::JoinHandle;
 
-use gameforge_core::ai::{Difficulty, SearchGame, best_move};
+use gameforge_core::ai::{Difficulty, SearchGame};
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 
@@ -19,7 +19,7 @@ pub struct Thinking<M> {
 }
 
 impl<M: Send + 'static> Thinking<M> {
-    /// Start searching `game` for its side to move.
+    /// Start choosing a move in `game` for its side to move.
     ///
     /// # Arguments
     ///
@@ -34,7 +34,7 @@ impl<M: Send + 'static> Thinking<M> {
     {
         let handle = std::thread::spawn(move || {
             let mut rng = StdRng::seed_from_u64(seed);
-            best_move(&game, depth, random_chance, &mut rng)
+            game.choose_move(depth, random_chance, &mut rng)
         });
         Self { handle }
     }

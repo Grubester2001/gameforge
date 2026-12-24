@@ -560,7 +560,13 @@ pub(crate) const DOTS_AND_BOXES: HelpContent = HelpContent {
         "Drawing the fourth side of a box claims it, and you must draw another line.",
         "The game ends when every box is claimed.",
     ],
-    controls: &[],
+    controls: &[
+        "Click between two neighboring dots to draw the line joining them; the line under the \
+         pointer is previewed in your color.",
+        "Choose a board of 3x3 to 8x8 boxes above the board. You play Blue and move first.",
+        "The most recent line is drawn in gold. Undo takes back your line and the computer's \
+         reply.",
+    ],
     scoring: &["The player with more boxes wins."],
     tips: &[
         "Avoid drawing the third side of a box: your opponent takes it.",
