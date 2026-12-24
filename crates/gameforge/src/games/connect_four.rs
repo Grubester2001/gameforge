@@ -8,7 +8,7 @@ use gameforge_core::connect_four::{COLUMNS, ConnectFour, ROWS};
 use gameforge_core::random_seed;
 
 use super::computer::Match;
-use super::{Opponent, Tween, animation_seconds, opponent_picker};
+use super::{Opponent, Tween, animation_seconds};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -173,7 +173,14 @@ impl Game for ConnectFourGame {
     }
 
     fn new_game(&mut self) {
+        // A network game carries on with the same connection.
+        let lan = self.game.take_lan();
         *self = Self::new(random_seed(), self.game.opponent());
+        self.game.resume_lan(lan);
+    }
+
+    fn wants_restart(&self) -> bool {
+        self.game.restart_requested()
     }
 
     fn can_undo(&self) -> bool {
@@ -187,21 +194,16 @@ impl Game for ConnectFourGame {
     }
 
     fn status(&self) -> Cow<'_, str> {
-        let against_computer = matches!(self.game.opponent(), Opponent::Computer(_));
         let board = self.board();
         Cow::Owned(match (board.winner(), board.is_over()) {
-            (Some(0), _) if against_computer => "You win!".to_owned(),
-            (Some(_), _) if against_computer => "The computer wins".to_owned(),
-            (Some(player), _) => format!("{} wins!", PLAYER_NAMES[usize::from(player)]),
             (None, true) => "Draw: the board is full".to_owned(),
-            (None, false) if self.game.is_thinking() => "The computer is thinking...".to_owned(),
-            (None, false) if against_computer => "Your turn (Red)".to_owned(),
-            (None, false) => format!("{} to move", PLAYER_NAMES[usize::from(board.to_move())]),
+            (winner @ Some(_), _) => self.game.win_status(winner, PLAYER_NAMES),
+            (None, false) => self.game.turn_status(PLAYER_NAMES),
         })
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        if let Some(opponent) = opponent_picker(ui, self.game.opponent()) {
+        if let Some(opponent) = self.game.controls(ui) {
             *self = Self::new(random_seed(), opponent);
         }
         ui.separator();

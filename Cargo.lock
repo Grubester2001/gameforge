@@ -1422,6 +1422,7 @@ dependencies = [
  "gameforge_core",
  "rand",
  "serde",
+ "thiserror 2.0.24",
  "winresource",
 ]
 

@@ -26,6 +26,11 @@ roadmap" Claude document.
   and Checkers board colors, and can turn animations off. Choices are saved.
 - Daily offers the same Sudoku, Minesweeper board and Solitaire deal to everyone each day
   (new ones at midnight UTC), with a streak for each.
+- LAN plays the two-player board games (all but Backgammon) between two computers on the
+  same network: one player presses Host and reads out the address shown, the other types
+  it and presses Join. The host moves first; Chess, Shogi and Checkers turn the board
+  around for the second player. Hosting listens on TCP port 47474 (or a free port, which
+  the address then includes) only until someone joins, and your firewall may ask first.
 - Achievements lists eleven goals across games and when each was earned.
 - Stats keeps every game's wins, losses, draws, win rate and win streaks between sessions,
   with a reset for one game or all of them. Hand-by-hand games such as Blackjack and

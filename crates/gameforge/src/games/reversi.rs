@@ -7,7 +7,7 @@ use gameforge_core::random_seed;
 use gameforge_core::reversi::{PASS, Reversi, SIZE};
 
 use super::computer::Match;
-use super::{Opponent, Tween, animation_seconds, opponent_picker};
+use super::{Opponent, Tween, animation_seconds};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -159,7 +159,14 @@ impl Game for ReversiGame {
     }
 
     fn new_game(&mut self) {
+        // A network game carries on with the same connection.
+        let lan = self.game.take_lan();
         *self = Self::new(random_seed(), self.game.opponent());
+        self.game.resume_lan(lan);
+    }
+
+    fn wants_restart(&self) -> bool {
+        self.game.restart_requested()
     }
 
     fn can_undo(&self) -> bool {
@@ -176,46 +183,34 @@ impl Game for ReversiGame {
     fn status(&self) -> Cow<'_, str> {
         let board = self.board();
         let [dark, light] = board.counts();
-        let against_computer = matches!(self.game.opponent(), Opponent::Computer(_));
-        let name = |player: u8| {
-            if against_computer {
-                ["You", "The computer"][usize::from(player)]
-            } else {
-                PLAYER_NAMES[usize::from(player)]
-            }
-        };
         let state = if board.is_over() {
-            match board.winner() {
-                Some(0) if against_computer => "You win!".to_owned(),
-                Some(player) => format!("{} wins!", name(player)),
-                None => "Draw".to_owned(),
-            }
-        } else if self.game.is_thinking() {
-            "The computer is thinking...".to_owned()
-        } else if against_computer {
-            "Your turn (Dark)".to_owned()
+            self.game.win_status(board.winner(), PLAYER_NAMES)
         } else {
-            format!("{} to move", PLAYER_NAMES[usize::from(board.to_move())])
+            self.game.turn_status(PLAYER_NAMES)
         };
         let pass = self
             .passed
-            .map(|player| format!("{} had no move and passed. ", name(player)))
+            .map(|player| {
+                let name = self.game.side_name(player, PLAYER_NAMES);
+                format!("{name} had no move and passed. ")
+            })
             .unwrap_or_default();
         Cow::Owned(format!("{pass}{state}    Dark {dark} : {light} Light"))
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        if let Some(opponent) = opponent_picker(ui, self.game.opponent()) {
+        if let Some(opponent) = self.game.controls(ui) {
             *self = Self::new(random_seed(), opponent);
         }
         ui.separator();
 
         let now = ui.input(|input| input.time);
         self.flip_seconds = animation_seconds(ui, FLIP_SECONDS);
-        let before = discs_of(self.board(), 0);
+        // The computer, or the network opponent, moves for the side to move.
+        let mover = self.board().to_move();
+        let before = discs_of(self.board(), 1 - mover);
         if let Some(mv) = self.game.poll_computer() {
-            // The computer plays side 1.
-            self.record(1, mv, before, now);
+            self.record(mover, mv, before, now);
         }
         self.auto_pass();
         let flipping = self.flip.is_some_and(|flip| flip.tween.is_running(now));

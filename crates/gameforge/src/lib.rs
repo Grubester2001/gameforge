@@ -12,6 +12,7 @@ mod game;
 mod games;
 mod grid;
 mod keyboard;
+mod lan;
 mod look;
 mod seat_table;
 mod settings;

@@ -11,7 +11,7 @@ use gameforge_core::chess::{BLACK, Chess, Kind, Move, Outcome, Piece, WHITE};
 use gameforge_core::random_seed;
 
 use super::computer::Match;
-use super::{Opponent, convex_shape, numbered_moves, opponent_picker};
+use super::{Opponent, convex_shape, numbered_moves};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -168,14 +168,17 @@ fn paint_piece(painter: &Painter, rect: Rect, piece: Piece) {
     }
 }
 
-/// Board cell (column, row from the top) of `square`, with White at the bottom.
-const fn cell_of(square: u8) -> (usize, usize) {
-    ((square % 8) as usize, 7 - (square / 8) as usize)
+/// Board cell (column, row from the top) of `square`: White at the bottom, or Black when
+/// the board is `flipped` (turned half a turn, for a player of Black).
+const fn cell_of(square: u8, flipped: bool) -> (usize, usize) {
+    let shown = if flipped { 63 - square } else { square };
+    ((shown % 8) as usize, 7 - (shown / 8) as usize)
 }
 
-/// The square in board cell (`column`, `row`).
-fn square_at(column: usize, row: usize) -> Option<u8> {
-    u8::try_from((7 - row) * 8 + column).ok()
+/// The square in board cell (`column`, `row`), the board `flipped` or not.
+fn square_at(column: usize, row: usize, flipped: bool) -> Option<u8> {
+    let shown = u8::try_from((7 - row) * 8 + column).ok()?;
+    Some(if flipped { 63 - shown } else { shown })
 }
 
 /// The Chess game as hosted by the launcher. The player has White.
@@ -270,8 +273,14 @@ impl ChessGame {
                 Cow::Owned(format!("Computer ({})", difficulty.name()))
             }
             Opponent::Computer(_) => Cow::Borrowed("You"),
-            Opponent::Human => Cow::Borrowed(PLAYER_NAMES[usize::from(color)]),
+            Opponent::Human | Opponent::Lan => Cow::Borrowed(PLAYER_NAMES[usize::from(color)]),
         }
+    }
+
+    /// Whether the board is shown from Black's side: for the player of Black over the
+    /// network.
+    fn flipped(&self) -> bool {
+        self.game.local_side() == Some(BLACK)
     }
 
     fn paint(&self, ui: &Ui, layout: &GridLayout) {
@@ -295,8 +304,9 @@ impl ChessGame {
         let (light_square, dark_square) = Look::of(ui.ctx())
             .board
             .squares((LIGHT_SQUARE, DARK_SQUARE));
+        let flipped = self.flipped();
         for square in 0..64u8 {
-            let (column, row) = cell_of(square);
+            let (column, row) = cell_of(square, flipped);
             let rect = layout.cell_rect(column, row);
             let light = (column + row) % 2 == 0;
             painter.rect_filled(rect, 0.0, if light { light_square } else { dark_square });
@@ -333,7 +343,7 @@ impl ChessGame {
             painter.text(
                 bottom.right_bottom() - vec2(2.0, 1.0),
                 Align2::RIGHT_BOTTOM,
-                char::from(b'a' + index).to_string(),
+                char::from(b'a' + if flipped { 7 - index } else { index }).to_string(),
                 label_font.clone(),
                 label_color((column + 7) % 2 == 0),
             );
@@ -341,7 +351,7 @@ impl ChessGame {
             painter.text(
                 left.left_top() + vec2(2.0, 1.0),
                 Align2::LEFT_TOP,
-                (8 - index).to_string(),
+                if flipped { index + 1 } else { 8 - index }.to_string(),
                 label_font.clone(),
                 label_color(column % 2 == 0),
             );
@@ -371,7 +381,14 @@ impl Game for ChessGame {
     }
 
     fn new_game(&mut self) {
+        // A network game carries on with the same connection.
+        let lan = self.game.take_lan();
         *self = Self::new(random_seed(), self.game.opponent());
+        self.game.resume_lan(lan);
+    }
+
+    fn wants_restart(&self) -> bool {
+        self.game.restart_requested()
     }
 
     fn can_undo(&self) -> bool {
@@ -386,37 +403,29 @@ impl Game for ChessGame {
 
     fn status(&self) -> Cow<'_, str> {
         let chess = self.chess();
-        let against_computer = matches!(self.game.opponent(), Opponent::Computer(_));
         if let Some(outcome) = chess.outcome() {
             return Cow::Owned(match outcome {
-                Outcome::Checkmate { winner } if against_computer => if winner == WHITE {
-                    "Checkmate: you win!"
-                } else {
-                    "Checkmate: the computer wins."
+                Outcome::Checkmate { winner } if self.game.local_side().is_some() => {
+                    let name = self.game.side_name(winner, PLAYER_NAMES);
+                    if name == "You" {
+                        "Checkmate: you win!".to_owned()
+                    } else {
+                        format!("Checkmate: {} wins.", name.to_lowercase())
+                    }
                 }
-                .to_owned(),
                 other => other.to_string(),
             });
         }
-        if self.game.is_thinking() {
-            return Cow::Borrowed("The computer is thinking...");
-        }
-        let mover = chess.position().side_to_move();
         let check = if chess.position().in_check() {
             "Check! "
         } else {
             ""
         };
-        let turn = if against_computer {
-            "Your move (White)".to_owned()
-        } else {
-            format!("{} to move", PLAYER_NAMES[usize::from(mover)])
-        };
-        Cow::Owned(format!("{check}{turn}"))
+        Cow::Owned(format!("{check}{}", self.game.turn_status(PLAYER_NAMES)))
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        if let Some(opponent) = opponent_picker(ui, self.game.opponent()) {
+        if let Some(opponent) = self.game.controls(ui) {
             *self = Self::new(random_seed(), opponent);
         }
         if self.promotion.is_some() {
@@ -457,7 +466,7 @@ impl Game for ChessGame {
             .press(ui, &response, &layout.centers())
             .map(|press| press.pos)
             .and_then(|pos| layout.cell_at(pos))
-            .and_then(|(column, row)| square_at(column, row))
+            .and_then(|(column, row)| square_at(column, row, self.flipped()))
         {
             self.click(square);
         }
@@ -491,7 +500,7 @@ mod tests {
     fn click_square(harness: &mut Harness<'_, ChessGame>, name: &str) {
         let bytes = name.as_bytes();
         let square = (bytes[1] - b'1') * 8 + (bytes[0] - b'a');
-        let (column, row) = cell_of(square);
+        let (column, row) = cell_of(square, false);
         let pos = harness
             .state()
             .layout
@@ -507,11 +516,14 @@ mod tests {
 
     #[test]
     fn cells_and_squares_map_both_ways() {
-        for square in 0..64 {
-            let (column, row) = cell_of(square);
-            assert_eq!(square_at(column, row), Some(square));
+        for flipped in [false, true] {
+            for square in 0..64 {
+                let (column, row) = cell_of(square, flipped);
+                assert_eq!(square_at(column, row, flipped), Some(square));
+            }
         }
-        assert_eq!(cell_of(0), (0, 7), "a1 is at the bottom left");
+        assert_eq!(cell_of(0, false), (0, 7), "a1 is at the bottom left");
+        assert_eq!(cell_of(0, true), (7, 0), "and top right for Black");
     }
 
     #[test]
@@ -558,7 +570,7 @@ mod tests {
         }
 
         assert_eq!(harness.state().chess().san_moves().len(), 2);
-        assert!(harness.state().status().starts_with("Your move"));
+        assert!(harness.state().status().starts_with("Your turn"));
         harness.state_mut().undo();
         assert_eq!(*harness.state().chess(), Chess::new());
     }

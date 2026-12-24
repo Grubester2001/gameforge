@@ -157,6 +157,12 @@ impl GameInfo {
         self.players
     }
 
+    /// Whether two people can play it from two computers on the local network.
+    #[must_use]
+    pub fn network_play(&self) -> bool {
+        self.players == NETWORK
+    }
+
     /// One-line description for the game card.
     #[must_use]
     pub const fn summary(&self) -> &'static str {
@@ -191,6 +197,8 @@ const fn game(
 
 const SOLO: &str = "1 player";
 const VERSUS: &str = "1 vs computer, or 2 players";
+/// Two-player games that can also be played between two computers on the local network.
+const NETWORK: &str = "1 vs computer, 2 players or LAN";
 
 /// Every game, ordered by [`GameId`] discriminant.
 pub static CATALOG: [GameInfo; 35] = {
@@ -281,7 +289,7 @@ pub static CATALOG: [GameInfo; 35] = {
             G::Chess,
             "Chess",
             Board,
-            VERSUS,
+            NETWORK,
             "Checkmate the opposing king",
             &help::CHESS,
         ),
@@ -289,7 +297,7 @@ pub static CATALOG: [GameInfo; 35] = {
             G::Shogi,
             "Shogi",
             Board,
-            VERSUS,
+            NETWORK,
             "Japanese chess: captured pieces return as your own",
             &help::SHOGI,
         ),
@@ -297,7 +305,7 @@ pub static CATALOG: [GameInfo; 35] = {
             G::Checkers,
             "Checkers",
             Board,
-            VERSUS,
+            NETWORK,
             "Jump and capture every opposing piece",
             &help::CHECKERS,
         ),
@@ -305,7 +313,7 @@ pub static CATALOG: [GameInfo; 35] = {
             G::Reversi,
             "Reversi",
             Board,
-            VERSUS,
+            NETWORK,
             "Outflank and flip your opponent's discs",
             &help::REVERSI,
         ),
@@ -313,7 +321,7 @@ pub static CATALOG: [GameInfo; 35] = {
             G::ConnectFour,
             "Connect Four",
             Board,
-            VERSUS,
+            NETWORK,
             "Drop discs to make four in a row",
             &help::CONNECT_FOUR,
         ),
@@ -329,7 +337,7 @@ pub static CATALOG: [GameInfo; 35] = {
             G::Mancala,
             "Mancala",
             Board,
-            VERSUS,
+            NETWORK,
             "Kalah: sow seeds and capture into your store",
             &help::MANCALA,
         ),
@@ -337,7 +345,7 @@ pub static CATALOG: [GameInfo; 35] = {
             G::TicTacToe,
             "Tic-Tac-Toe",
             Board,
-            VERSUS,
+            NETWORK,
             "Three in a row on a 3x3 grid",
             &help::TIC_TAC_TOE,
         ),
@@ -345,7 +353,7 @@ pub static CATALOG: [GameInfo; 35] = {
             G::DotsAndBoxes,
             "Dots and Boxes",
             Board,
-            VERSUS,
+            NETWORK,
             "Draw lines and claim the most boxes",
             &help::DOTS_AND_BOXES,
         ),
@@ -465,7 +473,7 @@ pub static CATALOG: [GameInfo; 35] = {
             G::Go,
             "Go",
             Board,
-            VERSUS,
+            NETWORK,
             "Surround territory on a 9 x 9 board",
             &help::GO,
         ),
@@ -541,5 +549,17 @@ mod tests {
                 .iter()
                 .all(|s| s.numbered == (s.title == "How to play"))
         );
+    }
+
+    #[test]
+    fn the_board_games_but_backgammon_play_over_the_network() {
+        let networked: Vec<GameId> = CATALOG
+            .iter()
+            .filter(|info| info.network_play())
+            .map(GameInfo::id)
+            .collect();
+        assert_eq!(networked.len(), 9);
+        assert!(!GameId::Backgammon.info().network_play());
+        assert!(GameId::Go.info().network_play());
     }
 }

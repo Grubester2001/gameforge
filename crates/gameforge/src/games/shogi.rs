@@ -13,7 +13,7 @@ use gameforge_core::random_seed;
 use gameforge_core::shogi::{GOTE, HAND_KINDS, Kind, Move, Outcome, Piece, SENTE, SIZE, Shogi};
 
 use super::computer::Match;
-use super::{Opponent, convex_shape, numbered_moves, opponent_picker};
+use super::{Opponent, convex_shape, numbered_moves};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -57,13 +57,16 @@ const TILE_POINTS: [(f32, f32); 5] = [
 ];
 
 /// Draw `piece` in `rect`: a tile pointing at the opponent with the piece's letter, red
-/// when promoted. Gote's pieces are turned around, as on a real board.
-fn paint_piece(painter: &Painter, rect: Rect, piece: Piece) {
+/// when promoted. The far player's pieces are turned around, as on a real board: Gote's,
+/// or Sente's when the board is `flipped`.
+fn paint_piece(painter: &Painter, rect: Rect, piece: Piece, flipped: bool) {
     let size = rect.width();
+    // `!=` on two booleans is "exactly one of them": Gote's pieces, unless flipped.
+    let upside_down = (piece.owner == GOTE) != flipped;
     let points: Vec<Pos2> = TILE_POINTS
         .iter()
         .map(|&(x, y)| {
-            let y = if piece.owner == GOTE { 1.0 - y } else { y };
+            let y = if upside_down { 1.0 - y } else { y };
             rect.min + vec2(x, y) * size
         })
         .collect();
@@ -75,9 +78,9 @@ fn paint_piece(painter: &Painter, rect: Rect, piece: Piece) {
     };
     let letter = piece.kind.unpromoted().symbol();
     let galley = painter.layout_no_wrap(letter.to_owned(), FontId::proportional(size * 0.5), color);
-    let center = rect.center() + vec2(0.0, if piece.owner == GOTE { -0.04 } else { 0.06 } * size);
+    let center = rect.center() + vec2(0.0, if upside_down { -0.04 } else { 0.06 } * size);
     // Text rotates about its top-left corner; half a turn puts that corner bottom-right.
-    let (corner, angle) = if piece.owner == GOTE {
+    let (corner, angle) = if upside_down {
         (center + galley.size() / 2.0, PI)
     } else {
         (center - galley.size() / 2.0, 0.0)
@@ -159,6 +162,23 @@ impl ShogiGame {
         (square % SIZE + 1, square / SIZE)
     }
 
+    /// Whether the board is shown from Gote's side: for the player of Gote over the
+    /// network.
+    fn flipped(&self) -> bool {
+        self.game.local_side() == Some(GOTE)
+    }
+
+    /// Where cell (`column`, `row`) appears on screen, hands included. Flipping turns the
+    /// whole grid half a turn; doing it twice gives back the cell, so the same function
+    /// also maps a cell on screen back to the board.
+    fn shown(&self, (column, row): (usize, usize)) -> (usize, usize) {
+        if self.flipped() {
+            (COLUMNS - 1 - column, SIZE - 1 - row)
+        } else {
+            (column, row)
+        }
+    }
+
     /// Handle a click on `target`: pick up a piece, or move the picked one there.
     fn click(&mut self, target: Selection) {
         self.promotion = None;
@@ -232,7 +252,8 @@ impl ShogiGame {
         let label_font = FontId::proportional(cell * 0.16);
         for square in 0..u8::try_from(SIZE * SIZE).unwrap_or(0) {
             let (column, row) = Self::square_cell(square);
-            let rect = layout.cell_rect(column, row);
+            let (shown_column, shown_row) = self.shown((column, row));
+            let rect = layout.cell_rect(shown_column, shown_row);
             let moved_here = last.is_some_and(|mv| {
                 mv.to() == square || matches!(mv, Move::Step { from, .. } if from == square)
             });
@@ -246,13 +267,14 @@ impl ShogiGame {
                 if piece.kind == Kind::King && piece.owner == mover && position.in_check() {
                     painter.circle_filled(rect.center(), cell * 0.46, CHECK_TINT);
                 }
-                paint_piece(painter, rect.shrink(cell * 0.04), piece);
+                paint_piece(painter, rect.shrink(cell * 0.04), piece, self.flipped());
             }
             if targets.contains(&square) {
                 painter.circle_filled(rect.center(), cell * 0.12, TARGET_COLOR);
             }
-            // Files 9 to 1 across the top, ranks a to i down the right side.
-            if row == 0 {
+            // File numbers across the top and rank letters down the right side, whichever
+            // squares are shown there.
+            if shown_row == 0 {
                 painter.text(
                     rect.center_top() - vec2(0.0, 1.0),
                     Align2::CENTER_BOTTOM,
@@ -261,7 +283,7 @@ impl ShogiGame {
                     Color32::GRAY,
                 );
             }
-            if column == SIZE {
+            if shown_column == SIZE {
                 let rank = char::from(b'a' + u8::try_from(row).unwrap_or(0)).to_string();
                 painter.text(
                     rect.right_top() + vec2(-2.0, 1.0),
@@ -314,12 +336,13 @@ impl ShogiGame {
                 if count == 0 {
                     continue;
                 }
-                let (column, row) = Self::hand_cell(owner, kind);
+                let (column, row) = self.shown(Self::hand_cell(owner, kind));
                 let rect = layout.cell_rect(column, row);
                 if owner == mover && self.selected == Some(Selection::Hand(kind)) {
                     painter.rect_filled(rect.shrink(cell * 0.08), 2.0, SELECTED_TINT);
                 }
-                paint_piece(painter, rect.shrink(cell * 0.14), Piece { owner, kind });
+                let piece = Piece { owner, kind };
+                paint_piece(painter, rect.shrink(cell * 0.14), piece, self.flipped());
                 if count > 1 {
                     painter.text(
                         rect.right_bottom() - vec2(3.0, 2.0),
@@ -340,7 +363,14 @@ impl Game for ShogiGame {
     }
 
     fn new_game(&mut self) {
+        // A network game carries on with the same connection.
+        let lan = self.game.take_lan();
         *self = Self::new(random_seed(), self.game.opponent());
+        self.game.resume_lan(lan);
+    }
+
+    fn wants_restart(&self) -> bool {
+        self.game.restart_requested()
     }
 
     fn can_undo(&self) -> bool {
@@ -355,53 +385,38 @@ impl Game for ShogiGame {
 
     fn status(&self) -> Cow<'_, str> {
         let shogi = self.shogi();
-        let against_computer = matches!(self.game.opponent(), Opponent::Computer(_));
-        let name = |player: u8| {
-            if against_computer {
-                ["You", "The computer"][usize::from(player)]
-            } else {
-                PLAYER_NAMES[usize::from(player)]
-            }
-        };
-        let verb = |player: u8| {
-            if against_computer && player == SENTE {
-                "win"
-            } else {
-                "wins"
-            }
+        let won = |winner: u8| match self.game.side_name(winner, PLAYER_NAMES) {
+            "You" => "you win".to_owned(),
+            name => format!("{} wins", name.to_lowercase()),
         };
         if let Some(outcome) = shogi.outcome() {
             return Cow::Owned(match outcome {
+                Outcome::Checkmate { winner } if self.game.local_side().is_some() => {
+                    format!("Checkmate: {}!", won(winner))
+                }
                 Outcome::Checkmate { winner } => {
-                    format!("Checkmate: {} {}!", name(winner), verb(winner))
+                    format!("Checkmate: {} wins!", PLAYER_NAMES[usize::from(winner)])
+                }
+                Outcome::PerpetualCheck { winner } if self.game.local_side().is_some() => {
+                    format!("Perpetual check: {} by repetition.", won(winner))
                 }
                 Outcome::PerpetualCheck { winner } => format!(
-                    "Perpetual check: {} {} by repetition.",
-                    name(winner),
-                    verb(winner)
+                    "Perpetual check: {} wins by repetition.",
+                    PLAYER_NAMES[usize::from(winner)]
                 ),
                 Outcome::Repetition => "Draw by fourfold repetition (sennichite).".to_owned(),
             });
         }
-        if self.game.is_thinking() {
-            return Cow::Borrowed("The computer is thinking...");
-        }
-        let mover = shogi.position().side_to_move();
         let check = if shogi.position().in_check() {
             "Check! "
         } else {
             ""
         };
-        let turn = if against_computer {
-            "Your move (Sente)".to_owned()
-        } else {
-            format!("{} to move", PLAYER_NAMES[usize::from(mover)])
-        };
-        Cow::Owned(format!("{check}{turn}"))
+        Cow::Owned(format!("{check}{}", self.game.turn_status(PLAYER_NAMES)))
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        if let Some(opponent) = opponent_picker(ui, self.game.opponent()) {
+        if let Some(opponent) = self.game.controls(ui) {
             *self = Self::new(random_seed(), opponent);
         }
         if self.promotion.is_some() {
@@ -440,7 +455,10 @@ impl Game for ShogiGame {
             .press(ui, &response, &layout.centers())
             .map(|press| press.pos)
             .and_then(|pos| layout.cell_at(pos))
-            .and_then(|(column, row)| Self::hit(column, row))
+            .and_then(|cell| {
+                let (column, row) = self.shown(cell);
+                Self::hit(column, row)
+            })
         {
             self.click(target);
         }
@@ -596,5 +614,23 @@ mod tests {
         assert_eq!(harness.state().shogi().moves().len(), 2);
         harness.state_mut().undo();
         assert_eq!(*harness.state().shogi(), Shogi::new());
+    }
+
+    #[test]
+    fn gote_over_the_network_sees_the_board_turned_around() {
+        let (_host, guest) = crate::lan::testing::connected_pair();
+        let mut game = ShogiGame::new(1, Opponent::Lan);
+        game.game.attach_lan(guest);
+
+        assert!(game.flipped());
+        // The top-left board cell on screen shows the bottom-right square, 1i.
+        let (column, row) = game.shown((1, 0));
+        assert_eq!(ShogiGame::hit(column, row), Some(Selection::Board(80)));
+        // Gote's own hand moves to the bottom right, where Sente's normally is.
+        assert_eq!(
+            game.shown(ShogiGame::hand_cell(GOTE, HAND_KINDS[0])).0,
+            COLUMNS - 1
+        );
+        assert!(game.status().starts_with("Waiting for your opponent"));
     }
 }

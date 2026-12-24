@@ -365,7 +365,8 @@ fn game_screen(ui: &mut Ui, active: &mut ActiveGame) -> Option<Navigation> {
         {
             active.game.undo();
         }
-        if ui.button("New game").clicked() {
+        // The network opponent may start the new game instead.
+        if ui.button("New game").clicked() || active.game.wants_restart() {
             active.game.new_game();
             active.recorded = false;
         }
@@ -402,6 +403,21 @@ const KEYBOARD_HELP: [&str; 4] = [
     "Tab moves between buttons and Enter presses them; Escape goes back.",
 ];
 
+/// How to play against someone on another computer, listed in the Help window of each
+/// game that supports it.
+const NETWORK_HELP: [&str; 5] = [
+    "Choose LAN to play someone on another computer of the same network, each running \
+     GameForge.",
+    "One player presses Host and reads out the address shown; the other types it after \
+     \"or join at\" and presses Join.",
+    "The host moves first. For the other player, Chess, Shogi and Checkers boards turn \
+     around so their own pieces are at the bottom.",
+    "New game on either computer starts a new game on both. There is no Undo over the \
+     network.",
+    "Hosting may make your firewall ask whether GameForge may accept connections: allow \
+     it on private networks only.",
+];
+
 /// The shared Help window: goal, each non-empty section of the game's help, then the
 /// keyboard controls.
 fn help_window(ctx: &egui::Context, info: &GameInfo, open: &mut bool) {
@@ -425,6 +441,13 @@ fn help_window(ctx: &egui::Context, info: &GameInfo, open: &mut bool) {
                     } else {
                         ui.label(format!("- {line}"));
                     }
+                }
+            }
+            if info.network_play() {
+                ui.add_space(8.0);
+                ui.heading("Network play");
+                for line in NETWORK_HELP {
+                    ui.label(format!("- {line}"));
                 }
             }
             ui.add_space(8.0);

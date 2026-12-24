@@ -88,6 +88,12 @@ pub trait Game: std::fmt::Debug {
     fn seed(&self) -> Option<u64> {
         None
     }
+
+    /// Whether the game wants the launcher to start a new one, as when the opponent on
+    /// the network started a new game. The launcher then calls [`Game::new_game`].
+    fn wants_restart(&self) -> bool {
+        false
+    }
 }
 
 /// Create a new game of the given kind.

@@ -611,7 +611,7 @@ impl Game for BackgammonGame {
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        if let Some(opponent) = opponent_picker(ui, self.opponent) {
+        if let Some(opponent) = opponent_picker(ui, self.opponent, false) {
             *self = Self::new(random_seed(), opponent, self.game.cube_enabled());
         }
         if self.computer_acts() {

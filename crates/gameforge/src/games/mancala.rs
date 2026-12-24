@@ -7,8 +7,8 @@ use eframe::egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Str
 use gameforge_core::mancala::{Mancala, PITS, Sowing};
 use gameforge_core::random_seed;
 
+use super::Opponent;
 use super::computer::Match;
-use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -179,11 +179,7 @@ impl MancalaGame {
     }
 
     fn name(&self, player: u8) -> &'static str {
-        if matches!(self.game.opponent(), Opponent::Computer(_)) {
-            ["You", "The computer"][usize::from(player)]
-        } else {
-            PLAYER_NAMES[usize::from(player)]
-        }
+        self.game.side_name(player, PLAYER_NAMES)
     }
 }
 
@@ -193,7 +189,14 @@ impl Game for MancalaGame {
     }
 
     fn new_game(&mut self) {
+        // A network game carries on with the same connection.
+        let lan = self.game.take_lan();
         *self = Self::new(random_seed(), self.game.opponent());
+        self.game.resume_lan(lan);
+    }
+
+    fn wants_restart(&self) -> bool {
+        self.game.restart_requested()
     }
 
     fn can_undo(&self) -> bool {
@@ -207,7 +210,6 @@ impl Game for MancalaGame {
 
     fn status(&self) -> Cow<'_, str> {
         let board = self.board();
-        let against_computer = matches!(self.game.opponent(), Opponent::Computer(_));
         let note = match self.last {
             Some((player, sowing)) if sowing.captured > 0 => {
                 format!("{} captured {} seeds. ", self.name(player), sowing.captured)
@@ -218,17 +220,9 @@ impl Game for MancalaGame {
             _ => String::new(),
         };
         let state = if board.is_over() {
-            match board.winner() {
-                Some(0) if against_computer => "You win!".to_owned(),
-                Some(player) => format!("{} wins!", self.name(player)),
-                None => "Draw".to_owned(),
-            }
-        } else if self.game.is_thinking() {
-            "The computer is thinking...".to_owned()
-        } else if against_computer {
-            "Your turn: pick a pit on the bottom row".to_owned()
+            self.game.win_status(board.winner(), PLAYER_NAMES)
         } else {
-            format!("{} to move", PLAYER_NAMES[usize::from(board.to_move())])
+            self.game.turn_status(PLAYER_NAMES)
         };
         Cow::Owned(format!(
             "{note}{state}    Stores: {} {} : {} {}",
@@ -240,7 +234,7 @@ impl Game for MancalaGame {
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        if let Some(opponent) = opponent_picker(ui, self.game.opponent()) {
+        if let Some(opponent) = self.game.controls(ui) {
             *self = Self::new(random_seed(), opponent);
         }
         ui.separator();

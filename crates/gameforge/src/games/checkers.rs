@@ -6,8 +6,8 @@ use eframe::egui::{Color32, Painter, Pos2, Rect, Sense, Stroke, Ui};
 use gameforge_core::checkers::{Checkers, Move, Piece, SIZE};
 use gameforge_core::random_seed;
 
+use super::Opponent;
 use super::computer::Match;
-use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -83,8 +83,21 @@ impl CheckersGame {
         self.selected = None;
     }
 
-    fn square_rect(layout: &GridLayout, square: u8) -> Rect {
-        let index = usize::from(square);
+    /// Whether the board is shown from Light's side: for the player of Light over the
+    /// network.
+    fn flipped(&self) -> bool {
+        self.game.local_side() == Some(1)
+    }
+
+    /// The square shown in cell `square` (row * 8 + column from the top left), or the
+    /// cell showing `square`: turning the board half a turn maps each square to 63 minus
+    /// itself, which works both ways.
+    fn shown(&self, square: u8) -> u8 {
+        if self.flipped() { 63 - square } else { square }
+    }
+
+    fn square_rect(&self, layout: &GridLayout, square: u8) -> Rect {
+        let index = usize::from(self.shown(square));
         layout.cell_rect(index % SIZE, index / SIZE)
     }
 
@@ -96,7 +109,7 @@ impl CheckersGame {
             .board
             .squares((LIGHT_SQUARE, DARK_SQUARE));
         for square in 0..64u8 {
-            let rect = Self::square_rect(layout, square);
+            let rect = self.square_rect(layout, square);
             let dark = (square / 8 + square % 8) % 2 == 1;
             painter.rect_filled(rect, 0.0, if dark { dark_square } else { light_square });
         }
@@ -104,7 +117,7 @@ impl CheckersGame {
             let centers: Vec<Pos2> = mv
                 .path()
                 .iter()
-                .map(|&square| Self::square_rect(layout, square).center())
+                .map(|&square| self.square_rect(layout, square).center())
                 .collect();
             painter.line(
                 centers,
@@ -115,7 +128,7 @@ impl CheckersGame {
             if let Some(piece) = self.board().piece(square) {
                 paint_piece(
                     painter,
-                    Self::square_rect(layout, square).center(),
+                    self.square_rect(layout, square).center(),
                     cell,
                     piece,
                 );
@@ -124,17 +137,17 @@ impl CheckersGame {
         let ring = Stroke::new(cell * 0.06, HIGHLIGHT);
         match self.selected {
             Some(from) => {
-                let center = Self::square_rect(layout, from).center();
+                let center = self.square_rect(layout, from).center();
                 painter.circle_stroke(center, cell * 0.44, ring);
                 for mv in moves.iter().filter(|mv| mv.from() == from) {
-                    let target = Self::square_rect(layout, mv.to()).center();
+                    let target = self.square_rect(layout, mv.to()).center();
                     painter.circle_filled(target, cell * 0.14, HIGHLIGHT);
                 }
             }
             None => {
                 // Ring every piece that can move, so forced captures stand out.
                 for from in moves.iter().map(Move::from) {
-                    let center = Self::square_rect(layout, from).center();
+                    let center = self.square_rect(layout, from).center();
                     painter.circle_stroke(center, cell * 0.44, Stroke::new(cell * 0.03, HIGHLIGHT));
                 }
             }
@@ -163,7 +176,14 @@ impl Game for CheckersGame {
     }
 
     fn new_game(&mut self) {
+        // A network game carries on with the same connection.
+        let lan = self.game.take_lan();
         *self = Self::new(random_seed(), self.game.opponent());
+        self.game.resume_lan(lan);
+    }
+
+    fn wants_restart(&self) -> bool {
+        self.game.restart_requested()
     }
 
     fn can_undo(&self) -> bool {
@@ -178,23 +198,14 @@ impl Game for CheckersGame {
 
     fn status(&self) -> Cow<'_, str> {
         let board = self.board();
-        let against_computer = matches!(self.game.opponent(), Opponent::Computer(_));
         Cow::Owned(if board.is_draw() {
             "Draw: 40 moves each with no capture or man moved".to_owned()
-        } else if let Some(winner) = board.winner() {
-            match (against_computer, winner) {
-                (true, 0) => "You win!".to_owned(),
-                (true, _) => "The computer wins".to_owned(),
-                (false, player) => format!("{} wins!", PLAYER_NAMES[usize::from(player)]),
-            }
+        } else if let winner @ Some(_) = board.winner() {
+            self.game.win_status(winner, PLAYER_NAMES)
         } else if self.game.is_thinking() {
             "The computer is thinking...".to_owned()
         } else {
-            let mover = if against_computer {
-                "Your turn (Dark)".to_owned()
-            } else {
-                format!("{} to move", PLAYER_NAMES[usize::from(board.to_move())])
-            };
+            let mover = self.game.turn_status(PLAYER_NAMES);
             let must_capture = board.moves().first().is_some_and(Move::is_capture);
             if must_capture {
                 format!("{mover}: you must capture")
@@ -205,7 +216,7 @@ impl Game for CheckersGame {
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        if let Some(opponent) = opponent_picker(ui, self.game.opponent()) {
+        if let Some(opponent) = self.game.controls(ui) {
             *self = Self::new(random_seed(), opponent);
         }
         ui.separator();
@@ -226,7 +237,7 @@ impl Game for CheckersGame {
             .and_then(|pos| layout.cell_at(pos))
             && let Ok(square) = u8::try_from(y * SIZE + x)
         {
-            self.click(square);
+            self.click(self.shown(square));
         }
         self.paint(ui, &layout);
         self.cursor.paint(ui, &layout.centers(), layout.cell());
@@ -251,8 +262,10 @@ mod tests {
     }
 
     fn click_square(harness: &mut Harness<'_, CheckersGame>, square: u8) {
-        let pos =
-            CheckersGame::square_rect(&harness.state().layout.expect("laid out"), square).center();
+        let pos = harness
+            .state()
+            .square_rect(&harness.state().layout.expect("laid out"), square)
+            .center();
         harness.hover_at(pos);
         harness.drag_at(pos);
         harness.run_steps(2);
@@ -318,5 +331,24 @@ mod tests {
         );
         harness.state_mut().undo();
         assert_eq!(*harness.state().board(), Checkers::new());
+    }
+
+    #[test]
+    fn light_over_the_network_sees_the_board_turned_around() {
+        let (host, guest) = crate::lan::testing::connected_pair();
+        let mut light = CheckersGame::new(1, Opponent::Lan);
+        light.game.attach_lan(guest);
+        let mut dark = CheckersGame::new(1, Opponent::Lan);
+        dark.game.attach_lan(host);
+        let layout = GridLayout::fit(
+            Rect::from_min_size(Pos2::ZERO, eframe::egui::vec2(400.0, 400.0)),
+            8,
+            8,
+            50.0,
+        );
+
+        assert!(light.flipped() && !dark.flipped());
+        assert_eq!(light.square_rect(&layout, 63), dark.square_rect(&layout, 0));
+        assert!(light.status().starts_with("Waiting for your opponent"));
     }
 }

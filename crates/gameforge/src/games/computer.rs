@@ -1,14 +1,16 @@
-//! Turn management for two-player games: undo history, and computer opponents that
-//! think on a background thread so the window keeps drawing (and animating) while a deep
-//! search runs.
+//! Turn management for two-player games: undo history, computer opponents that think on
+//! a background thread so the window keeps drawing (and animating) while a deep search
+//! runs, and opponents on another computer of the local network.
 
 use std::thread::JoinHandle;
 
+use eframe::egui::Ui;
 use gameforge_core::ai::{Difficulty, SearchGame};
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 
-use super::Opponent;
+use super::{Opponent, opponent_picker};
+use crate::lan::{self, Lan, Message};
 use crate::stats::Outcome;
 
 /// A computer move being searched on its own thread.
@@ -59,10 +61,12 @@ impl<M: Send + 'static> Thinking<M> {
 /// `ai_settings` function provides them.
 pub type AiSettings = fn(Difficulty) -> (u32, f64);
 
-/// A game between the player and either the computer or a second player.
+/// A game between the player and the computer, a second player at the same computer, or
+/// a second player on another computer of the network.
 ///
-/// It holds the position, the positions before each human move (for undo), and the
-/// computer's search while it runs. The computer, when there is one, plays side 1.
+/// It holds the position, the positions before each human move (for undo), the computer's
+/// search while it runs, and the network connection. The computer, when there is one,
+/// plays side 1; over the network the host plays side 0.
 #[derive(Debug)]
 pub struct Match<G: SearchGame> {
     position: G,
@@ -71,6 +75,12 @@ pub struct Match<G: SearchGame> {
     rng: StdRng,
     thinking: Option<Thinking<G::Move>>,
     ai_settings: AiSettings,
+    /// The network game, when playing over the network.
+    lan: Option<Lan>,
+    /// Moves played since the start, which numbers the moves sent over the network.
+    plies: u32,
+    /// Names the game in a network greeting: both computers must name the same one.
+    key: String,
 }
 
 /// The side the computer plays; the player always has side 0 and moves first.
@@ -86,7 +96,8 @@ where
     /// # Arguments
     ///
     /// * `position` - The starting position; side 0 moves first.
-    /// * `opponent` - The computer at a difficulty, or a second player.
+    /// * `opponent` - The computer at a difficulty, or a second player here or on the
+    ///   network.
     /// * `seed` - Seeds the computer's random choices.
     /// * `ai_settings` - The game's search settings per difficulty.
     #[must_use]
@@ -98,7 +109,19 @@ where
             rng: StdRng::seed_from_u64(seed),
             thinking: None,
             ai_settings,
+            lan: (opponent == Opponent::Lan).then(Lan::default),
+            plies: 0,
+            // `type_name` is the same on both computers when they run the same version.
+            key: std::any::type_name::<G>().to_owned(),
         }
+    }
+
+    /// Add `variant`, such as a board size, to the game's name in a network greeting, so
+    /// only computers playing the same variant can connect.
+    #[must_use]
+    pub fn with_variant(mut self, variant: &str) -> Self {
+        self.key = format!("{} {variant}", self.key);
+        self
     }
 
     /// The current position.
@@ -119,12 +142,68 @@ where
         self.thinking.is_some()
     }
 
-    /// Whether a person may move now: the game goes on, and it is not the computer's turn.
+    /// The side the person at this computer plays, when only one side is theirs: side 0
+    /// against the computer, the side assigned once a network game is connected, and
+    /// `None` when two people share this computer (or before the network game connects).
+    #[must_use]
+    pub fn local_side(&self) -> Option<u8> {
+        match self.opponent {
+            Opponent::Computer(_) => Some(1 - COMPUTER_SIDE),
+            Opponent::Human => None,
+            Opponent::Lan => self.lan.as_ref().and_then(Lan::local_side),
+        }
+    }
+
+    /// Whether a person here may move now: the game goes on, and it is neither the
+    /// computer's turn nor the network opponent's.
     #[must_use]
     pub fn awaiting_human(&self) -> bool {
-        self.thinking.is_none()
-            && !self.position.legal_moves().is_empty()
-            && (self.opponent == Opponent::Human || self.position.side_to_move() != COMPUTER_SIDE)
+        let side = self.position.side_to_move();
+        let theirs = match self.opponent {
+            Opponent::Human => true,
+            Opponent::Computer(_) | Opponent::Lan => self.local_side() == Some(side),
+        };
+        theirs && self.thinking.is_none() && !self.position.legal_moves().is_empty()
+    }
+
+    /// What the status bar says about whose turn it is, while the game goes on. `names`
+    /// are the two sides' names, such as "White" and "Black".
+    #[must_use]
+    pub fn turn_status(&self, names: [&str; 2]) -> String {
+        let side = self.position.side_to_move();
+        let name = names[usize::from(side)];
+        match self.opponent {
+            _ if self.is_thinking() => "The computer is thinking...".to_owned(),
+            Opponent::Human => format!("{name} to move"),
+            Opponent::Computer(_) | Opponent::Lan => match self.local_side() {
+                None => "Host or join a network game above".to_owned(),
+                Some(local) if local == side => format!("Your turn ({name})"),
+                Some(_) => format!("Waiting for your opponent ({name})"),
+            },
+        }
+    }
+
+    /// What the status bar says once the game is over: "You win!", "{name} wins!" (such
+    /// as "The computer wins!") or, with no `winner`, "Draw".
+    #[must_use]
+    pub fn win_status(&self, winner: Option<u8>, names: [&str; 2]) -> String {
+        match winner.map(|side| self.side_name(side, names)) {
+            Some("You") => "You win!".to_owned(),
+            Some(name) => format!("{name} wins!"),
+            None => "Draw".to_owned(),
+        }
+    }
+
+    /// The name of `side` in messages: "You" for the person here, "The computer" or
+    /// "Your opponent" for the other side, or `names` when two people share the computer.
+    #[must_use]
+    pub fn side_name<'a>(&self, side: u8, names: [&'a str; 2]) -> &'a str {
+        match (self.opponent, self.local_side()) {
+            (_, Some(local)) if local == side => "You",
+            (Opponent::Computer(_), _) => "The computer",
+            (Opponent::Lan, Some(_)) => "Your opponent",
+            _ => names[usize::from(side)],
+        }
     }
 
     /// Play `mv` for the person to move, then let the computer reply if it is its turn.
@@ -133,11 +212,24 @@ where
     ///
     /// Whether the move was played; `false` if it is not legal or not a person's turn.
     pub fn play_human(&mut self, mv: G::Move) -> bool {
-        if !self.awaiting_human() || !self.position.legal_moves().contains(&mv) {
+        if !self.awaiting_human() {
             return false;
         }
-        self.history.push(self.position.clone());
+        let Some(index) = self
+            .position
+            .legal_moves()
+            .iter()
+            .position(|legal| *legal == mv)
+        else {
+            return false;
+        };
+        match &mut self.lan {
+            // A list of legal moves is far shorter than `u32::MAX`.
+            Some(lan) => lan.send_move(self.plies, u32::try_from(index).unwrap_or(u32::MAX)),
+            None => self.history.push(self.position.clone()),
+        }
         self.position = self.position.play(mv);
+        self.plies += 1;
         self.start_computer();
         true
     }
@@ -153,15 +245,20 @@ where
         }
     }
 
-    /// Play the computer's move if its search has finished.
+    /// Play the computer's move if its search has finished, or the network opponent's if
+    /// it has arrived. Call it every frame: it also moves the network setup along.
     ///
     /// # Returns
     ///
     /// The move played, or `None` while it is still thinking (or not its turn).
     pub fn poll_computer(&mut self) -> Option<G::Move> {
+        if self.lan.is_some() {
+            return self.poll_remote();
+        }
         match self.thinking.take()?.try_finish() {
             Ok(Some(mv)) => {
                 self.position = self.position.play(mv);
+                self.plies += 1;
                 // Games with extra turns may hand the computer another move.
                 self.start_computer();
                 Some(mv)
@@ -174,23 +271,88 @@ where
         }
     }
 
-    /// How the game ended for the player, or `None` while it goes on or between two people.
+    /// Play the network opponent's move, if one has arrived and fits this game.
+    fn poll_remote(&mut self) -> Option<G::Move> {
+        let lan = self.lan.as_mut()?;
+        let Some(Message::Move { ply, index }) = lan.poll(&self.key) else {
+            return None;
+        };
+        let their_turn = lan
+            .local_side()
+            .is_some_and(|side| side != self.position.side_to_move());
+        let mv = usize::try_from(index)
+            .ok()
+            .filter(|_| their_turn && ply == self.plies)
+            .and_then(|index| self.position.legal_moves().into_iter().nth(index));
+        let Some(mv) = mv else {
+            lan.fail_out_of_step();
+            return None;
+        };
+        self.position = self.position.play(mv);
+        self.plies += 1;
+        Some(mv)
+    }
+
+    /// The opponent picker, and below it the network setup when playing over the network.
+    /// Call it every frame in place of [`opponent_picker`].
+    ///
+    /// # Returns
+    ///
+    /// The newly chosen opponent when the player picks a different one, otherwise `None`.
+    pub fn controls(&mut self, ui: &mut Ui) -> Option<Opponent> {
+        let chosen = opponent_picker(ui, self.opponent, true);
+        if let Some(lan) = &mut self.lan {
+            lan.ui(ui);
+            // Check for the other computer's messages even while nothing else happens.
+            ui.ctx().request_repaint_after(lan::POLL_INTERVAL);
+        }
+        chosen
+    }
+
+    /// Hand over the network connection, to carry it into a new game with
+    /// [`Self::resume_lan`].
+    pub fn take_lan(&mut self) -> Option<Lan> {
+        self.lan.take()
+    }
+
+    /// Carry on with the network connection of the previous game, now starting this one;
+    /// the other computer is told, unless it started the new game.
+    pub fn resume_lan(&mut self, lan: Option<Lan>) {
+        if let Some(mut lan) = lan {
+            lan.restart();
+            self.lan = Some(lan);
+        }
+    }
+
+    /// Use `lan`, already connected, as this game's network connection (for tests).
+    #[cfg(test)]
+    pub fn attach_lan(&mut self, lan: Lan) {
+        self.lan = Some(lan);
+    }
+
+    /// Whether the network opponent started a new game, which this side should follow.
+    #[must_use]
+    pub fn restart_requested(&self) -> bool {
+        self.lan.as_ref().is_some_and(Lan::peer_restarted)
+    }
+
+    /// How the game ended for the player here, or `None` while it goes on or between two
+    /// people at one computer.
     #[must_use]
     pub fn outcome(&self) -> Option<Outcome> {
-        if self.opponent == Opponent::Human {
-            return None;
-        }
+        let local = self.local_side()?;
         let score = self.position.terminal_score()?;
-        // The score is from the side to move; flip it when that is the computer.
-        let for_player = if self.position.side_to_move() == COMPUTER_SIDE {
-            -score
-        } else {
+        // The score is from the side to move; flip it when that is the other side.
+        let for_player = if self.position.side_to_move() == local {
             score
+        } else {
+            -score
         };
         Some(Outcome::from_balance(for_player))
     }
 
-    /// Whether there is a move to undo.
+    /// Whether there is a move to undo. A network game has no undo: both computers would
+    /// have to agree.
     #[must_use]
     pub fn can_undo(&self) -> bool {
         !self.history.is_empty()
@@ -296,5 +458,90 @@ mod tests {
         );
         assert_eq!(finished(&[0, 3, 1, 4, 2], Opponent::Human), None);
         assert_eq!(finished(&[0, 3], computer), None);
+    }
+
+    /// Poll `game` until the network opponent's move arrives.
+    fn wait_for_remote(game: &mut Match<TicTacToe>) -> usize {
+        let start = std::time::Instant::now();
+        loop {
+            if let Some(mv) = game.poll_computer() {
+                return mv;
+            }
+            assert!(start.elapsed().as_secs() < 5, "timed out");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    /// Two network games of Tic-Tac-Toe connected to each other.
+    fn network_pair() -> (Match<TicTacToe>, Match<TicTacToe>) {
+        let (host_link, guest_link) = crate::lan::testing::connected_pair();
+        let start = || Match::new(TicTacToe::new(), Opponent::Lan, 1, TicTacToe::ai_settings);
+        let (mut host, mut guest) = (start(), start());
+        host.lan = Some(host_link);
+        guest.lan = Some(guest_link);
+        (host, guest)
+    }
+
+    #[test]
+    fn network_players_take_turns_and_see_the_same_board() {
+        let (mut host, mut guest) = network_pair();
+        assert_eq!((host.local_side(), guest.local_side()), (Some(0), Some(1)));
+        assert!(!guest.play_human(4), "the host moves first");
+
+        assert!(host.play_human(4));
+        assert!(!host.awaiting_human());
+        assert_eq!(wait_for_remote(&mut guest), 4);
+        assert!(guest.play_human(0));
+        assert_eq!(wait_for_remote(&mut host), 0);
+
+        assert_eq!(host.position(), guest.position());
+        assert!(!host.can_undo(), "no undo over the network");
+        assert_eq!(host.turn_status(["X", "O"]), "Your turn (X)");
+        assert_eq!(
+            guest.turn_status(["X", "O"]),
+            "Waiting for your opponent (X)"
+        );
+        assert_eq!(guest.side_name(0, ["X", "O"]), "Your opponent");
+    }
+
+    #[test]
+    fn a_new_game_on_one_side_restarts_the_other() {
+        let (mut host, mut guest) = network_pair();
+        assert!(host.play_human(4));
+        wait_for_remote(&mut guest);
+
+        let lan = host.take_lan();
+        let mut host = Match::new(TicTacToe::new(), Opponent::Lan, 2, TicTacToe::ai_settings);
+        host.resume_lan(lan);
+        let start = std::time::Instant::now();
+        while !guest.restart_requested() {
+            assert!(start.elapsed().as_secs() < 5, "timed out");
+            guest.poll_computer();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+
+        let lan = guest.take_lan();
+        let mut guest = Match::new(TicTacToe::new(), Opponent::Lan, 3, TicTacToe::ai_settings);
+        guest.resume_lan(lan);
+        assert!(!guest.restart_requested());
+        assert!(host.play_human(8));
+        assert_eq!(wait_for_remote(&mut guest), 8);
+    }
+
+    #[test]
+    fn a_move_out_of_step_ends_the_network_game() {
+        let (mut host, mut guest) = network_pair();
+        // The guest claims a second move while the host has made none.
+        if let Some(lan) = &mut guest.lan {
+            lan.send_move(1, 0);
+        }
+
+        let start = std::time::Instant::now();
+        while host.local_side().is_some() {
+            assert!(start.elapsed().as_secs() < 5, "timed out");
+            assert_eq!(host.poll_computer(), None);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert!(host.turn_status(["X", "O"]).starts_with("Host or join"));
     }
 }

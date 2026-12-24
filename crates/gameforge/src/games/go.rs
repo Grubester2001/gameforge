@@ -6,8 +6,8 @@ use eframe::egui::{Color32, CornerRadius, Pos2, Sense, Stroke, Ui};
 use gameforge_core::go::{BLACK, Go, KOMI, PASS, POINTS, SIZE};
 use gameforge_core::random_seed;
 
+use super::Opponent;
 use super::computer::Match;
-use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -72,13 +72,10 @@ impl GoGame {
         }
     }
 
-    /// The name of `side` in messages: "You" and "The computer" against the computer.
+    /// The name of `side` in messages: "You" for the person here, else as [`Match`] says.
     fn name(&self, side: usize) -> &'static str {
-        if matches!(self.game.opponent(), Opponent::Computer(_)) {
-            ["You", "The computer"][side]
-        } else {
-            SIDE_NAMES[side]
-        }
+        // Sides are 0 and 1.
+        self.game.side_name(u8::from(side != BLACK), SIDE_NAMES)
     }
 
     fn paint(&self, ui: &Ui, layout: &GridLayout) {
@@ -119,7 +116,14 @@ impl Game for GoGame {
     }
 
     fn new_game(&mut self) {
+        // A network game carries on with the same connection.
+        let lan = self.game.take_lan();
         *self = Self::new(random_seed(), self.game.opponent());
+        self.game.resume_lan(lan);
+    }
+
+    fn wants_restart(&self) -> bool {
+        self.game.restart_requested()
     }
 
     fn can_undo(&self) -> bool {
@@ -135,19 +139,13 @@ impl Game for GoGame {
     fn status(&self) -> Cow<'_, str> {
         let board = self.board();
         let state = if board.is_over() {
-            let winner = board.leader();
             let margin = board.score().abs();
-            if winner == BLACK && matches!(self.game.opponent(), Opponent::Computer(_)) {
-                format!("You win by {margin}!")
-            } else {
-                format!("{} wins by {margin}", self.name(winner))
+            match self.name(board.leader()) {
+                "You" => format!("You win by {margin}!"),
+                name => format!("{name} wins by {margin}"),
             }
-        } else if self.game.is_thinking() {
-            "The computer is thinking...".to_owned()
-        } else if matches!(self.game.opponent(), Opponent::Computer(_)) {
-            "Your turn (Black)".to_owned()
         } else {
-            format!("{} to move", SIDE_NAMES[board.to_move()])
+            self.game.turn_status(SIDE_NAMES)
         };
         let pass = self
             .passed
@@ -164,7 +162,7 @@ impl Game for GoGame {
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        if let Some(opponent) = opponent_picker(ui, self.game.opponent()) {
+        if let Some(opponent) = self.game.controls(ui) {
             *self = Self::new(random_seed(), opponent);
         }
         ui.horizontal(|ui| {
@@ -180,9 +178,10 @@ impl Game for GoGame {
         });
         ui.separator();
 
+        // The computer, or the network opponent, moves for the side to move.
+        let mover = self.board().to_move();
         if let Some(mv) = self.game.poll_computer() {
-            // The computer plays White.
-            self.record(1 - BLACK, mv);
+            self.record(mover, mv);
         }
         if self.game.is_thinking() {
             ui.ctx().request_repaint();

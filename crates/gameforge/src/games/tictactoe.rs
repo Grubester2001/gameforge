@@ -6,8 +6,8 @@ use eframe::egui::{Color32, Sense, Stroke, Ui, pos2};
 use gameforge_core::random_seed;
 use gameforge_core::tictactoe::{Mark, TicTacToe};
 
+use super::Opponent;
 use super::computer::Match;
-use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -87,7 +87,14 @@ impl Game for TicTacToeGame {
     }
 
     fn new_game(&mut self) {
+        // A network game carries on with the same connection.
+        let lan = self.game.take_lan();
         *self = Self::new(random_seed(), self.game.opponent());
+        self.game.resume_lan(lan);
+    }
+
+    fn wants_restart(&self) -> bool {
+        self.game.restart_requested()
     }
 
     fn can_undo(&self) -> bool {
@@ -99,25 +106,19 @@ impl Game for TicTacToeGame {
     }
 
     fn status(&self) -> Cow<'_, str> {
-        let against_computer = matches!(self.game.opponent(), Opponent::Computer(_));
+        const NAMES: [&str; 2] = ["X", "O"];
         let board = self.board();
-        Cow::Borrowed(match (board.winner(), board.is_over()) {
-            (Some(Mark::X), _) if against_computer => "You win!",
-            (Some(Mark::O), _) if against_computer => "The computer wins",
-            (Some(Mark::X), _) => "X wins!",
-            (Some(Mark::O), _) => "O wins!",
-            (None, true) => "Draw",
-            (None, false) if self.game.is_thinking() => "The computer is thinking...",
-            (None, false) if against_computer => "Your turn (X)",
-            (None, false) => match board.to_move() {
-                Mark::X => "X to move",
-                Mark::O => "O to move",
-            },
+        // X is side 0 and moves first.
+        let winner = board.winner().map(|mark| u8::from(mark == Mark::O));
+        Cow::Owned(if board.is_over() {
+            self.game.win_status(winner, NAMES)
+        } else {
+            self.game.turn_status(NAMES)
         })
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        if let Some(opponent) = opponent_picker(ui, self.game.opponent()) {
+        if let Some(opponent) = self.game.controls(ui) {
             *self = Self::new(random_seed(), opponent);
         }
         ui.separator();

@@ -157,6 +157,8 @@ pub enum Opponent {
     Computer(Difficulty),
     /// A second person taking turns at the same computer.
     Human,
+    /// A second person on another computer of the local network.
+    Lan,
 }
 
 impl Default for Opponent {
@@ -165,16 +167,18 @@ impl Default for Opponent {
     }
 }
 
-/// A row of buttons for choosing the opponent: three computer levels or two players.
+/// A row of buttons for choosing the opponent: three computer levels, two players at this
+/// computer and, when `with_lan` is set, two players over the local network.
 ///
 /// # Returns
 ///
 /// The newly chosen opponent when the player picks a different one, otherwise `None`.
-pub fn opponent_picker(ui: &mut Ui, current: Opponent) -> Option<Opponent> {
+pub fn opponent_picker(ui: &mut Ui, current: Opponent, with_lan: bool) -> Option<Opponent> {
     let options = Difficulty::ALL
         .map(|difficulty| (Opponent::Computer(difficulty), difficulty.name()))
         .into_iter()
-        .chain([(Opponent::Human, "2 players")]);
+        .chain([(Opponent::Human, "2 players")])
+        .chain(with_lan.then_some((Opponent::Lan, "LAN")));
     let mut chosen = None;
     ui.horizontal(|ui| {
         ui.weak("Opponent:");

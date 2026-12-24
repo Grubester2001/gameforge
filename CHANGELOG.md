@@ -9,9 +9,16 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Hangman's Help now names the blue and orange key colours it uses.
+- The two-player board games share one wording for turns and results ("Your turn (White)",
+  "The computer wins!"), so Chess and Shogi now say "Your turn" instead of "Your move".
 
 ### Added
 
+- LAN play for Chess, Shogi, Checkers, Reversi, Connect Four, Go, Mancala, Dots and Boxes
+  and Tic-Tac-Toe: choose LAN, then Host on one computer and Join with the address shown on
+  the other. The host moves first, the board turns around for the second player in Chess,
+  Shogi and Checkers, and New game on either side restarts both. Moves travel as short
+  checked text lines over TCP, and anything unexpected ends the connection.
 - Daily challenge (Daily on the home screen): one Medium Sudoku, one Intermediate
   Minesweeper board and one draw-one Solitaire deal per day, the same for everyone,
   starting at midnight UTC. Winning today's deal marks it done and extends a streak, kept
