@@ -1,0 +1,737 @@
+//! Help content for every game: goal, setup, rules, scoring and tips for new players.
+//!
+//! The text is static data compiled into the binary, so opening a Help window never touches
+//! the file system. Controls are filled in as each game's user interface is built.
+
+/// Instructions for one game, shown in the shared Help window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HelpContent {
+    goal: &'static str,
+    setup: &'static [&'static str],
+    how_to_play: &'static [&'static str],
+    controls: &'static [&'static str],
+    scoring: &'static [&'static str],
+    tips: &'static [&'static str],
+}
+
+/// One titled section of a Help window, such as "How to play".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HelpSection {
+    /// Section heading.
+    pub title: &'static str,
+    /// Paragraphs or steps in reading order.
+    pub lines: &'static [&'static str],
+    /// `true` when the lines are steps that should be numbered.
+    pub numbered: bool,
+}
+
+impl HelpContent {
+    /// One-sentence description of how to win.
+    #[must_use]
+    pub const fn goal(&self) -> &'static str {
+        self.goal
+    }
+
+    /// The non-empty sections after the goal, in display order:
+    /// Setup, How to play, Controls, Scoring, Tips.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use gameforge_core::GameId;
+    ///
+    /// let help = GameId::TicTacToe.info().help();
+    /// let titles: Vec<_> = help.sections().map(|section| section.title).collect();
+    /// assert_eq!(titles.first(), Some(&"Setup"));
+    /// ```
+    pub fn sections(&self) -> impl Iterator<Item = HelpSection> {
+        [
+            HelpSection {
+                title: "Setup",
+                lines: self.setup,
+                numbered: false,
+            },
+            HelpSection {
+                title: "How to play",
+                lines: self.how_to_play,
+                numbered: true,
+            },
+            HelpSection {
+                title: "Controls",
+                lines: self.controls,
+                numbered: false,
+            },
+            HelpSection {
+                title: "Scoring",
+                lines: self.scoring,
+                numbered: false,
+            },
+            HelpSection {
+                title: "Tips",
+                lines: self.tips,
+                numbered: false,
+            },
+        ]
+        .into_iter()
+        .filter(|section| !section.lines.is_empty())
+    }
+}
+
+/// Hand rankings shared by both poker games, strongest first.
+const POKER_HAND_RANKINGS: &str = "Hands rank from strongest to weakest: royal flush, straight \
+     flush, four of a kind, full house, flush, straight, three of a kind, two pair, one pair, \
+     high card.";
+
+pub(crate) const KLONDIKE: HelpContent = HelpContent {
+    goal: "Move all 52 cards onto the four foundations, building each suit up from Ace to King.",
+    setup: &[
+        "Seven columns are dealt holding 1 to 7 cards. Only the top card of each column is face up.",
+        "The other 24 cards form the stock.",
+    ],
+    how_to_play: &[
+        "Build columns downward in alternating colors, such as a red 9 on a black 10.",
+        "Move a face-up run of cards as one unit when its top card fits the target column.",
+        "Only a King, or a run starting with a King, may fill an empty column.",
+        "When a face-down card is uncovered, it turns face up.",
+        "Draw from the stock to the waste pile (1 or 3 cards at a time) and play its top card.",
+        "Move Aces to the foundations as they appear, then build each foundation up by suit.",
+    ],
+    controls: &[],
+    scoring: &["You win when all four foundations reach King."],
+    tips: &[
+        "Uncover face-down cards early, starting with the longest columns.",
+        "Empty a column only when you have a King ready to move into it.",
+        "Hold back low cards from the foundations if you still need them to place other cards.",
+    ],
+};
+
+pub(crate) const CRAZY_EIGHTS: HelpContent = HelpContent {
+    goal: "Be the first player to get rid of every card in your hand.",
+    setup: &[
+        "With 2 players each gets 7 cards; with 3 or 4 players each gets 5.",
+        "The rest form the stock, and its top card is turned up to start the discard pile.",
+    ],
+    how_to_play: &[
+        "On your turn, play one card that matches the top discard by suit or by rank.",
+        "Eights are wild: play one on any card and name the suit the next player must follow.",
+        "If you cannot play, draw from the stock until you can. If the stock is empty, pass.",
+        "The first player with no cards left wins the hand.",
+    ],
+    controls: &[],
+    scoring: &[
+        "The winner scores the cards left in the other hands: 50 per eight, 10 per King, \
+         Queen or Jack, 1 per Ace, and face value for the rest.",
+    ],
+    tips: &[
+        "Save your eights for when you are stuck.",
+        "When you play an eight, name the suit you hold the most of.",
+        "Notice which suits an opponent draws on: they are probably out of that suit.",
+    ],
+};
+
+pub(crate) const GO_FISH: HelpContent = HelpContent {
+    goal: "Collect the most books, where a book is all four cards of one rank.",
+    setup: &[
+        "With 2 or 3 players each gets 7 cards; with 4 players each gets 5.",
+        "The rest are spread face down as the pond.",
+    ],
+    how_to_play: &[
+        "On your turn, ask one opponent for a rank you already hold, such as sevens.",
+        "If they have any, they hand you all of them and you ask again.",
+        "If not, they say \"Go fish\" and you draw from the pond. Drawing the rank you asked \
+         for gives you another turn; otherwise play passes left.",
+        "Lay down a book as soon as you hold all four cards of a rank.",
+        "If your hand runs out, draw one card from the pond.",
+        "The game ends when all 13 books are made.",
+    ],
+    controls: &[],
+    scoring: &["The player with the most books wins."],
+    tips: &[
+        "Remember which ranks other players ask for: they hold at least one.",
+        "Ask for ranks you hold several of, so a single answer completes a book.",
+    ],
+};
+
+pub(crate) const FIVE_CARD_DRAW: HelpContent = HelpContent {
+    goal: "Win chips by holding the best five-card hand or by making everyone else fold.",
+    setup: &["Each player puts in an ante, then receives five face-down cards."],
+    how_to_play: &[
+        "First betting round: on your turn, check, bet, call, raise or fold.",
+        "Each player still in may discard up to three cards and draw replacements.",
+        "Second betting round, played the same way.",
+        "Showdown: the best hand among the remaining players wins the pot.",
+        POKER_HAND_RANKINGS,
+    ],
+    controls: &[],
+    scoring: &["Play continues hand after hand until one player holds every chip."],
+    tips: &[
+        "Fold weak hands before the draw: high card alone rarely wins.",
+        "Keep a pair and draw three; keep three of a kind and draw two.",
+        "How many cards an opponent draws hints at what they hold.",
+    ],
+};
+
+pub(crate) const TEXAS_HOLDEM: HelpContent = HelpContent {
+    goal: "Win chips with the best five-card hand made from your two cards and five shared cards.",
+    setup: &[
+        "The dealer button moves left each hand. The two players after it post the small and \
+         big blinds.",
+        "Each player receives two private hole cards.",
+    ],
+    how_to_play: &[
+        "Pre-flop betting starts with the player left of the big blind.",
+        "The flop: three shared cards are dealt face up, then a betting round.",
+        "The turn: a fourth shared card, then a betting round.",
+        "The river: a fifth shared card, then the final betting round.",
+        "Showdown: each player makes the best five-card hand from their seven cards.",
+        "If everyone else folds, the last player wins the pot without showing cards.",
+        "A player who goes all in can win only as much from each opponent as they put in; \
+         the rest forms a side pot.",
+        POKER_HAND_RANKINGS,
+    ],
+    controls: &[],
+    scoring: &["The game ends when one player holds every chip."],
+    tips: &[
+        "Play fewer, stronger starting hands: high pairs and high cards of the same suit.",
+        "Acting last in a betting round shows you what others did first.",
+        "Compare the price of a call with the size of the pot before chasing a draw.",
+    ],
+};
+
+pub(crate) const FREECELL: HelpContent = HelpContent {
+    goal: "Move all 52 cards onto the four foundations, building each suit up from Ace to King.",
+    setup: &[
+        "All cards are dealt face up into eight columns: four of 7 cards and four of 6.",
+        "Four free cells and four foundations start empty.",
+    ],
+    how_to_play: &[
+        "Move the top card of a column onto a card one rank higher of the opposite color.",
+        "Each free cell holds one card of any kind.",
+        "Any card may fill an empty column.",
+        "A run can move together when there are enough empty free cells and columns to carry \
+         it one card at a time.",
+        "Move Aces to the foundations, then build each foundation up by suit.",
+    ],
+    controls: &[],
+    scoring: &["You win when all four foundations reach King. Nearly every deal can be won."],
+    tips: &[
+        "Keep free cells empty for as long as possible.",
+        "An empty column is worth more than an empty free cell.",
+        "Look several moves ahead before filling the last free cell.",
+    ],
+};
+
+pub(crate) const SPIDER: HelpContent = HelpContent {
+    goal: "Clear the table by building eight runs from King down to Ace, each in one suit.",
+    setup: &[
+        "Two decks (104 cards) are dealt into 10 columns with the top card of each face up.",
+        "The remaining 50 cards form the stock. Choose 1, 2 or 4 suits for difficulty.",
+    ],
+    how_to_play: &[
+        "Place a card on any card one rank higher, whatever its suit.",
+        "A run of cards moves together only if it is in sequence and all one suit.",
+        "A complete King-to-Ace run in one suit is removed from the table.",
+        "Any card or valid run may fill an empty column.",
+        "Click the stock to deal one card onto every column. Every column must hold at least \
+         one card first.",
+    ],
+    controls: &[],
+    scoring: &["You win when all eight runs are removed."],
+    tips: &[
+        "Build in the same suit whenever you have the choice.",
+        "Empty columns are your most valuable resource.",
+        "Deal from the stock only when no useful move remains.",
+    ],
+};
+
+pub(crate) const HEARTS: HelpContent = HelpContent {
+    goal: "Have the lowest score when any player reaches 100 points.",
+    setup: &[
+        "Four players receive 13 cards each.",
+        "Before each hand, pass three cards: left, then right, then across, then no pass, \
+         repeating.",
+    ],
+    how_to_play: &[
+        "The player holding the 2 of clubs leads it to the first trick.",
+        "Follow the suit that was led if you can; otherwise play any card.",
+        "The highest card of the led suit wins the trick, and its winner leads next.",
+        "Hearts cannot be led until a heart has been played, unless you hold only hearts.",
+    ],
+    controls: &[],
+    scoring: &[
+        "Each heart you take scores 1 point, and the queen of spades scores 13.",
+        "Shooting the moon: take all 13 hearts and the queen of spades, and every other player \
+         scores 26 instead of you.",
+    ],
+    tips: &[
+        "Pass away high spades and high hearts.",
+        "Empty your hand of one suit so you can discard penalty cards on those tricks.",
+        "If one player is taking every heart, take one yourself to stop them shooting the moon.",
+    ],
+};
+
+pub(crate) const BLACKJACK: HelpContent = HelpContent {
+    goal: "Beat the dealer by finishing closer to 21 without going over.",
+    setup: &[
+        "Place a bet. You and the dealer each get two cards; one dealer card stays face down.",
+    ],
+    how_to_play: &[
+        "Number cards count their value, face cards count 10, and Aces count 1 or 11.",
+        "Hit to take another card, or Stand to keep your total.",
+        "Double: double your bet and take exactly one more card.",
+        "Split: if your first two cards share a rank, split them into two hands with equal bets.",
+        "Going over 21 is a bust, and you lose the bet.",
+        "The dealer then reveals their hidden card and draws until reaching 17 or more.",
+    ],
+    controls: &[],
+    scoring: &[
+        "A win pays 1 to 1. A blackjack (an Ace and a 10-point card as your first two cards) \
+         pays 3 to 2. A tie returns your bet.",
+    ],
+    tips: &[
+        "Stand on 17 or more.",
+        "Hit on 12 to 16 when the dealer shows 7 or higher.",
+        "Always split Aces and eights.",
+    ],
+};
+
+pub(crate) const WAR: HelpContent = HelpContent {
+    goal: "Win all 52 cards.",
+    setup: &["The deck is split evenly between two players, face down."],
+    how_to_play: &[
+        "Both players turn over their top card. The higher rank takes both; Aces are high.",
+        "On a tie, each player lays three cards face down and one face up. The higher face-up \
+         card takes the whole pile. Repeat if it ties again.",
+        "Won cards go to the bottom of your pile.",
+        "A player who runs out of cards loses.",
+    ],
+    controls: &[],
+    scoring: &[],
+    tips: &["War is pure luck: turn on auto-play and watch the battle unfold."],
+};
+
+pub(crate) const CHESS: HelpContent = HelpContent {
+    goal: "Checkmate the opposing king: attack it so that it has no safe move.",
+    setup: &[
+        "Each side starts with 8 pawns, 2 rooks, 2 knights, 2 bishops, a queen and a king. \
+         White moves first.",
+    ],
+    how_to_play: &[
+        "King: one square in any direction. Queen: any distance in a straight line or diagonal.",
+        "Rook: any distance in a straight line. Bishop: any distance diagonally.",
+        "Knight: an L shape, two squares one way and one square sideways; it jumps over pieces.",
+        "Pawn: one square forward, or two from its starting square; it captures one square \
+         diagonally forward.",
+        "Capture by moving onto an opposing piece's square.",
+        "Castling: move the king two squares toward a rook, and the rook to the square the king \
+         crossed. Neither may have moved, the squares between must be empty, and the king may \
+         not be in, pass through or land in check.",
+        "En passant: a pawn that moves two squares past an opposing pawn may be captured as if \
+         it had moved one, on the very next move only.",
+        "Promotion: a pawn reaching the far rank becomes a queen, rook, bishop or knight.",
+        "You may never leave your own king in check.",
+    ],
+    controls: &[],
+    scoring: &[
+        "Checkmate wins. A player with no legal move who is not in check is stalemated, and the \
+         game is a draw.",
+        "The game is also drawn by threefold repetition, by 50 moves with no capture or pawn \
+         move, or when neither side has enough pieces to checkmate.",
+    ],
+    tips: &[
+        "Control the four center squares.",
+        "Develop knights and bishops early, and castle to protect your king.",
+        "Before each move, check what your opponent's last move threatens.",
+    ],
+};
+
+pub(crate) const SHOGI: HelpContent = HelpContent {
+    goal: "Checkmate the opposing king.",
+    setup: &[
+        "The 9x9 board starts with 20 pieces per side: a king, 2 gold generals, 2 silver \
+         generals, 2 knights, 2 lances, a rook, a bishop and 9 pawns.",
+        "Black (sente) moves first.",
+    ],
+    how_to_play: &[
+        "King: one square in any direction. Gold general: one square in any direction except \
+         diagonally backward.",
+        "Silver general: one square diagonally, or one square straight forward.",
+        "Knight: two squares forward and one sideways, jumping over pieces. It never moves \
+         backward or sideways.",
+        "Lance: any distance straight forward. Pawn: one square straight forward, and it \
+         captures the same way.",
+        "Rook: any distance in a straight line. Bishop: any distance diagonally.",
+        "Promotion: a piece that moves into, within or out of the farthest three rows may turn \
+         over and promote. A promoted rook also moves one square diagonally, a promoted bishop \
+         also moves one square straight, and a promoted silver, knight, lance or pawn moves like \
+         a gold general. Kings and gold generals never promote.",
+        "A pawn or lance reaching the last row, or a knight reaching the last two rows, must \
+         promote.",
+        "Drops: a captured piece joins your hand. Instead of moving, you may place it unpromoted \
+         on any empty square as your own piece.",
+        "You may not drop a pawn on a column that already holds one of your unpromoted pawns, \
+         drop a pawn to give immediate checkmate, or drop a piece where it could never move.",
+    ],
+    controls: &[],
+    scoring: &[
+        "Checkmate wins. The same position repeated four times is a draw, unless one side was \
+         giving check every move, in which case that side loses.",
+    ],
+    tips: &[
+        "Pieces are never gone for good: every capture strengthens the capturer's hand.",
+        "Shelter your king behind gold and silver generals early in the game.",
+        "A drop close to the opposing king is often the fastest attack.",
+    ],
+};
+
+pub(crate) const CHECKERS: HelpContent = HelpContent {
+    goal: "Capture all opposing pieces or leave your opponent with no legal move.",
+    setup: &[
+        "Each player has 12 pieces on the dark squares of the three rows nearest them. Dark \
+         moves first.",
+    ],
+    how_to_play: &[
+        "Move a piece one square diagonally forward onto an empty dark square.",
+        "Capture by jumping diagonally over an opposing piece onto the empty square beyond it.",
+        "Captures are mandatory. If a jump lands where another jump is possible, keep jumping.",
+        "A piece reaching the far row is crowned a king, which may also move and jump backward.",
+    ],
+    controls: &[],
+    scoring: &["The player who cannot move, or has no pieces, loses."],
+    tips: &[
+        "Keep your back row filled to stop opposing pieces becoming kings.",
+        "Trade pieces when you are ahead.",
+        "Use forced captures to pull opposing pieces into a double jump.",
+    ],
+};
+
+pub(crate) const REVERSI: HelpContent = HelpContent {
+    goal: "Finish with more discs of your color on the board.",
+    setup: &["Four discs start in the center: two of each color, placed diagonally. Dark first."],
+    how_to_play: &[
+        "Place a disc so that one or more straight lines of opposing discs sit between it and \
+         another of your discs, horizontally, vertically or diagonally.",
+        "Every opposing disc in those lines flips to your color.",
+        "A move must flip at least one disc. If you have no such move, you pass.",
+        "The game ends when neither player can move.",
+    ],
+    controls: &[],
+    scoring: &["The player with more discs at the end wins."],
+    tips: &[
+        "Corners can never be flipped: take them when you can.",
+        "Avoid the squares touching an empty corner; they hand the corner to your opponent.",
+        "In the middle game, fewer discs often means more choices of move.",
+    ],
+};
+
+pub(crate) const CONNECT_FOUR: HelpContent = HelpContent {
+    goal: "Be first to line up four of your discs in a row.",
+    setup: &["The upright board has 7 columns and 6 rows, and starts empty."],
+    how_to_play: &[
+        "On your turn, drop a disc into any column that is not full. It falls to the lowest \
+         empty space.",
+        "Four in a row horizontally, vertically or diagonally wins.",
+        "If the board fills with no winner, the game is a draw.",
+    ],
+    controls: &[],
+    scoring: &[],
+    tips: &[
+        "The center column takes part in the most possible lines.",
+        "Always block an opponent's open three.",
+        "Set up two threats at once so your opponent can block only one.",
+    ],
+};
+
+pub(crate) const BACKGAMMON: HelpContent = HelpContent {
+    goal: "Be first to move all 15 of your checkers home and bear them off the board.",
+    setup: &[
+        "From your side, you start with 2 checkers on your 24-point, 5 on your 13-point, 3 on \
+         your 8-point and 5 on your 6-point. Your opponent mirrors this.",
+    ],
+    how_to_play: &[
+        "Roll two dice and move checkers by each number separately. One checker may use both.",
+        "A double is played four times.",
+        "You may land on a point that is empty, holds your checkers, or holds a single opposing \
+         checker (a blot). Landing on a blot hits it and sends it to the bar.",
+        "A point holding two or more opposing checkers is blocked.",
+        "Checkers on the bar must re-enter in your opponent's home board before any other move.",
+        "Once all 15 of your checkers are in your home board, you may bear them off.",
+        "You must use both dice if you can; otherwise use the larger one.",
+    ],
+    controls: &[],
+    scoring: &[
+        "A normal win scores 1. A gammon (your opponent bore off no checkers) scores 2. A \
+         backgammon (they also have a checker on the bar or in your home board) scores 3.",
+        "With the doubling cube, either player may offer to double the stakes before rolling; \
+         refusing concedes the game.",
+    ],
+    tips: &[
+        "Build blocked points in your home board to trap hit checkers.",
+        "Avoid leaving blots within six points of opposing checkers.",
+        "When you are ahead in the race, run your back checkers home.",
+    ],
+};
+
+pub(crate) const MANCALA: HelpContent = HelpContent {
+    goal: "Collect more seeds in your store than your opponent.",
+    setup: &[
+        "Each player has a row of 6 pits with 4 seeds in each, and a store at their right-hand \
+         end.",
+    ],
+    how_to_play: &[
+        "Pick up every seed from one of your pits and sow them one at a time counterclockwise, \
+         including your own store but skipping your opponent's.",
+        "If the last seed lands in your store, take another turn.",
+        "If the last seed lands in an empty pit on your side, capture it and every seed in the \
+         opposite pit into your store.",
+        "When one player's pits are all empty, the other player stores the seeds left on their \
+         side and the game ends.",
+    ],
+    controls: &[],
+    scoring: &["The player with more seeds in their store wins."],
+    tips: &[
+        "Look for moves that end in your store for a free turn.",
+        "Watch for empty pits on your opponent's side that face full pits on yours.",
+    ],
+};
+
+pub(crate) const TIC_TAC_TOE: HelpContent = HelpContent {
+    goal: "Be first to get three of your marks in a row.",
+    setup: &["The 3x3 grid starts empty. X moves first."],
+    how_to_play: &[
+        "Players take turns placing their mark in an empty square.",
+        "Three in a row horizontally, vertically or diagonally wins.",
+        "If all nine squares fill with no winner, the game is a draw.",
+    ],
+    controls: &[],
+    scoring: &[],
+    tips: &[
+        "Start in the center or a corner.",
+        "Block any line where your opponent has two marks.",
+        "Create a fork: two lines that each need one more mark.",
+        "With perfect play from both sides, every game is a draw.",
+    ],
+};
+
+pub(crate) const DOTS_AND_BOXES: HelpContent = HelpContent {
+    goal: "Claim more boxes than your opponent.",
+    setup: &["The game starts with a grid of dots and no lines."],
+    how_to_play: &[
+        "On your turn, draw one horizontal or vertical line between two neighboring dots.",
+        "Drawing the fourth side of a box claims it, and you must draw another line.",
+        "The game ends when every box is claimed.",
+    ],
+    controls: &[],
+    scoring: &["The player with more boxes wins."],
+    tips: &[
+        "Avoid drawing the third side of a box: your opponent takes it.",
+        "Late in the game, count the chains of boxes before you move.",
+        "Giving away a short chain can keep control of the longer ones.",
+    ],
+};
+
+pub(crate) const MINESWEEPER: HelpContent = HelpContent {
+    goal: "Reveal every square that does not hide a mine.",
+    setup: &[
+        "Beginner is 9x9 with 10 mines, Intermediate 16x16 with 40, and Expert 30x16 with 99.",
+        "Your first reveal is never a mine.",
+    ],
+    how_to_play: &[
+        "Reveal a square. If it hides a mine, the game is lost.",
+        "A number shows how many of the 8 surrounding squares hide mines. A blank square opens \
+         its neighbors automatically.",
+        "Flag squares you know hide mines.",
+        "Chording: on a number whose surrounding flags match it, reveal all its other neighbors \
+         at once.",
+    ],
+    controls: &[],
+    scoring: &["Clear the board in the fastest time for each difficulty."],
+    tips: &[
+        "A 1 touching exactly one hidden square means that square is a mine.",
+        "Along an edge, the pattern 1-2-1 has mines under both 1s.",
+        "When no square is certain, reveal one far from known numbers.",
+    ],
+};
+
+pub(crate) const SUDOKU: HelpContent = HelpContent {
+    goal: "Fill the grid so every row, column and 3x3 box contains the digits 1 to 9 once each.",
+    setup: &["The 9x9 grid starts with some digits given. Every puzzle has exactly one solution."],
+    how_to_play: &[
+        "Choose an empty square and enter a digit.",
+        "A digit may not repeat in its row, its column or its 3x3 box.",
+        "Use pencil marks to note the digits still possible in a square.",
+    ],
+    controls: &[],
+    scoring: &["The puzzle is solved when every square is filled correctly."],
+    tips: &[
+        "Look for a square where only one digit fits.",
+        "Look for a digit that fits in only one square of a row, column or box.",
+        "Two squares in a unit that share the same two candidates rule those digits out of the \
+         rest of the unit.",
+    ],
+};
+
+pub(crate) const MATH_SUDOKU: HelpContent = HelpContent {
+    goal: "Fill the grid so each row and column holds every digit once and every cage hits its \
+           target.",
+    setup: &[
+        "Grids run from 4x4 to 9x9. An NxN grid uses the digits 1 to N.",
+        "Heavy outlines split the grid into cages, each labeled with a target and an operator.",
+    ],
+    how_to_play: &[
+        "No digit may repeat in a row or a column.",
+        "The digits in a cage must combine to its target using its operator.",
+        "Plus (+) adds every digit and times (x) multiplies them.",
+        "Minus (-) and divide (/) cages have two squares: the larger digit minus, or divided by, \
+         the smaller.",
+        "A single-square cage shows its answer directly.",
+        "Digits may repeat inside a cage, as long as they are not in the same row or column.",
+    ],
+    controls: &[],
+    scoring: &["The puzzle is solved when every square is filled correctly."],
+    tips: &[
+        "Fill single-square cages first.",
+        "Factor large products to find which digits are possible.",
+        "Each row and column adds up to 1 + 2 + ... + N.",
+    ],
+};
+
+pub(crate) const MEMORY_MATCH: HelpContent = HelpContent {
+    goal: "Find every matching pair of cards.",
+    setup: &["Pairs of picture cards are shuffled and laid face down in a grid."],
+    how_to_play: &[
+        "Turn over two cards.",
+        "If they match, they stay face up. In a two-player game you score the pair and go again.",
+        "If they differ, they turn back face down. In a two-player game the turn passes.",
+    ],
+    controls: &[],
+    scoring: &[
+        "Solo: clear the board in the fewest turns and the fastest time.",
+        "Two players: whoever finds more pairs wins.",
+    ],
+    tips: &[
+        "Turn an unknown card first, then use what you remember for the second.",
+        "Work across the grid in order so positions are easier to recall.",
+    ],
+};
+
+pub(crate) const CODE_BREAKER: HelpContent = HelpContent {
+    goal: "Work out the hidden code of four colored pegs in 10 guesses or fewer.",
+    setup: &["The code uses 4 pegs chosen from 6 colors. A color may appear more than once."],
+    how_to_play: &[
+        "Place four pegs as your guess and submit it.",
+        "A black feedback peg means one of your pegs is the right color in the right place.",
+        "A white feedback peg means one of your pegs is the right color in the wrong place.",
+        "Feedback pegs are not in any particular order.",
+    ],
+    controls: &[],
+    scoring: &["You win by guessing the exact code; fewer guesses is better."],
+    tips: &[
+        "Start with two pairs of colors, such as red red blue blue.",
+        "Before each guess, rule out every code that conflicts with earlier feedback.",
+    ],
+};
+
+pub(crate) const NONOGRAMS: HelpContent = HelpContent {
+    goal: "Fill in squares to match every row and column clue and reveal a hidden picture.",
+    setup: &["Each row and column has a list of numbers, its clue. The grid starts empty."],
+    how_to_play: &[
+        "A clue lists the lengths of the filled runs in that line, in order.",
+        "Runs are separated by at least one empty square.",
+        "Fill squares you know are part of a run, and mark squares you know are empty.",
+        "The puzzle is solved when every line matches its clue.",
+    ],
+    controls: &[],
+    scoring: &[],
+    tips: &[
+        "A run longer than half its line always covers the middle squares.",
+        "Start with the largest clues and with lines whose clue is 0.",
+        "Marked empty squares narrow down where the remaining runs fit.",
+    ],
+};
+
+pub(crate) const LIGHTS_OUT: HelpContent = HelpContent {
+    goal: "Turn every light off.",
+    setup: &["A 5x5 grid starts with a pattern of lights switched on."],
+    how_to_play: &[
+        "Pressing a light toggles it and the lights directly above, below, left and right of it.",
+        "The puzzle is solved when every light is off.",
+    ],
+    controls: &[],
+    scoring: &["Solve it in as few presses as possible."],
+    tips: &[
+        "Pressing a light twice undoes it, and the order of presses does not matter.",
+        "Chase the lights down: for each row from the top, press the square below every lit \
+         light. The lights left in the bottom row tell you which top-row squares to press \
+         before chasing again.",
+    ],
+};
+
+pub(crate) const FIFTEEN_PUZZLE: HelpContent = HelpContent {
+    goal: "Slide the numbered tiles into order, left to right and top to bottom.",
+    setup: &["The tiles start shuffled with one empty space. Every shuffle can be solved."],
+    how_to_play: &[
+        "Slide a tile next to the empty space into it.",
+        "The puzzle is solved when the tiles read in order and the space is in the bottom-right \
+         corner.",
+    ],
+    controls: &[],
+    scoring: &["Solve it in as few moves as possible."],
+    tips: &[
+        "Solve the top row, then the next row, and leave the last two rows for last.",
+        "Finish the last two rows one column at a time, from left to right.",
+        "A corner tile needs a small loop of moves to place without disturbing solved tiles.",
+    ],
+};
+
+pub(crate) const TOWER_OF_HANOI: HelpContent = HelpContent {
+    goal: "Move the whole tower of disks from the left peg to the right peg.",
+    setup: &["All disks start on the left peg, largest at the bottom."],
+    how_to_play: &[
+        "Move one disk at a time, always the top disk of a peg.",
+        "Never place a disk on top of a smaller disk.",
+    ],
+    controls: &[],
+    scoring: &["The fewest possible moves for n disks is 2^n - 1, such as 7 moves for 3 disks."],
+    tips: &[
+        "Move the smallest disk on every other turn, always around the pegs in the same \
+         direction.",
+        "With an odd number of disks, move the smallest disk toward the target peg first.",
+    ],
+};
+
+pub(crate) const HANGMAN: HelpContent = HelpContent {
+    goal: "Guess the hidden word before the drawing is complete.",
+    setup: &[
+        "The word is shown as blanks, with its category as a hint.",
+        "In a two-player game, one player types the secret word and the other guesses.",
+    ],
+    how_to_play: &[
+        "Guess one letter at a time.",
+        "A correct letter appears in every blank where it belongs.",
+        "A wrong letter adds a part to the drawing. Six wrong guesses lose.",
+        "Reveal every letter to win.",
+    ],
+    controls: &[],
+    scoring: &[],
+    tips: &[
+        "Start with vowels and common consonants such as E, T, A, O, N, R and S.",
+        "Use the category and the word length to narrow down the possibilities.",
+    ],
+};
+
+pub(crate) const WORD_SEARCH: HelpContent = HelpContent {
+    goal: "Find every word from the list hidden in the letter grid.",
+    setup: &["Words run across, down or diagonally, either forward or backward."],
+    how_to_play: &[
+        "Select a word from its first letter to its last letter.",
+        "A correct selection is highlighted and crossed off the list.",
+        "The puzzle is solved when every word is found.",
+    ],
+    controls: &[],
+    scoring: &["Find all the words in the fastest time."],
+    tips: &[
+        "Search for uncommon letters such as Q, Z, X or J first.",
+        "Find a word's first letter, then check all eight directions around it.",
+    ],
+};

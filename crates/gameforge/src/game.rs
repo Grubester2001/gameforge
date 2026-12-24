@@ -1,0 +1,89 @@
+//! The interface every playable game implements, and the factory that creates games.
+
+use std::borrow::Cow;
+
+use eframe::egui;
+use gameforge_core::{GameId, GameInfo};
+
+/// A game the launcher can host inside its game screen.
+///
+/// The launcher draws the toolbar (Back, New game, Undo, Help) and the status bar; the game
+/// draws only its own board or table. In Python terms this is an abstract base class: the
+/// methods with bodies are defaults that a game may override.
+pub trait Game: std::fmt::Debug {
+    /// Throw away the current game and start a fresh one.
+    fn new_game(&mut self);
+
+    /// Whether [`Self::undo`] would do anything right now.
+    fn can_undo(&self) -> bool {
+        false
+    }
+
+    /// Take back the last move. Does nothing when [`Self::can_undo`] is `false`.
+    fn undo(&mut self) {}
+
+    /// One-line status for the bottom bar, such as "White to move".
+    ///
+    /// `Cow` lets a game return either a fixed `&'static str` or a freshly built `String`.
+    fn status(&self) -> Cow<'_, str>;
+
+    /// Draw the game and handle input inside the screen's central area.
+    fn ui(&mut self, ui: &mut egui::Ui);
+}
+
+/// Create a new game of the given kind.
+///
+/// # Arguments
+///
+/// * `id` - Which game to create.
+///
+/// # Returns
+///
+/// The game, ready to play. Games that are not built yet return a placeholder.
+#[must_use]
+pub fn create_game(id: GameId) -> Box<dyn Game> {
+    Box::new(ComingSoon { info: id.info() })
+}
+
+/// Placeholder for a game whose rules are not implemented yet.
+#[derive(Debug)]
+struct ComingSoon {
+    info: &'static GameInfo,
+}
+
+impl Game for ComingSoon {
+    fn new_game(&mut self) {}
+
+    fn status(&self) -> Cow<'_, str> {
+        Cow::Borrowed("Not playable yet")
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(ui.available_height() / 3.0);
+            ui.heading("Coming soon");
+            ui.label(self.info.summary());
+            ui.label("Open Help to read the rules while this game is being built.");
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gameforge_core::CATALOG;
+
+    use super::*;
+
+    #[test]
+    fn every_catalog_game_can_be_created() {
+        for info in &CATALOG {
+            let mut game = create_game(info.id());
+
+            game.new_game();
+            game.undo();
+
+            assert!(!game.can_undo());
+            assert!(!game.status().is_empty());
+        }
+    }
+}

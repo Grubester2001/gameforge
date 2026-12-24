@@ -14,7 +14,7 @@ fn main() -> anyhow::Result<()> {
         native_options()?,
         // The closure builds the app once the window exists. `Box<dyn App>` is a
         // heap-allocated trait object, similar to passing any object with the right methods.
-        Box::new(|_creation_context| Ok(Box::new(GameForgeApp))),
+        Box::new(|creation_context| Ok(Box::new(GameForgeApp::new(creation_context)))),
     )
     // `.context()` wraps the error with a message; `?`-style propagation then reports both.
     .context("running the GameForge window")

@@ -8,6 +8,14 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Launcher shell: home screen with five category tiles, category screens with game tiles,
+  and a game screen with Back, New game, Undo, Help and a status bar.
+- Game catalog of 30 games (including Shogi), each with a Help window covering the goal,
+  setup, rules, scoring and tips. Games show a "Coming soon" placeholder until built.
+- Ctrl+scroll-wheel zoom (50% to 300%), alongside Ctrl+= and Ctrl+-.
+- Themes: Dark (default), Light, Dark Blue and Gray.
+- Settings screen for theme and zoom; settings are saved between runs.
+- Escape goes back a screen, and closes the Help window first when it is open.
 - Cargo workspace with the `gameforge` app crate and the `gameforge_core` engine crate.
 - A window that shows the app name and version, built with eframe 0.38.
 - Application icon: embedded in the Windows executable, and set as the window icon on all platforms.

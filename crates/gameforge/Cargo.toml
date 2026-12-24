@@ -10,8 +10,9 @@ repository.workspace = true
 
 [dependencies]
 anyhow = "1.0.105"
-eframe = "0.38.1"
+eframe = { version = "0.38.1", features = ["persistence"] }
 gameforge_core = { version = "0.1.0", path = "../gameforge_core" }
+serde = { version = "1.0.230", features = ["derive"] }
 
 [dev-dependencies]
 egui_kittest = { version = "0.38.1", features = ["eframe"] }

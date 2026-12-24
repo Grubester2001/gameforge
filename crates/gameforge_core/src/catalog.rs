@@ -1,0 +1,499 @@
+//! The game catalog: every category and game GameForge offers.
+//!
+//! [`CATALOG`] is the single list the launcher reads to build its screens, so adding a game
+//! means adding one [`GameId`] variant and one entry here.
+
+use crate::help::{self, HelpContent};
+
+/// A group of related games, shown as a tile on the home screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Category {
+    /// Games played with a standard 52-card deck.
+    Card,
+    /// Two-player strategy games on a board.
+    Board,
+    /// Single-player games of deduction, memory and arithmetic.
+    Brain,
+    /// Single-player mechanical puzzles with one solved state.
+    LogicPuzzles,
+    /// Games built on letters and words.
+    Word,
+}
+
+impl Category {
+    /// Every category, in home-screen order.
+    pub const ALL: [Self; 5] = [
+        Self::Card,
+        Self::Board,
+        Self::Brain,
+        Self::LogicPuzzles,
+        Self::Word,
+    ];
+
+    /// Display name, such as "Card Games".
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Card => "Card Games",
+            Self::Board => "Board Games",
+            Self::Brain => "Brain Games",
+            Self::LogicPuzzles => "Logic Puzzles",
+            Self::Word => "Word Games",
+        }
+    }
+
+    /// One-line description for the category tile.
+    #[must_use]
+    pub const fn description(self) -> &'static str {
+        match self {
+            Self::Card => "Solitaire, trick-taking and poker games",
+            Self::Board => "Strategy games against the computer or a friend",
+            Self::Brain => "Deduction, memory and number puzzles",
+            Self::LogicPuzzles => "Classic puzzles with one perfect solution",
+            Self::Word => "Guess and find hidden words",
+        }
+    }
+
+    /// The games in this category, in catalog order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use gameforge_core::{Category, GameId};
+    ///
+    /// let first = Category::Board.games().next().map(|game| game.id());
+    /// assert_eq!(first, Some(GameId::Chess));
+    /// ```
+    pub fn games(self) -> impl Iterator<Item = &'static GameInfo> {
+        // `move` copies `self` into the closure so the iterator can outlive this call.
+        CATALOG.iter().filter(move |game| game.category == self)
+    }
+}
+
+/// Identifies one game. The discriminant is the game's index in [`CATALOG`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[allow(missing_docs)] // Each variant is named after its game; `GameInfo::name` has the title.
+pub enum GameId {
+    Klondike,
+    CrazyEights,
+    GoFish,
+    FiveCardDraw,
+    TexasHoldem,
+    FreeCell,
+    Spider,
+    Hearts,
+    Blackjack,
+    War,
+    Chess,
+    Shogi,
+    Checkers,
+    Reversi,
+    ConnectFour,
+    Backgammon,
+    Mancala,
+    TicTacToe,
+    DotsAndBoxes,
+    Minesweeper,
+    Sudoku,
+    MathSudoku,
+    MemoryMatch,
+    CodeBreaker,
+    Nonograms,
+    LightsOut,
+    FifteenPuzzle,
+    TowerOfHanoi,
+    Hangman,
+    WordSearch,
+}
+
+impl GameId {
+    /// The catalog entry for this game, found in constant time.
+    #[must_use]
+    pub fn info(self) -> &'static GameInfo {
+        // `as usize` reads the enum discriminant (0, 1, 2, ...), which matches the catalog
+        // order; a unit test guards that invariant.
+        &CATALOG[self as usize]
+    }
+}
+
+/// Static description of one game: what the launcher shows before the game starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GameInfo {
+    id: GameId,
+    name: &'static str,
+    category: Category,
+    players: &'static str,
+    summary: &'static str,
+    help: &'static HelpContent,
+}
+
+impl GameInfo {
+    /// The game's identifier.
+    #[must_use]
+    pub const fn id(&self) -> GameId {
+        self.id
+    }
+
+    /// Display name, such as "Texas Hold 'em".
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// The category the game is listed under.
+    #[must_use]
+    pub const fn category(&self) -> Category {
+        self.category
+    }
+
+    /// Who can play, such as "1 vs 1-3 computer players".
+    #[must_use]
+    pub const fn players(&self) -> &'static str {
+        self.players
+    }
+
+    /// One-line description for the game card.
+    #[must_use]
+    pub const fn summary(&self) -> &'static str {
+        self.summary
+    }
+
+    /// Instructions for new players.
+    #[must_use]
+    pub const fn help(&self) -> &'static HelpContent {
+        self.help
+    }
+}
+
+/// Shorthand for building catalog entries.
+const fn game(
+    id: GameId,
+    name: &'static str,
+    category: Category,
+    players: &'static str,
+    summary: &'static str,
+    help: &'static HelpContent,
+) -> GameInfo {
+    GameInfo {
+        id,
+        name,
+        category,
+        players,
+        summary,
+        help,
+    }
+}
+
+const SOLO: &str = "1 player";
+const VERSUS: &str = "1 vs computer, or 2 players";
+
+/// Every game, ordered by [`GameId`] discriminant.
+pub static CATALOG: [GameInfo; 30] = {
+    use Category::{Board, Brain, Card, LogicPuzzles, Word};
+    use GameId as G;
+    [
+        game(
+            G::Klondike,
+            "Solitaire",
+            Card,
+            SOLO,
+            "Klondike: build four suits from Ace to King",
+            &help::KLONDIKE,
+        ),
+        game(
+            G::CrazyEights,
+            "Crazy Eights",
+            Card,
+            "1 vs 1-3 computer players",
+            "Match suit or rank; eights are wild",
+            &help::CRAZY_EIGHTS,
+        ),
+        game(
+            G::GoFish,
+            "Go Fish",
+            Card,
+            "1 vs 1-3 computer players",
+            "Ask for cards and collect books of four",
+            &help::GO_FISH,
+        ),
+        game(
+            G::FiveCardDraw,
+            "Poker",
+            Card,
+            "1 vs 1-5 computer players",
+            "Five-card draw: bet, swap cards, show down",
+            &help::FIVE_CARD_DRAW,
+        ),
+        game(
+            G::TexasHoldem,
+            "Texas Hold 'em",
+            Card,
+            "1 vs 1-8 computer players",
+            "Two hole cards, five shared cards, four betting rounds",
+            &help::TEXAS_HOLDEM,
+        ),
+        game(
+            G::FreeCell,
+            "FreeCell",
+            Card,
+            SOLO,
+            "Open solitaire with four free cells",
+            &help::FREECELL,
+        ),
+        game(
+            G::Spider,
+            "Spider Solitaire",
+            Card,
+            SOLO,
+            "Two decks, ten columns, runs in suit",
+            &help::SPIDER,
+        ),
+        game(
+            G::Hearts,
+            "Hearts",
+            Card,
+            "1 vs 3 computer players",
+            "Avoid hearts and the queen of spades",
+            &help::HEARTS,
+        ),
+        game(
+            G::Blackjack,
+            "Blackjack",
+            Card,
+            "1 vs the dealer",
+            "Get closer to 21 than the dealer",
+            &help::BLACKJACK,
+        ),
+        game(
+            G::War,
+            "War",
+            Card,
+            "1 vs computer",
+            "Higher card wins; ties go to war",
+            &help::WAR,
+        ),
+        game(
+            G::Chess,
+            "Chess",
+            Board,
+            VERSUS,
+            "Checkmate the opposing king",
+            &help::CHESS,
+        ),
+        game(
+            G::Shogi,
+            "Shogi",
+            Board,
+            VERSUS,
+            "Japanese chess: captured pieces return as your own",
+            &help::SHOGI,
+        ),
+        game(
+            G::Checkers,
+            "Checkers",
+            Board,
+            VERSUS,
+            "Jump and capture every opposing piece",
+            &help::CHECKERS,
+        ),
+        game(
+            G::Reversi,
+            "Reversi",
+            Board,
+            VERSUS,
+            "Outflank and flip your opponent's discs",
+            &help::REVERSI,
+        ),
+        game(
+            G::ConnectFour,
+            "Connect Four",
+            Board,
+            VERSUS,
+            "Drop discs to make four in a row",
+            &help::CONNECT_FOUR,
+        ),
+        game(
+            G::Backgammon,
+            "Backgammon",
+            Board,
+            VERSUS,
+            "Race your checkers home with the dice",
+            &help::BACKGAMMON,
+        ),
+        game(
+            G::Mancala,
+            "Mancala",
+            Board,
+            VERSUS,
+            "Kalah: sow seeds and capture into your store",
+            &help::MANCALA,
+        ),
+        game(
+            G::TicTacToe,
+            "Tic-Tac-Toe",
+            Board,
+            VERSUS,
+            "Three in a row on a 3x3 grid",
+            &help::TIC_TAC_TOE,
+        ),
+        game(
+            G::DotsAndBoxes,
+            "Dots and Boxes",
+            Board,
+            VERSUS,
+            "Draw lines and claim the most boxes",
+            &help::DOTS_AND_BOXES,
+        ),
+        game(
+            G::Minesweeper,
+            "Minesweeper",
+            Brain,
+            SOLO,
+            "Clear the field without touching a mine",
+            &help::MINESWEEPER,
+        ),
+        game(
+            G::Sudoku,
+            "Sudoku",
+            Brain,
+            SOLO,
+            "Place 1 to 9 in every row, column and box",
+            &help::SUDOKU,
+        ),
+        game(
+            G::MathSudoku,
+            "Math Sudoku",
+            Brain,
+            SOLO,
+            "Sudoku with arithmetic cages",
+            &help::MATH_SUDOKU,
+        ),
+        game(
+            G::MemoryMatch,
+            "Memory Match",
+            Brain,
+            "1 player, or 2 players",
+            "Flip cards and find the pairs",
+            &help::MEMORY_MATCH,
+        ),
+        game(
+            G::CodeBreaker,
+            "Code Breaker",
+            Brain,
+            SOLO,
+            "Deduce a hidden code of colored pegs",
+            &help::CODE_BREAKER,
+        ),
+        game(
+            G::Nonograms,
+            "Nonograms",
+            LogicPuzzles,
+            SOLO,
+            "Fill the grid from number clues to reveal a picture",
+            &help::NONOGRAMS,
+        ),
+        game(
+            G::LightsOut,
+            "Lights Out",
+            LogicPuzzles,
+            SOLO,
+            "Switch every light off",
+            &help::LIGHTS_OUT,
+        ),
+        game(
+            G::FifteenPuzzle,
+            "15 Puzzle",
+            LogicPuzzles,
+            SOLO,
+            "Slide the numbered tiles into order",
+            &help::FIFTEEN_PUZZLE,
+        ),
+        game(
+            G::TowerOfHanoi,
+            "Tower of Hanoi",
+            LogicPuzzles,
+            SOLO,
+            "Move the tower one disk at a time",
+            &help::TOWER_OF_HANOI,
+        ),
+        game(
+            G::Hangman,
+            "Hangman",
+            Word,
+            "1 player, or 2 players",
+            "Guess the word letter by letter",
+            &help::HANGMAN,
+        ),
+        game(
+            G::WordSearch,
+            "Word Search",
+            Word,
+            SOLO,
+            "Find the hidden words in the grid",
+            &help::WORD_SEARCH,
+        ),
+    ]
+};
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+    use crate::help::HelpSection;
+
+    #[test]
+    fn catalog_order_matches_game_id_discriminants() {
+        for (index, game) in CATALOG.iter().enumerate() {
+            assert_eq!(game.id() as usize, index, "{} is out of order", game.name());
+            assert_eq!(game.id().info(), game);
+        }
+    }
+
+    #[test]
+    fn every_category_has_games_and_every_game_has_a_category_in_all() {
+        let counts: Vec<usize> = Category::ALL.iter().map(|c| c.games().count()).collect();
+
+        assert_eq!(counts, [10, 9, 5, 4, 2]);
+        assert_eq!(counts.iter().sum::<usize>(), CATALOG.len());
+    }
+
+    #[test]
+    fn game_names_are_unique_and_non_empty() {
+        let names: HashSet<&str> = CATALOG.iter().map(GameInfo::name).collect();
+
+        assert_eq!(names.len(), CATALOG.len());
+        assert!(CATALOG.iter().all(|game| !game.summary().is_empty()));
+    }
+
+    #[test]
+    fn every_game_has_goal_rules_and_tips() {
+        for game in &CATALOG {
+            let help = game.help();
+            let titles: Vec<&str> = help.sections().map(|section| section.title).collect();
+
+            assert!(!help.goal().is_empty(), "{} has no goal", game.name());
+            assert!(
+                titles.contains(&"How to play"),
+                "{} has no rules",
+                game.name()
+            );
+            assert!(titles.contains(&"Tips"), "{} has no tips", game.name());
+        }
+    }
+
+    #[test]
+    fn help_sections_skip_empty_lists_and_number_only_rules() {
+        let help = GameId::War.info().help();
+
+        let sections: Vec<HelpSection> = help.sections().collect();
+
+        let titles: Vec<&str> = sections.iter().map(|section| section.title).collect();
+        assert_eq!(titles, ["Setup", "How to play", "Tips"]);
+        assert!(
+            sections
+                .iter()
+                .all(|s| s.numbered == (s.title == "How to play"))
+        );
+    }
+}

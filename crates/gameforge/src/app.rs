@@ -1,0 +1,392 @@
+//! The application: which screen is showing, how screens link together, and settings.
+
+use eframe::egui::{self, Align, Key, Layout, Modifiers, Ui};
+use gameforge_core::{APP_NAME, Category, GameId, GameInfo};
+
+use crate::game::{Game, create_game};
+use crate::settings::{AppTheme, MAX_ZOOM, MIN_ZOOM, Settings, clamp_zoom};
+use crate::widgets::{CATEGORY_TILE_SIZE, GAME_TILE_SIZE, tile};
+
+/// Root state of the GameForge window.
+#[derive(Debug)]
+pub struct GameForgeApp {
+    screen: Screen,
+    settings: Settings,
+}
+
+/// The screen currently filling the window.
+#[derive(Debug)]
+enum Screen {
+    Home,
+    Category(Category),
+    Game(ActiveGame),
+    Settings,
+}
+
+/// A game that is open, with its launcher-side state.
+#[derive(Debug)]
+struct ActiveGame {
+    info: &'static GameInfo,
+    game: Box<dyn Game>,
+    help_open: bool,
+}
+
+/// A request from a screen to show a different screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Navigation {
+    Home,
+    Category(Category),
+    Game(GameId),
+    Settings,
+}
+
+impl GameForgeApp {
+    /// Create the app, restoring saved settings and applying them to the window.
+    ///
+    /// # Arguments
+    ///
+    /// * `creation_context` - Provided by eframe; gives access to storage and the egui context.
+    #[must_use]
+    pub fn new(creation_context: &eframe::CreationContext<'_>) -> Self {
+        let settings = Settings::load(creation_context.storage);
+        settings.apply(&creation_context.egui_ctx);
+        Self {
+            screen: Screen::Home,
+            settings,
+        }
+    }
+
+    fn navigate(&mut self, to: Navigation) {
+        self.screen = match to {
+            Navigation::Home => Screen::Home,
+            Navigation::Category(category) => Screen::Category(category),
+            Navigation::Game(id) => Screen::Game(ActiveGame {
+                info: id.info(),
+                game: create_game(id),
+                help_open: false,
+            }),
+            Navigation::Settings => Screen::Settings,
+        };
+    }
+
+    /// Apply Ctrl+scroll (and touchpad pinch) zoom, keeping the zoom inside the allowed range.
+    ///
+    /// egui already handles Ctrl+= / Ctrl+- / Ctrl+0; this adds the mouse wheel and records
+    /// whichever zoom is now active so it is saved.
+    fn sync_zoom(&mut self, ctx: &egui::Context) {
+        let current = ctx.zoom_factor();
+        let target = clamp_zoom(current * ctx.input(egui::InputState::zoom_delta));
+        if (target - current).abs() > f32::EPSILON {
+            ctx.set_zoom_factor(target);
+        }
+        self.settings.set_zoom(target);
+    }
+}
+
+impl eframe::App for GameForgeApp {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.sync_zoom(ctx);
+    }
+
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let navigation = match &mut self.screen {
+            Screen::Home => home_screen(ui),
+            Screen::Category(category) => category_screen(ui, *category),
+            Screen::Game(active) => game_screen(ui, active),
+            Screen::Settings => settings_screen(ui, &mut self.settings),
+        };
+        if let Some(to) = navigation {
+            self.navigate(to);
+        }
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.settings.save(storage);
+    }
+}
+
+/// `true` once when Escape is pressed; the key press is consumed so nothing else sees it.
+fn escape_pressed(ui: &Ui) -> bool {
+    ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
+}
+
+/// Title bar across the top of a screen.
+///
+/// # Returns
+///
+/// `true` when the Back button was clicked.
+fn top_bar(ui: &mut Ui, title: &str, show_back: bool, actions: impl FnOnce(&mut Ui)) -> bool {
+    let mut back = false;
+    egui::Panel::top("top_bar").show(ui, |ui| {
+        ui.horizontal(|ui| {
+            back = show_back && ui.button("Back").clicked();
+            ui.heading(title);
+            ui.with_layout(Layout::right_to_left(Align::Center), actions);
+        });
+    });
+    back
+}
+
+/// Lay tiles out left to right, wrapping onto new rows, inside a vertical scroll area.
+fn tile_grid(ui: &mut Ui, add_tiles: impl FnOnce(&mut Ui)) {
+    egui::CentralPanel::default().show(ui, |ui| {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(16.0, 16.0);
+            ui.horizontal_wrapped(add_tiles);
+        });
+    });
+}
+
+fn home_screen(ui: &mut Ui) -> Option<Navigation> {
+    let mut navigation = None;
+    top_bar(ui, APP_NAME, false, |ui| {
+        if ui.button("Settings").clicked() {
+            navigation = Some(Navigation::Settings);
+        }
+    });
+    tile_grid(ui, |ui| {
+        for category in Category::ALL {
+            let count = format!("{} games", category.games().count());
+            let lines = [category.description(), count.as_str()];
+            if tile(
+                ui,
+                CATEGORY_TILE_SIZE,
+                Some(category),
+                category.name(),
+                &lines,
+            )
+            .clicked()
+            {
+                navigation = Some(Navigation::Category(category));
+            }
+        }
+    });
+    navigation
+}
+
+fn category_screen(ui: &mut Ui, category: Category) -> Option<Navigation> {
+    let mut navigation = None;
+    if top_bar(ui, category.name(), true, |_| {}) || escape_pressed(ui) {
+        navigation = Some(Navigation::Home);
+    }
+    tile_grid(ui, |ui| {
+        for game in category.games() {
+            let lines = [game.players(), game.summary()];
+            if tile(ui, GAME_TILE_SIZE, None, game.name(), &lines).clicked() {
+                navigation = Some(Navigation::Game(game.id()));
+            }
+        }
+    });
+    navigation
+}
+
+fn game_screen(ui: &mut Ui, active: &mut ActiveGame) -> Option<Navigation> {
+    let back_to_category = Navigation::Category(active.info.category());
+    let back = top_bar(ui, active.info.name(), true, |ui| {
+        if ui.button("Help").clicked() {
+            active.help_open = !active.help_open;
+        }
+        if ui
+            .add_enabled(active.game.can_undo(), egui::Button::new("Undo"))
+            .clicked()
+        {
+            active.game.undo();
+        }
+        if ui.button("New game").clicked() {
+            active.game.new_game();
+        }
+    });
+    egui::Panel::bottom("status_bar").show(ui, |ui| {
+        ui.label(active.game.status());
+    });
+    egui::CentralPanel::default().show(ui, |ui| active.game.ui(ui));
+    help_window(ui.ctx(), active.info, &mut active.help_open);
+
+    // Escape closes Help first; a second press leaves the game.
+    if escape_pressed(ui) {
+        if active.help_open {
+            active.help_open = false;
+        } else {
+            return Some(back_to_category);
+        }
+    }
+    back.then_some(back_to_category)
+}
+
+/// The shared Help window: goal, then each non-empty section of the game's help.
+fn help_window(ctx: &egui::Context, info: &GameInfo, open: &mut bool) {
+    let help = info.help();
+    egui::Window::new(format!("How to play: {}", info.name()))
+        .open(open)
+        .collapsible(false)
+        .default_width(480.0)
+        .max_width(560.0)
+        .vscroll(true)
+        .show(ctx, |ui| {
+            ui.heading("Goal");
+            ui.label(help.goal());
+            for section in help.sections() {
+                ui.add_space(8.0);
+                ui.heading(section.title);
+                for (index, line) in section.lines.iter().enumerate() {
+                    // One label per line so long lines wrap to the window width.
+                    if section.numbered {
+                        ui.label(format!("{}. {line}", index + 1));
+                    } else {
+                        ui.label(format!("- {line}"));
+                    }
+                }
+            }
+        });
+}
+
+fn settings_screen(ui: &mut Ui, settings: &mut Settings) -> Option<Navigation> {
+    let back = top_bar(ui, "Settings", true, |_| {});
+    egui::CentralPanel::default().show(ui, |ui| {
+        egui::Grid::new("settings_grid")
+            .num_columns(2)
+            .spacing([24.0, 12.0])
+            .show(ui, |ui| {
+                ui.label("Theme");
+                ui.horizontal(|ui| {
+                    for theme in AppTheme::ALL {
+                        if ui
+                            .selectable_label(settings.theme() == theme, theme.name())
+                            .clicked()
+                        {
+                            settings.set_theme(theme);
+                            theme.apply(ui.ctx());
+                        }
+                    }
+                });
+                ui.end_row();
+
+                let zoom_label = ui.label("Zoom");
+                ui.horizontal(|ui| {
+                    let mut percent = settings.zoom() * 100.0;
+                    let slider =
+                        egui::Slider::new(&mut percent, MIN_ZOOM * 100.0..=MAX_ZOOM * 100.0)
+                            .step_by(10.0)
+                            .suffix("%");
+                    let mut changed = ui.add(slider).labelled_by(zoom_label.id).changed();
+                    if ui.button("Reset").clicked() {
+                        percent = 100.0;
+                        changed = true;
+                    }
+                    if changed {
+                        settings.set_zoom(percent / 100.0);
+                        ui.ctx().set_zoom_factor(settings.zoom());
+                    }
+                });
+                ui.end_row();
+            });
+        ui.add_space(12.0);
+        ui.weak("Ctrl + scroll wheel, Ctrl + = and Ctrl + - also change the zoom.");
+    });
+    (back || escape_pressed(ui)).then_some(Navigation::Home)
+}
+
+#[cfg(test)]
+mod tests {
+    use egui_kittest::{Harness, kittest::Queryable};
+
+    use super::*;
+
+    fn harness() -> Harness<'static, GameForgeApp> {
+        Harness::builder()
+            .with_size([1280.0, 900.0])
+            .build_eframe(|creation_context| GameForgeApp::new(creation_context))
+    }
+
+    fn click(harness: &mut Harness<'_, GameForgeApp>, label: &str) {
+        harness.get_by_label(label).click();
+        harness.run();
+    }
+
+    fn press_escape(harness: &mut Harness<'_, GameForgeApp>) {
+        harness.key_press(Key::Escape);
+        harness.run();
+    }
+
+    #[test]
+    fn home_shows_a_tile_for_every_category() {
+        let harness = harness();
+
+        for category in Category::ALL {
+            harness.get_by_label(category.name());
+        }
+    }
+
+    #[test]
+    fn home_to_game_to_help_and_back_again() {
+        let mut harness = harness();
+
+        click(&mut harness, "Card Games");
+        click(&mut harness, "Texas Hold 'em");
+        click(&mut harness, "Help");
+        harness.get_by_label("Goal");
+        press_escape(&mut harness);
+        assert!(
+            harness.query_by_label("Goal").is_none(),
+            "Escape closes Help"
+        );
+        click(&mut harness, "Back");
+        harness.get_by_label("Texas Hold 'em");
+        click(&mut harness, "Back");
+
+        harness.get_by_label("Board Games");
+        assert!(matches!(harness.state().screen, Screen::Home));
+    }
+
+    #[test]
+    fn every_catalog_game_opens_with_help_and_returns_to_its_category() {
+        let mut harness = harness();
+
+        for category in Category::ALL {
+            click(&mut harness, category.name());
+            for game in category.games() {
+                click(&mut harness, game.name());
+                click(&mut harness, "Help");
+                harness.get_by_label(game.help().goal());
+                press_escape(&mut harness);
+                press_escape(&mut harness);
+                assert!(matches!(harness.state().screen, Screen::Category(c) if c == category));
+            }
+            press_escape(&mut harness);
+            assert!(matches!(harness.state().screen, Screen::Home));
+        }
+    }
+
+    #[test]
+    fn choosing_light_theme_switches_to_light_mode() {
+        let mut harness = harness();
+
+        click(&mut harness, "Settings");
+        click(&mut harness, "Light");
+
+        assert_eq!(harness.state().settings.theme(), AppTheme::Light);
+        assert!(!harness.ctx.global_style().visuals.dark_mode);
+    }
+
+    #[test]
+    fn ctrl_scroll_zooms_in_and_stays_within_limits() {
+        let mut harness = harness();
+
+        harness.input_mut().events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, 3.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: Modifiers::CTRL,
+        });
+        harness.run_steps(10);
+        let zoomed = harness.ctx.zoom_factor();
+
+        assert!(zoomed > 1.0, "zoom factor {zoomed} should grow");
+        assert!((harness.state().settings.zoom() - zoomed).abs() < f32::EPSILON);
+
+        harness.input_mut().events.push(egui::Event::Zoom(100.0));
+        harness.run_steps(10);
+        assert!((harness.ctx.zoom_factor() - MAX_ZOOM).abs() < f32::EPSILON);
+    }
+}

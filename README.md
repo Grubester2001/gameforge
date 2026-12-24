@@ -1,11 +1,19 @@
 # GameForge
 
 GameForge is a desktop command center for classic games. The home screen groups games
-into categories (Card, Board, Brain, Logic Puzzles and Word). Each game has a Help menu
+into categories (Card, Board, Brain, Logic Puzzles and Word Games). Each game has a Help menu
 for new players.
 
-Status: Phase 0 (project foundation). The window opens with no games yet. The roadmap
+Status: Phase 1 (launcher shell). Every category, game and Help window can be browsed;
+the games themselves show a "Coming soon" placeholder until they are built. The roadmap
 lives in the "GameForge roadmap" Claude document.
+
+## Using the launcher
+
+- Click a category, then a game. Tab moves between tiles, and Enter or Space opens one.
+- Escape goes back one screen, and closes the Help window first when it is open.
+- Zoom with Ctrl + scroll wheel, Ctrl + = and Ctrl + -, or from Settings.
+- Settings also picks the theme: Dark, Light, Dark Blue or Gray. Choices are saved.
 
 ## Requirements
 

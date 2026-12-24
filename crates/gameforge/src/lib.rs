@@ -3,9 +3,16 @@
 //! The binary in `main.rs` only starts the window; everything it shows lives here so it
 //! can be exercised by `egui_kittest` tests without opening a real window.
 
+mod app;
+mod game;
+mod settings;
+mod widgets;
+
 use anyhow::Context as _;
 use eframe::egui;
-use gameforge_core::{APP_NAME, APP_VERSION};
+use gameforge_core::APP_NAME;
+
+pub use app::GameForgeApp;
 
 /// PNG bytes of the application icon, embedded into the binary at compile time.
 ///
@@ -17,23 +24,6 @@ const INITIAL_WINDOW_SIZE: [f32; 2] = [1024.0, 720.0];
 
 /// Smallest window size that still fits a game board, in logical points.
 const MIN_WINDOW_SIZE: [f32; 2] = [640.0, 480.0];
-
-/// Root state of the GameForge window.
-///
-/// It is empty for now; screens, settings and the game registry are added in Phase 1.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct GameForgeApp;
-
-impl eframe::App for GameForgeApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.heading(APP_NAME);
-                ui.label(format!("Version {APP_VERSION}"));
-            });
-        });
-    }
-}
 
 /// Build the native window options: title, size limits and window icon.
 ///
@@ -62,17 +52,6 @@ pub fn native_options() -> anyhow::Result<eframe::NativeOptions> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui_kittest::{Harness, kittest::Queryable};
-
-    #[test]
-    fn window_shows_app_name_and_version() {
-        // Arrange and act: build the app inside a headless harness and render a frame.
-        let harness = Harness::new_eframe(|_creation_context| GameForgeApp);
-
-        // Assert: `get_by_label` panics if no widget has exactly this text.
-        harness.get_by_label(APP_NAME);
-        harness.get_by_label(&format!("Version {APP_VERSION}"));
-    }
 
     #[test]
     fn native_options_set_title_icon_and_sizes() {
