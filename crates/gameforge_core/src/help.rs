@@ -684,14 +684,24 @@ pub(crate) const CODE_BREAKER: HelpContent = HelpContent {
 
 pub(crate) const NONOGRAMS: HelpContent = HelpContent {
     goal: "Fill in squares to match every row and column clue and reveal a hidden picture.",
-    setup: &["Each row and column has a list of numbers, its clue. The grid starts empty."],
+    setup: &[
+        "Each row and column has a list of numbers, its clue. The grid starts empty.",
+        "Every puzzle can be solved one line at a time, without guessing.",
+    ],
     how_to_play: &[
         "A clue lists the lengths of the filled runs in that line, in order.",
         "Runs are separated by at least one empty square.",
         "Fill squares you know are part of a run, and mark squares you know are empty.",
         "The puzzle is solved when every line matches its clue.",
     ],
-    controls: &[],
+    controls: &[
+        "Left-click a square to fill it; right-click to mark it empty. Click again to clear.",
+        "Hold the button and drag to fill or mark a whole run at once. Undo takes back the \
+         whole drag.",
+        "Switch to Mark empty to make the left button mark squares instead.",
+        "A clue turns faint once its line matches.",
+        "Pick a picture, or a random puzzle from 5x5 to 20x20, from the Puzzle list.",
+    ],
     scoring: &[],
     tips: &[
         "A run longer than half its line always covers the middle squares.",

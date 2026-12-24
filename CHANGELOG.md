@@ -8,6 +8,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Nonograms are playable: 8 built-in pictures from 5x5 to 20x20 plus random puzzles at
+  5x5, 10x10, 15x15 and 20x20. Every puzzle is checked to be solvable line by line (so
+  its solution is unique). Click or drag to fill or mark, faded clues for finished
+  lines, and one undo step per drag.
 - Memory Match is playable on 4x4, 6x6 and 8x8 boards, solo (turns and time) or for two
   players taking turns. 32 painted pictures from 8 shapes in 4 colors.
 - Code Breaker is playable: 4 pegs from 6 colors in 10 guesses, with black and white
