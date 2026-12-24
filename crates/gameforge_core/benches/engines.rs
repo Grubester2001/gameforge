@@ -1,18 +1,27 @@
-//! Benchmarks for the game engines: shuffling, poker hand evaluation and odds, and puzzle
-//! generation.
+//! Benchmarks for the game engines: shuffling, poker hand evaluation and odds, puzzle
+//! generation, and one computer move on Hard for every board game (the target is under
+//! 2 seconds each).
 
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use gameforge_core::backgammon::Board;
+use gameforge_core::ai::{Difficulty, SearchGame};
+use gameforge_core::backgammon::{Backgammon, Board};
 use gameforge_core::cards::{Card, Deck};
-use gameforge_core::chess::Position;
+use gameforge_core::checkers::Checkers;
+use gameforge_core::chess::{Chess, Position};
+use gameforge_core::connect_four::ConnectFour;
+use gameforge_core::dots_and_boxes::{DotsAndBoxes, MAX_SIZE};
+use gameforge_core::mancala::Mancala;
 use gameforge_core::math_sudoku::MathSudoku;
 use gameforge_core::poker::{Spot, equity, evaluate};
+use gameforge_core::reversi::Reversi;
+use gameforge_core::shogi::Shogi;
 use gameforge_core::sudoku::{self, Level};
 use gameforge_core::word_search::{Size, WordSearch};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
+use rand::seq::IndexedRandom;
 
 /// Number of random seven-card hands evaluated per benchmark iteration.
 const HANDS: usize = 1_000;
@@ -91,5 +100,94 @@ fn benchmarks(criterion: &mut Criterion) {
     });
 }
 
+/// `game` after `plies` random legal moves: a typical middle game, where searches are
+/// slowest.
+fn middle_game<G: SearchGame>(mut game: G, plies: usize) -> G {
+    let mut rng = StdRng::seed_from_u64(7);
+    for _ in 0..plies {
+        // `choose` picks a random element; `None` means the game ended early.
+        let Some(&mv) = game.legal_moves().choose(&mut rng) else {
+            break;
+        };
+        game = game.play(mv);
+    }
+    game
+}
+
+/// Benchmark one Hard computer move for `game`, given its difficulty settings.
+fn bench_hard_move<G: SearchGame>(
+    criterion: &mut Criterion,
+    name: &str,
+    game: &G,
+    settings: fn(Difficulty) -> (u32, f64),
+) {
+    let (depth, _) = settings(Difficulty::Hard);
+    let mut rng = StdRng::seed_from_u64(1);
+    criterion.bench_function(&format!("hard {name} move, middle game"), |bencher| {
+        bencher.iter(|| black_box(game.choose_move(depth, 0.0, &mut rng)));
+    });
+}
+
+fn hard_moves(criterion: &mut Criterion) {
+    bench_hard_move(
+        criterion,
+        "checkers",
+        &middle_game(Checkers::new(), 12),
+        Checkers::ai_settings,
+    );
+    bench_hard_move(
+        criterion,
+        "chess",
+        &middle_game(Chess::new(), 16),
+        Chess::ai_settings,
+    );
+    bench_hard_move(
+        criterion,
+        "connect four",
+        &middle_game(ConnectFour::new(), 8),
+        ConnectFour::ai_settings,
+    );
+    let dots = DotsAndBoxes::new(MAX_SIZE, MAX_SIZE).expect("largest board is valid");
+    bench_hard_move(
+        criterion,
+        "dots and boxes (8 x 8)",
+        &middle_game(dots, 40),
+        DotsAndBoxes::ai_settings,
+    );
+    bench_hard_move(
+        criterion,
+        "mancala",
+        &middle_game(Mancala::new(), 6),
+        Mancala::ai_settings,
+    );
+    bench_hard_move(
+        criterion,
+        "reversi",
+        &middle_game(Reversi::new(), 20),
+        Reversi::ai_settings,
+    );
+    bench_hard_move(
+        criterion,
+        "shogi",
+        &middle_game(Shogi::new(), 20),
+        Shogi::ai_settings,
+    );
+
+    let mut rng = StdRng::seed_from_u64(3);
+    let mut backgammon = Backgammon::new(false, &mut rng);
+    // A game may start with the opening roll already made; a second roll is refused.
+    let _ = backgammon.roll(&mut rng);
+    let (depth, _) = Backgammon::ai_settings(Difficulty::Hard);
+    criterion.bench_function("hard backgammon play", |bencher| {
+        bencher.iter(|| black_box(backgammon.choose_play(depth, 0.0, &mut rng)));
+    });
+}
+
 criterion_group!(card_benches, benchmarks);
-criterion_main!(card_benches);
+criterion_group! {
+    name = ai_benches;
+    // Searches on Hard take up to 1.5 s, so ten samples each keep the run short.
+    config = Criterion::default().sample_size(10);
+    targets = hard_moves
+}
+criterion_main!(card_benches, ai_benches);

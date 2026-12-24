@@ -16,7 +16,13 @@ rand = "0.10.5"
 serde = { version = "1.0.230", features = ["derive"] }
 
 [dev-dependencies]
+criterion = "0.8.2"
 egui_kittest = { version = "0.38.1", features = ["eframe"] }
+
+# Frame-time benchmarks for the busiest screens (the target is 60 fps: under 16.7 ms).
+[[bench]]
+name = "frames"
+harness = false
 
 # Only used by build.rs to embed the Windows executable icon.
 [build-dependencies]

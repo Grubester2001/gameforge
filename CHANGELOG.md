@@ -12,6 +12,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   cards, piles or pits you can click, Enter or Space acts on it, and F does a right-click's
   job (flag a mine, mark a nonogram square empty). A mouse click hides the
   highlight again. Each Help window now ends with a Keyboard section.
+- Performance benchmarks: one Hard computer move for every board game (all under 2 s; Chess
+  and Shogi stop at their 1.5 s limit) and one frame of the busiest screens (under 0.4 ms
+  each, far inside the 16.7 ms a 60 fps frame allows).
 - A welcome on each game's first launch shows its goal and opens Help with one click;
   Settings has "Show tutorials again".
 - Animations, with a "Play animations" switch in Settings (saved): captured Reversi discs
@@ -24,6 +27,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   pictures use the Okabe-Ito palette (vermilion, blue, bluish green, yellow) instead of red
   and green, and Hangman marks right and wrong guesses blue and vermilion. Card suits were
   already told apart by shape, and the other games by brightness, letters or shape.
+- Connect Four on Hard looks 11 moves ahead instead of 12, so its slowest reply drops
+  from about 1.4 s to 0.5 s.
 - A Stats screen (from the home screen) lists each game's played, won, lost and drawn
   counts, win rate, current and best win streak, saved between sessions, with a reset per
   game and a confirmed Reset all. Every game reports how it ended; a result is counted

@@ -116,7 +116,8 @@ impl ConnectFour {
         match difficulty {
             Difficulty::Easy => (2, 0.25),
             Difficulty::Medium => (6, 0.05),
-            Difficulty::Hard => (12, 0.0),
+            // Depth 12 took up to 1.4 s on a fast desktop; 11 stays near 0.5 s.
+            Difficulty::Hard => (11, 0.0),
         }
     }
 

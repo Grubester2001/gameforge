@@ -48,8 +48,12 @@ The release binary is written to `target/release/gameforge` (`gameforge.exe` on 
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo bench -p gameforge_core
+cargo bench --workspace
 ```
+
+`cargo bench` times the engines (shuffling, hand odds, puzzle generation, one Hard
+computer move per board game, which must stay under 2 s) and one frame of the busiest
+screens (which must stay well under the 16.7 ms of a 60 fps frame).
 
 CI runs these checks on Windows x86-64, Linux x86-64 and Linux ARM64 for every push and pull request.
 

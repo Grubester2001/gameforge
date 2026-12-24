@@ -1416,6 +1416,7 @@ name = "gameforge"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "criterion",
  "eframe",
  "egui_kittest",
  "gameforge_core",
