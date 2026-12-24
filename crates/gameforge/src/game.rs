@@ -13,6 +13,7 @@ use gameforge_core::{GameId, GameInfo, random_seed};
 
 use crate::games::Opponent;
 use crate::games::backgammon::BackgammonGame;
+use crate::games::blackjack::BlackjackGame;
 use crate::games::checkers::CheckersGame;
 use crate::games::chess::ChessGame;
 use crate::games::code_breaker::CodeBreakerGame;
@@ -81,6 +82,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::War => Box::new(WarGame::new(random_seed())),
         GameId::GoFish => Box::new(GoFishGame::new(random_seed(), 2)),
         GameId::CrazyEights => Box::new(CrazyEightsGame::new(random_seed(), 2)),
+        GameId::Blackjack => Box::new(BlackjackGame::new(random_seed())),
         GameId::Minesweeper => Box::new(MinesweeperGame::new(random_seed(), BoardConfig::BEGINNER)),
         GameId::TicTacToe => Box::new(TicTacToeGame::new(random_seed(), Opponent::default())),
         GameId::Sudoku => Box::new(SudokuGame::new(Level::Easy, random_seed())),

@@ -8,6 +8,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Blackjack is playable from a four-deck shoe with a $1000 bank: bets in steps of $10,
+  hit, stand, double and split (up to four hands, split Aces take one card), a dealer
+  who checks for blackjack and stands on every 17, 3 to 2 blackjacks, and Reset bank
+  when you run dry. Show hints marks the basic-strategy move.
 - Crazy Eights is playable with 2 to 4 players: match the suit or rank, eights are wild
   and name the suit to follow, draw until you can play, pass once the stock is empty, and
   a blocked hand goes to the lowest count. Playable cards rise out of your hand, the

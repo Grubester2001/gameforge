@@ -320,9 +320,18 @@ pub(crate) const BLACKJACK: HelpContent = HelpContent {
         "Double: double your bet and take exactly one more card.",
         "Split: if your first two cards share a rank, split them into two hands with equal bets.",
         "Going over 21 is a bust, and you lose the bet.",
-        "The dealer then reveals their hidden card and draws until reaching 17 or more.",
+        "The dealer then reveals their hidden card and draws until reaching 17 or more, and \
+         stands on every 17, soft or hard.",
+        "If the dealer's first two cards make 21, the round ends at once.",
+        "Split Aces receive one card each. Up to four hands can come from splitting.",
     ],
-    controls: &[],
+    controls: &[
+        "Set your bet (in steps of $10) and press Deal.",
+        "Press Hit, Stand, Double or Split; buttons that do not apply are greyed out.",
+        "Tick Show hints to mark the basic-strategy move and name it in the status bar.",
+        "After splitting, the hand you are playing has a gold outline.",
+        "You start with $1000. If you run out, press Reset bank.",
+    ],
     scoring: &[
         "A win pays 1 to 1. A blackjack (an Ace and a 10-point card as your first two cards) \
          pays 3 to 2. A tie returns your bet.",
@@ -330,7 +339,9 @@ pub(crate) const BLACKJACK: HelpContent = HelpContent {
     tips: &[
         "Stand on 17 or more.",
         "Hit on 12 to 16 when the dealer shows 7 or higher.",
-        "Always split Aces and eights.",
+        "Double on 11 unless the dealer shows an Ace, and on 10 unless the dealer shows 10 \
+         or an Ace.",
+        "Always split Aces and eights; never split fives or tens.",
     ],
 };
 

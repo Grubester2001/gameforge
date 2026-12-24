@@ -6,6 +6,7 @@
 
 pub mod ai;
 pub mod backgammon;
+pub mod blackjack;
 pub mod cards;
 mod catalog;
 pub mod checkers;
