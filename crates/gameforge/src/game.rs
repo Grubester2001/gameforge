@@ -77,6 +77,12 @@ pub trait Game: std::fmt::Debug {
     fn outcome(&self) -> Option<Outcome> {
         None
     }
+
+    /// The seed that dealt the current game, for games offered as a daily challenge, so the
+    /// launcher can tell today's deal from one started afresh. `None` for other games.
+    fn seed(&self) -> Option<u64> {
+        None
+    }
 }
 
 /// Create a new game of the given kind.

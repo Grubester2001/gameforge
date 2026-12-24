@@ -3,9 +3,10 @@
 use eframe::egui::{self, Align, Key, Layout, Modifiers, Ui};
 use gameforge_core::{APP_NAME, CATALOG, Category, GameId, GameInfo};
 
+use crate::daily::{self, Daily, Day};
 use crate::game::{Game, create_game};
 use crate::settings::{AppTheme, MAX_ZOOM, MIN_ZOOM, Settings, clamp_zoom};
-use crate::stats::Stats;
+use crate::stats::{Outcome, Stats};
 use crate::tutorial::{self, Tutorials};
 use crate::widgets::{CATEGORY_TILE_SIZE, GAME_TILE_SIZE, tile};
 
@@ -16,6 +17,7 @@ pub struct GameForgeApp {
     settings: Settings,
     stats: Stats,
     tutorials: Tutorials,
+    daily: Daily,
 }
 
 /// The screen currently filling the window.
@@ -25,6 +27,7 @@ enum Screen {
     Category(Category),
     Game(ActiveGame),
     Settings,
+    Daily,
     /// The stats table; `confirm_reset` is set while "Reset all" waits for confirmation.
     Stats {
         confirm_reset: bool,
@@ -41,6 +44,8 @@ struct ActiveGame {
     tutorial_open: bool,
     /// Whether the current result is already in the stats.
     recorded: bool,
+    /// The day whose challenge this is, when opened from the Daily screen.
+    daily: Option<Day>,
 }
 
 impl ActiveGame {
@@ -59,6 +64,17 @@ impl ActiveGame {
             Some(_) | None => {}
         }
     }
+
+    /// Mark the daily challenge complete once today's deal (not one started afresh) is won.
+    fn record_daily(&self, daily: &mut Daily) {
+        let id = self.info.id();
+        if let Some(day) = self.daily
+            && self.game.outcome() == Some(Outcome::Won)
+            && self.game.seed() == Some(day.seed(id))
+        {
+            daily.complete(id, day);
+        }
+    }
 }
 
 /// A request from a screen to show a different screen.
@@ -67,6 +83,9 @@ enum Navigation {
     Home,
     Category(Category),
     Game(GameId),
+    /// Today's challenge of a game.
+    DailyGame(GameId),
+    Daily,
     Settings,
     Stats,
 }
@@ -86,6 +105,7 @@ impl GameForgeApp {
             settings,
             stats: Stats::load(creation_context.storage),
             tutorials: Tutorials::load(creation_context.storage),
+            daily: Daily::load(creation_context.storage),
         }
     }
 
@@ -99,7 +119,20 @@ impl GameForgeApp {
                 help_open: false,
                 tutorial_open: self.tutorials.first_visit(id),
                 recorded: false,
+                daily: None,
             }),
+            Navigation::DailyGame(id) => {
+                let day = Day::today();
+                Screen::Game(ActiveGame {
+                    info: id.info(),
+                    game: daily::create(id, day).unwrap_or_else(|| create_game(id)),
+                    help_open: false,
+                    tutorial_open: self.tutorials.first_visit(id),
+                    recorded: false,
+                    daily: Some(day),
+                })
+            }
+            Navigation::Daily => Screen::Daily,
             Navigation::Settings => Screen::Settings,
             Navigation::Stats => Screen::Stats {
                 confirm_reset: false,
@@ -133,8 +166,10 @@ impl eframe::App for GameForgeApp {
             Screen::Game(active) => {
                 let navigation = game_screen(ui, active);
                 active.record_outcome(&mut self.stats);
+                active.record_daily(&mut self.daily);
                 navigation
             }
+            Screen::Daily => daily_screen(ui, &self.daily, Day::today()),
             Screen::Settings => settings_screen(ui, &mut self.settings, &mut self.tutorials),
             Screen::Stats { confirm_reset } => stats_screen(ui, &mut self.stats, confirm_reset),
         };
@@ -147,6 +182,7 @@ impl eframe::App for GameForgeApp {
         self.settings.save(storage);
         self.stats.save(storage);
         self.tutorials.save(storage);
+        self.daily.save(storage);
     }
 }
 
@@ -185,12 +221,15 @@ fn tile_grid(ui: &mut Ui, add_tiles: impl FnOnce(&mut Ui)) {
 fn home_screen(ui: &mut Ui) -> Option<Navigation> {
     let mut navigation = None;
     top_bar(ui, APP_NAME, false, |ui| {
-        // Right to left: Settings sits at the far right, Stats beside it.
+        // Right to left: Settings sits at the far right, then Stats, then Daily.
         if ui.button("Settings").clicked() {
             navigation = Some(Navigation::Settings);
         }
         if ui.button("Stats").clicked() {
             navigation = Some(Navigation::Stats);
+        }
+        if ui.button("Daily").clicked() {
+            navigation = Some(Navigation::Daily);
         }
     });
     tile_grid(ui, |ui| {
@@ -230,8 +269,16 @@ fn category_screen(ui: &mut Ui, category: Category) -> Option<Navigation> {
 }
 
 fn game_screen(ui: &mut Ui, active: &mut ActiveGame) -> Option<Navigation> {
-    let back_to_category = Navigation::Category(active.info.category());
-    let back = top_bar(ui, active.info.name(), true, |ui| {
+    // A daily challenge goes back to the Daily screen, any other game to its category.
+    let (back_to_category, title) = if active.daily.is_some() {
+        (Navigation::Daily, format!("Daily {}", active.info.name()))
+    } else {
+        (
+            Navigation::Category(active.info.category()),
+            active.info.name().to_owned(),
+        )
+    };
+    let back = top_bar(ui, &title, true, |ui| {
         if ui.button("Help").clicked() {
             active.help_open = !active.help_open;
         }
@@ -381,6 +428,59 @@ fn settings_screen(
     (back || escape_pressed(ui)).then_some(Navigation::Home)
 }
 
+/// How each daily challenge is set up, for the Daily screen.
+fn daily_setup(id: GameId) -> &'static str {
+    match id {
+        GameId::Sudoku => "Medium puzzle",
+        GameId::Minesweeper => "Intermediate: 16 x 16, 40 mines",
+        GameId::Klondike => "Draw one",
+        _ => "",
+    }
+}
+
+/// Today's challenges, whether each is done, its streak and a button to play it.
+fn daily_screen(ui: &mut Ui, daily: &Daily, today: Day) -> Option<Navigation> {
+    let back = top_bar(ui, "Daily challenge", true, |_| {});
+    let mut navigation = None;
+    egui::CentralPanel::default().show(ui, |ui| {
+        ui.label(
+            "The same puzzles for everyone today. A win from the Daily screen completes a \
+             challenge; new ones start at midnight UTC.",
+        );
+        ui.add_space(12.0);
+        egui::Grid::new("daily_grid")
+            .num_columns(5)
+            .spacing([24.0, 12.0])
+            .striped(true)
+            .show(ui, |ui| {
+                for header in ["Game", "Setup", "Today", "Streak", ""] {
+                    ui.strong(header);
+                }
+                ui.end_row();
+                for id in daily::GAMES {
+                    let entry = daily.get(id);
+                    let name = id.info().name();
+                    ui.label(name);
+                    ui.label(daily_setup(id));
+                    ui.label(if entry.done_on(today) {
+                        "Done"
+                    } else {
+                        "Not yet"
+                    });
+                    ui.label(format!("{} (best {})", entry.streak(today), entry.best()));
+                    if ui.button(format!("Play {name}")).clicked() {
+                        navigation = Some(Navigation::DailyGame(id));
+                    }
+                    ui.end_row();
+                }
+            });
+    });
+    if back || escape_pressed(ui) {
+        return Some(Navigation::Home);
+    }
+    navigation
+}
+
 /// The stats table: one row per game finished at least once, in catalog order.
 fn stats_screen(ui: &mut Ui, stats: &mut Stats, confirm_reset: &mut bool) -> Option<Navigation> {
     let back = top_bar(ui, "Stats", true, |ui| {
@@ -446,7 +546,6 @@ mod tests {
     use egui_kittest::{Harness, kittest::Queryable};
 
     use super::*;
-    use crate::stats::Outcome;
 
     fn harness() -> Harness<'static, GameForgeApp> {
         Harness::builder()
@@ -553,6 +652,7 @@ mod tests {
     struct Scripted {
         outcome: Option<Outcome>,
         can_undo: bool,
+        seed: Option<u64>,
     }
 
     impl Game for Scripted {
@@ -571,6 +671,10 @@ mod tests {
         fn outcome(&self) -> Option<Outcome> {
             self.outcome
         }
+
+        fn seed(&self) -> Option<u64> {
+            self.seed
+        }
     }
 
     #[test]
@@ -581,13 +685,19 @@ mod tests {
             game: Box::new(Scripted {
                 outcome: Some(Outcome::Won),
                 can_undo: true,
+                seed: None,
             }),
             help_open: false,
             tutorial_open: false,
             recorded: false,
+            daily: None,
         };
         let set = |active: &mut ActiveGame, outcome, can_undo| {
-            active.game = Box::new(Scripted { outcome, can_undo });
+            active.game = Box::new(Scripted {
+                outcome,
+                can_undo,
+                seed: None,
+            });
         };
 
         active.record_outcome(&mut stats);
@@ -645,5 +755,53 @@ mod tests {
 
         assert!(harness.query_by_label("Welcome to Minesweeper").is_none());
         assert!(!harness.state().tutorials.is_empty());
+    }
+
+    #[test]
+    fn daily_screen_opens_todays_deal_and_a_win_completes_it() {
+        let mut harness = harness();
+
+        click(&mut harness, "Daily");
+        click(&mut harness, "Play Sudoku");
+        click(&mut harness, "Start playing");
+        let Screen::Game(active) = &harness.state().screen else {
+            panic!("a game is open");
+        };
+        let today = Day::today();
+        assert_eq!(active.game.seed(), Some(today.seed(GameId::Sudoku)));
+        assert_eq!(active.daily, Some(today));
+        click(&mut harness, "Back");
+
+        assert!(matches!(harness.state().screen, Screen::Daily));
+        assert!(!harness.state().daily.get(GameId::Sudoku).done_on(today));
+    }
+
+    #[test]
+    fn only_a_win_of_todays_deal_counts() {
+        let today = Day::today();
+        let mut daily = Daily::default();
+        let won = |seed| -> Box<dyn Game> {
+            Box::new(Scripted {
+                outcome: Some(Outcome::Won),
+                can_undo: false,
+                seed,
+            })
+        };
+        let mut active = ActiveGame {
+            info: GameId::Sudoku.info(),
+            game: won(Some(1)),
+            help_open: false,
+            tutorial_open: false,
+            recorded: false,
+            daily: Some(today),
+        };
+
+        // A win of another deal, such as one started from the level picker.
+        active.record_daily(&mut daily);
+        assert!(!daily.get(GameId::Sudoku).done_on(today));
+        active.game = won(Some(today.seed(GameId::Sudoku)));
+        active.record_daily(&mut daily);
+
+        assert!(daily.get(GameId::Sudoku).done_on(today));
     }
 }

@@ -66,6 +66,8 @@ pub struct MinesweeperGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,
     game: Minesweeper,
+    /// The seed that placed this board's mines.
+    seed: u64,
     stopwatch: Stopwatch,
     custom: CustomBoard,
     layout: Option<GridLayout>,
@@ -78,6 +80,7 @@ impl MinesweeperGame {
         Self {
             cursor: KeyCursor::default(),
             game: Minesweeper::new(config, seed),
+            seed,
             stopwatch: Stopwatch::default(),
             custom: CustomBoard::default(),
             layout: None,
@@ -86,7 +89,8 @@ impl MinesweeperGame {
 
     /// Start a fresh game on `config`, keeping the custom-board fields.
     fn restart(&mut self, config: BoardConfig) {
-        self.game = Minesweeper::new(config, random_seed());
+        self.seed = random_seed();
+        self.game = Minesweeper::new(config, self.seed);
         self.stopwatch = Stopwatch::default();
     }
 
@@ -234,6 +238,10 @@ fn paint_mine(painter: &Painter, center: Pos2, size: f32, ink: Color32) {
 }
 
 impl Game for MinesweeperGame {
+    fn seed(&self) -> Option<u64> {
+        Some(self.seed)
+    }
+
     fn outcome(&self) -> Option<Outcome> {
         match self.game.status() {
             Status::Won => Some(Outcome::Won),

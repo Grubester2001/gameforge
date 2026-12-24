@@ -6,6 +6,13 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Daily challenge (Daily on the home screen): one Medium Sudoku, one Intermediate
+  Minesweeper board and one draw-one Solitaire deal per day, the same for everyone,
+  starting at midnight UTC. Winning today's deal marks it done and extends a streak, kept
+  with the best streak between sessions.
+
 ## [1.0.0] - 2026-12-24
 
 First release: 30 classic card, board, brain, logic and word games, each with Help for

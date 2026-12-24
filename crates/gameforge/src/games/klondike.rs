@@ -120,6 +120,8 @@ pub struct KlondikeGame {
     /// The keyboard highlight on the table.
     cursor: KeyCursor,
     game: Klondike,
+    /// The seed that dealt this game.
+    seed: u64,
     drag: Option<Drag<Source>>,
     auto_complete: Pacer,
     layout: Option<TableLayout>,
@@ -132,6 +134,7 @@ impl KlondikeGame {
         Self {
             cursor: KeyCursor::default(),
             game: Klondike::new(seed, draw_mode),
+            seed,
             drag: None,
             auto_complete: Pacer::default(),
             layout: None,
@@ -265,6 +268,10 @@ fn source_rect(layout: &TableLayout, game: &Klondike, source: Source) -> Option<
 }
 
 impl Game for KlondikeGame {
+    fn seed(&self) -> Option<u64> {
+        Some(self.seed)
+    }
+
     fn outcome(&self) -> Option<Outcome> {
         self.game.is_won().then_some(Outcome::Won)
     }

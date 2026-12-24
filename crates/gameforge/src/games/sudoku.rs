@@ -14,6 +14,8 @@ use crate::stats::Outcome;
 #[derive(Debug)]
 pub struct SudokuGame {
     puzzle: Sudoku,
+    /// The seed that chose this puzzle.
+    seed: u64,
     board: EntryBoard,
 }
 
@@ -23,12 +25,17 @@ impl SudokuGame {
     pub fn new(level: Level, seed: u64) -> Self {
         Self {
             puzzle: Sudoku::new(level, seed),
+            seed,
             board: EntryBoard::default(),
         }
     }
 }
 
 impl Game for SudokuGame {
+    fn seed(&self) -> Option<u64> {
+        Some(self.seed)
+    }
+
     fn outcome(&self) -> Option<Outcome> {
         self.puzzle.grid().is_solved().then_some(Outcome::Won)
     }
