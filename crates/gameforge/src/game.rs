@@ -7,8 +7,10 @@ use gameforge_core::klondike::DrawMode;
 use gameforge_core::minesweeper::BoardConfig;
 use gameforge_core::{GameId, GameInfo, random_seed};
 
+use crate::games::Opponent;
 use crate::games::klondike::KlondikeGame;
 use crate::games::minesweeper::MinesweeperGame;
+use crate::games::tictactoe::TicTacToeGame;
 
 /// A game the launcher can host inside its game screen.
 ///
@@ -50,6 +52,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
     match id {
         GameId::Klondike => Box::new(KlondikeGame::new(random_seed(), DrawMode::One)),
         GameId::Minesweeper => Box::new(MinesweeperGame::new(random_seed(), BoardConfig::BEGINNER)),
+        GameId::TicTacToe => Box::new(TicTacToeGame::new(random_seed(), Opponent::default())),
         // Every other game shows a placeholder until it is built.
         _ => Box::new(ComingSoon { info: id.info() }),
     }

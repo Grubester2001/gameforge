@@ -4,12 +4,14 @@
 //! help text, card decks, poker hand evaluation and the rules of each game. Keeping it free
 //! of GUI code lets the game rules be unit-tested and benchmarked on their own.
 
+pub mod ai;
 pub mod cards;
 mod catalog;
 mod help;
 pub mod klondike;
 pub mod minesweeper;
 pub mod poker;
+pub mod tictactoe;
 
 // `pub use` re-exports these so callers write `gameforge_core::GameId`
 // instead of `gameforge_core::catalog::GameId`.

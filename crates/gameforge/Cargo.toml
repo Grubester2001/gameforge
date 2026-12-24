@@ -12,6 +12,7 @@ repository.workspace = true
 anyhow = "1.0.105"
 eframe = { version = "0.38.1", features = ["persistence"] }
 gameforge_core = { version = "0.1.0", path = "../gameforge_core" }
+rand = "0.10.5"
 serde = { version = "1.0.230", features = ["derive"] }
 
 [dev-dependencies]

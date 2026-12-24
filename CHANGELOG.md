@@ -8,6 +8,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Tic-Tac-Toe is playable against the computer (Easy, Medium, Hard) or a second player,
+  with undo. Hard plays perfectly and never loses.
+- Shared AI engine: minimax with alpha-beta pruning, root moves searched in parallel with
+  rayon, extra-turn support, and difficulty levels mixing search depth with random moves.
+- Shared opponent picker for two-player games.
 - Minesweeper is playable: Beginner, Intermediate and Expert boards, a safe first click
   that always opens an area, flags, chording, a mine counter and a timer.
 - Shared square-grid layout for grid games, scaled to fit and centered in the window.

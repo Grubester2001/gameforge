@@ -509,7 +509,11 @@ pub(crate) const TIC_TAC_TOE: HelpContent = HelpContent {
         "Three in a row horizontally, vertically or diagonally wins.",
         "If all nine squares fill with no winner, the game is a draw.",
     ],
-    controls: &[],
+    controls: &[
+        "Click an empty square to place your mark. You are X and move first.",
+        "Choose Easy, Medium or Hard to play the computer, or 2 players to share the mouse.",
+        "Undo takes back your last move and the computer's reply.",
+    ],
     scoring: &[],
     tips: &[
         "Start in the center or a corner.",
