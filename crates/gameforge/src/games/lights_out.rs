@@ -8,6 +8,7 @@ use gameforge_core::random_seed;
 
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 90.0;
@@ -16,6 +17,8 @@ const LIGHT_ON: Color32 = Color32::from_rgb(240, 196, 64);
 /// The Lights Out game as hosted by the launcher.
 #[derive(Debug)]
 pub struct LightsOutGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
     game: LightsOut,
     layout: Option<GridLayout>,
 }
@@ -25,6 +28,7 @@ impl LightsOutGame {
     #[must_use]
     pub fn new(seed: u64) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: LightsOut::new(seed),
             layout: None,
         }
@@ -59,10 +63,11 @@ impl Game for LightsOutGame {
     fn ui(&mut self, ui: &mut Ui) {
         let layout = GridLayout::fit(ui.available_rect_before_wrap(), SIZE, SIZE, MAX_CELL);
         let response = ui.allocate_rect(layout.rect(), Sense::click());
-        if response.clicked()
-            && let Some((x, y)) = response
-                .interact_pointer_pos()
-                .and_then(|p| layout.cell_at(p))
+        if let Some((x, y)) = self
+            .cursor
+            .press(ui, &response, &layout.centers())
+            .map(|press| press.pos)
+            .and_then(|p| layout.cell_at(p))
         {
             self.game.press(x, y);
         }
@@ -78,6 +83,7 @@ impl Game for LightsOutGame {
                 painter.rect(light, CornerRadius::same(8), fill, edge, StrokeKind::Inside);
             }
         }
+        self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
 }

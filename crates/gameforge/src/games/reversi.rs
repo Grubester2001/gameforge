@@ -10,6 +10,7 @@ use super::computer::Match;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 70.0;
@@ -25,6 +26,8 @@ const LAST_MOVE_COLOR: Color32 = Color32::from_rgb(229, 57, 53);
 /// The Reversi game as hosted by the launcher. The player is Dark and moves first.
 #[derive(Debug)]
 pub struct ReversiGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
     game: Match<Reversi>,
     last_move: Option<u8>,
     /// Who passed most recently, shown until the next placement.
@@ -37,6 +40,7 @@ impl ReversiGame {
     #[must_use]
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: Match::new(Reversi::new(), opponent, seed, Reversi::ai_settings),
             last_move: None,
             passed: None,
@@ -170,15 +174,17 @@ impl Game for ReversiGame {
 
         let layout = GridLayout::fit(ui.available_rect_before_wrap(), SIZE, SIZE, MAX_CELL);
         let response = ui.allocate_rect(layout.rect(), Sense::click());
-        if response.clicked()
-            && let Some((x, y)) = response
-                .interact_pointer_pos()
-                .and_then(|pos| layout.cell_at(pos))
+        if let Some((x, y)) = self
+            .cursor
+            .press(ui, &response, &layout.centers())
+            .map(|press| press.pos)
+            .and_then(|pos| layout.cell_at(pos))
             && let Ok(square) = u8::try_from(y * SIZE + x)
         {
             self.place(square);
         }
         self.paint(ui, &layout);
+        self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
 }

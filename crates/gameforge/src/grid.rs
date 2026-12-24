@@ -54,6 +54,22 @@ impl GridLayout {
         Rect::from_min_size(self.origin + offset, Vec2::splat(self.cell))
     }
 
+    /// Side of one cell, in points.
+    #[must_use]
+    pub const fn cell(&self) -> f32 {
+        self.cell
+    }
+
+    /// The center of every cell, row by row: cell (x, y) is at index `y * columns + x`.
+    /// These are the spots the keyboard cursor visits.
+    #[must_use]
+    pub fn centers(&self) -> Vec<Pos2> {
+        (0..self.rows)
+            .flat_map(|y| (0..self.columns).map(move |x| (x, y)))
+            .map(|(x, y)| self.cell_rect(x, y).center())
+            .collect()
+    }
+
     /// The cell under `pos`, or `None` outside the grid.
     #[must_use]
     pub fn cell_at(&self, pos: Pos2) -> Option<(usize, usize)> {
@@ -94,6 +110,22 @@ mod tests {
         let grid = GridLayout::fit(area, 3, 3, 40.0);
 
         assert!((grid.cell_rect(0, 0).width() - 40.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn centers_run_row_by_row() {
+        let grid = GridLayout::fit(
+            Rect::from_min_size(Pos2::ZERO, vec2(30.0, 20.0)),
+            3,
+            2,
+            10.0,
+        );
+
+        let centers = grid.centers();
+
+        assert_eq!(centers.len(), 6);
+        assert_eq!(centers[4], grid.cell_rect(1, 1).center());
+        assert!((grid.cell() - 10.0).abs() < f32::EPSILON);
     }
 
     #[test]

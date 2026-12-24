@@ -14,6 +14,7 @@ use super::computer::Match;
 use super::{Opponent, convex_shape, numbered_moves, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::keyboard::KeyCursor;
 use crate::stats;
 
 const MAX_CELL: f32 = 80.0;
@@ -179,6 +180,8 @@ fn square_at(column: usize, row: usize) -> Option<u8> {
 /// The Chess game as hosted by the launcher. The player has White.
 #[derive(Debug)]
 pub struct ChessGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
     game: Match<Chess>,
     selected: Option<u8>,
     /// A pawn move to the last rank waiting for the player to pick the new piece.
@@ -191,6 +194,7 @@ impl ChessGame {
     #[must_use]
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: Match::new(Chess::new(), opponent, seed, Chess::ai_settings),
             selected: None,
             promotion: None,
@@ -444,11 +448,12 @@ impl Game for ChessGame {
         let board_area = Rect::from_min_max(area.min, pos2(area.max.x - PANEL_WIDTH, area.max.y));
         let layout = GridLayout::fit(board_area, 8, 8, MAX_CELL);
         let response = ui.allocate_rect(layout.rect(), Sense::click());
-        if response.clicked()
-            && let Some(square) = response
-                .interact_pointer_pos()
-                .and_then(|pos| layout.cell_at(pos))
-                .and_then(|(column, row)| square_at(column, row))
+        if let Some(square) = self
+            .cursor
+            .press(ui, &response, &layout.centers())
+            .map(|press| press.pos)
+            .and_then(|pos| layout.cell_at(pos))
+            .and_then(|(column, row)| square_at(column, row))
         {
             self.click(square);
         }
@@ -458,6 +463,7 @@ impl Game for ChessGame {
             Pos2::new(area.max.x, layout.rect().max.y),
         );
         ui.scope_builder(UiBuilder::new().max_rect(panel), |ui| self.move_list(ui));
+        self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
 }

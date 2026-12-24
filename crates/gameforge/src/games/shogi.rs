@@ -16,6 +16,7 @@ use super::computer::Match;
 use super::{Opponent, convex_shape, numbered_moves, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::keyboard::KeyCursor;
 use crate::stats;
 
 const MAX_CELL: f32 = 64.0;
@@ -87,6 +88,8 @@ fn paint_piece(painter: &Painter, rect: Rect, piece: Piece) {
 /// The Shogi game as hosted by the launcher. The player is Sente, at the bottom.
 #[derive(Debug)]
 pub struct ShogiGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
     game: Match<Shogi>,
     selected: Option<Selection>,
     /// A move that may or may not promote, waiting for the player's choice.
@@ -99,6 +102,7 @@ impl ShogiGame {
     #[must_use]
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: Match::new(Shogi::new(), opponent, seed, Shogi::ai_settings),
             selected: None,
             promotion: None,
@@ -431,11 +435,12 @@ impl Game for ShogiGame {
         );
         let layout = GridLayout::fit(board_area, COLUMNS, SIZE, MAX_CELL);
         let response = ui.allocate_rect(layout.rect(), Sense::click());
-        if response.clicked()
-            && let Some(target) = response
-                .interact_pointer_pos()
-                .and_then(|pos| layout.cell_at(pos))
-                .and_then(|(column, row)| Self::hit(column, row))
+        if let Some(target) = self
+            .cursor
+            .press(ui, &response, &layout.centers())
+            .map(|press| press.pos)
+            .and_then(|pos| layout.cell_at(pos))
+            .and_then(|(column, row)| Self::hit(column, row))
         {
             self.click(target);
         }
@@ -450,6 +455,7 @@ impl Game for ShogiGame {
             ui.separator();
             numbered_moves(ui, moves);
         });
+        self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
 }

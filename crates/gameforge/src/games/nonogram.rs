@@ -2,12 +2,15 @@
 
 use std::borrow::Cow;
 
-use eframe::egui::{Align2, ComboBox, FontId, PointerButton, Rect, Sense, Stroke, Ui, pos2, vec2};
+use eframe::egui::{
+    Align2, ComboBox, FontId, PointerButton, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2,
+};
 use gameforge_core::nonogram::{Mark, Nonogram, PICTURES, RANDOM_SIDES};
 use gameforge_core::random_seed;
 
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 
 /// Largest square side in points.
@@ -51,6 +54,8 @@ pub struct NonogramGame {
     mark_mode: bool,
     /// The mark the current drag paints, while a button is held.
     stroke: Option<Mark>,
+    /// The keyboard highlight on the grid.
+    cursor: KeyCursor,
     layout: Option<GridLayout>,
 }
 
@@ -64,6 +69,7 @@ impl NonogramGame {
             puzzle: choice.start(),
             mark_mode: false,
             stroke: None,
+            cursor: KeyCursor::default(),
             layout: None,
         }
     }
@@ -133,17 +139,7 @@ impl NonogramGame {
             .and_then(|pos| layout.cell_at(pos))
             .map(|(x, y)| y * width + x);
         if let (Some(button), Some(index), true) = (pressed, square, hovered) {
-            // Left fills (or marks, in mark mode) and right does the other; acting on a
-            // square that already has that mark clears it instead.
-            let fill = (button == PointerButton::Primary) != self.mark_mode;
-            let mark = if fill { Mark::Filled } else { Mark::Crossed };
-            let target = if self.puzzle.mark(index) == mark {
-                Mark::Blank
-            } else {
-                mark
-            };
-            self.stroke = Some(target);
-            self.puzzle.set(index, target, false);
+            self.stroke = Some(self.toggle(index, button == PointerButton::Primary));
             return;
         }
         if !down {
@@ -151,6 +147,35 @@ impl NonogramGame {
         }
         if let (Some(target), Some(index)) = (self.stroke, square) {
             self.puzzle.set(index, target, true);
+        }
+    }
+
+    /// Apply the primary action (left button, Enter) or the secondary one (right button, F)
+    /// to square `index`, returning the mark it now has.
+    ///
+    /// The primary action fills (or marks, in mark mode) and the secondary does the other;
+    /// acting on a square that already has that mark clears it instead.
+    fn toggle(&mut self, index: usize, primary: bool) -> Mark {
+        let mark = if primary == self.mark_mode {
+            Mark::Crossed
+        } else {
+            Mark::Filled
+        };
+        let target = if self.puzzle.mark(index) == mark {
+            Mark::Blank
+        } else {
+            mark
+        };
+        self.puzzle.set(index, target, false);
+        target
+    }
+
+    /// Keyboard presses on the highlighted square.
+    fn handle_keys(&mut self, ui: &Ui, layout: &GridLayout, targets: &[Pos2]) {
+        if let Some(press) = self.cursor.keyboard(ui, targets)
+            && let Some((x, y)) = layout.cell_at(press.pos)
+        {
+            self.toggle(y * self.puzzle.width() + x, !press.secondary);
         }
     }
 
@@ -272,19 +297,24 @@ impl Game for NonogramGame {
         self.controls(ui);
         let layout = self.layout(ui.available_rect_before_wrap());
         let response = ui.allocate_rect(layout.rect(), Sense::click_and_drag());
+        let targets = layout.centers();
         if !self.puzzle.is_solved() {
             self.handle_pointer(ui, &layout, response.hovered());
+            self.handle_keys(ui, &layout, &targets);
         }
         self.paint(ui, &layout);
+        self.cursor.paint(ui, &targets, layout.cell());
         self.layout = Some(layout);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use eframe::egui::{Event, Modifiers, Pos2};
+    use eframe::egui::{Event, Modifiers};
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
+
+    use eframe::egui::Key;
 
     use super::*;
 
@@ -391,5 +421,21 @@ mod tests {
     fn clue_text_joins_numbers_and_shows_zero_for_empty_lines() {
         assert_eq!(clue_text(&[3, 1], " "), "3 1");
         assert_eq!(clue_text(&[], "\n"), "0");
+    }
+
+    #[test]
+    fn enter_fills_the_highlighted_square_and_f_marks_it() {
+        let mut harness = harness();
+        let index = harness.state().puzzle.width() + 1;
+
+        for key in [Key::ArrowDown, Key::ArrowDown, Key::ArrowRight, Key::Enter] {
+            harness.key_press(key);
+            harness.run();
+        }
+        assert_eq!(harness.state().puzzle.mark(index), Mark::Filled);
+        harness.key_press(Key::F);
+        harness.run();
+
+        assert_eq!(harness.state().puzzle.mark(index), Mark::Crossed);
     }
 }

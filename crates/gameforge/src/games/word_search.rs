@@ -12,6 +12,7 @@ use gameforge_core::word_search::{Cell, Size, WordSearch};
 
 use crate::game::Game;
 use crate::games::convex_shape;
+use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 
 /// Translucent colours for found words, used in turn.
@@ -98,6 +99,8 @@ pub struct WordSearchGame {
     hover: Option<Cell>,
     /// What the last selection did, for the status bar.
     last: Option<Result<&'static str, ()>>,
+    /// The keyboard highlight on the grid.
+    cursor: KeyCursor,
     layout: Option<BoardLayout>,
 }
 
@@ -111,6 +114,7 @@ impl WordSearchGame {
             anchor: None,
             hover: None,
             last: None,
+            cursor: KeyCursor::default(),
             layout: None,
         }
     }
@@ -140,14 +144,24 @@ impl WordSearchGame {
         );
     }
 
-    fn handle_input(&mut self, response: &Response, layout: &BoardLayout) {
+    /// The middle of every letter, row by row, for keyboard play.
+    fn targets(&self, layout: &BoardLayout) -> Vec<Pos2> {
+        let side = self.puzzle.side();
+        (0..side)
+            .flat_map(|row| (0..side).map(move |column| layout.center((row, column))))
+            .collect()
+    }
+
+    fn handle_input(&mut self, ui: &Ui, response: &Response, layout: &BoardLayout) {
         if self.puzzle.is_solved() {
             self.anchor = None;
             return;
         }
         let side = self.puzzle.side();
         let cell_at = |pos: Option<Pos2>| pos.and_then(|pos| layout.cell_at(pos, side));
-        self.hover = cell_at(response.hover_pos()).or(self.hover);
+        let targets = self.targets(layout);
+        // The keyboard highlight, once shown, leads the selection instead of the mouse.
+        self.hover = cell_at(self.cursor.spot(&targets).or(response.hover_pos())).or(self.hover);
         if response.drag_started() {
             // The drag starts where the button went down, not where it first moved.
             self.anchor = cell_at(response.ctx.input(|input| input.pointer.press_origin()));
@@ -157,8 +171,8 @@ impl WordSearchGame {
         {
             self.select(end);
         }
-        if response.clicked()
-            && let Some(cell) = cell_at(response.interact_pointer_pos())
+        if let Some(press) = self.cursor.press(ui, response, &targets)
+            && let Some(cell) = cell_at(Some(press.pos))
         {
             // Two clicks make a selection: the first marks the start, the second the end.
             if self.anchor.is_some() {
@@ -277,8 +291,9 @@ impl Game for WordSearchGame {
         let area = ui.available_rect_before_wrap();
         let layout = BoardLayout::new(area, self.puzzle.side());
         let response = ui.allocate_rect(layout.grid, Sense::click_and_drag());
-        self.handle_input(&response, &layout);
+        self.handle_input(ui, &response, &layout);
         self.paint(ui, &layout);
+        self.cursor.paint(ui, &self.targets(&layout), layout.cell);
         self.layout = Some(layout);
     }
 }
@@ -287,6 +302,8 @@ impl Game for WordSearchGame {
 mod tests {
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
+
+    use eframe::egui::Key;
 
     use super::*;
 
@@ -385,5 +402,40 @@ mod tests {
 
         assert_eq!(harness.state().puzzle.side(), 16);
         assert_eq!(harness.state().puzzle.found_count(), 0);
+    }
+
+    /// Move the keyboard highlight from cell `from` to cell `to` with arrow keys.
+    fn walk(harness: &mut Harness<'_, WordSearchGame>, from: Cell, to: Cell) {
+        let steps = |start: usize, end: usize, back: Key, ahead: Key| {
+            let key = if end < start { back } else { ahead };
+            std::iter::repeat_n(key, start.abs_diff(end))
+        };
+        let keys = steps(from.0, to.0, Key::ArrowUp, Key::ArrowDown).chain(steps(
+            from.1,
+            to.1,
+            Key::ArrowLeft,
+            Key::ArrowRight,
+        ));
+        for key in keys {
+            harness.key_press(key);
+            harness.run();
+        }
+    }
+
+    #[test]
+    fn arrow_keys_and_enter_find_a_word() {
+        let mut harness = harness(WordSearchGame::new(Size::Small, 4));
+        harness.run();
+        let word = harness.state().puzzle.words()[2];
+
+        // The first arrow shows the highlight on the top-left letter without moving it.
+        harness.key_press(Key::ArrowDown);
+        walk(&mut harness, (0, 0), word.start);
+        harness.key_press(Key::Enter);
+        walk(&mut harness, word.start, word.end);
+        harness.key_press(Key::Enter);
+        harness.run();
+
+        assert!(harness.state().puzzle.found(2).is_some());
     }
 }

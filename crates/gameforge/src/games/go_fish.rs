@@ -10,7 +10,8 @@ use gameforge_core::random_seed;
 
 use crate::game::Game;
 use crate::games::Pacer;
-use crate::seat_table::{SeatLayout, player_count_picker, seat_name, seat_object};
+use crate::keyboard::KeyCursor;
+use crate::seat_table::{SeatLayout, hand_spots, player_count_picker, seat_name, seat_object};
 use crate::stats::Outcome;
 
 /// Seconds between computer asks, so you can read what happened.
@@ -67,6 +68,8 @@ fn book_labels(books: &[Rank]) -> String {
 /// The Go Fish game as hosted by the launcher.
 #[derive(Debug)]
 pub struct GoFishGame {
+    /// The keyboard highlight on the table.
+    cursor: KeyCursor,
     game: GoFish,
     /// The rank you picked from your hand, waiting for you to pick whom to ask.
     selected: Option<Rank>,
@@ -80,6 +83,7 @@ impl GoFishGame {
     pub fn new(seed: u64, players: usize) -> Self {
         let players = players.clamp(MIN_PLAYERS, MAX_PLAYERS);
         Self {
+            cursor: KeyCursor::default(),
             // The count was just clamped into range, so dealing cannot fail.
             game: GoFish::new(seed, players).expect("player count is within range"),
             selected: None,
@@ -211,13 +215,17 @@ impl Game for GoFishGame {
         let area = ui.available_rect_before_wrap();
         let layout = SeatLayout::new(area, self.game.players());
         let response = ui.allocate_rect(area, Sense::click());
-        if response.clicked()
-            && let Some(pos) = response.interact_pointer_pos()
-        {
-            self.handle_click(&layout, pos);
+        let targets = {
+            let mut spots = hand_spots(layout.hand, layout.card, self.game.hand(0).len());
+            spots.extend(layout.seats.iter().map(eframe::egui::Rect::center));
+            spots
+        };
+        if let Some(press) = self.cursor.press(ui, &response, &targets) {
+            self.handle_click(&layout, press.pos);
         }
         self.run_computers(ui);
         self.paint(ui, &layout);
+        self.cursor.paint(ui, &targets, layout.card.x * 0.5);
         self.layout = Some(layout);
     }
 }

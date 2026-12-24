@@ -12,6 +12,9 @@ lives in the "GameForge roadmap" Claude document.
 
 - Click a category, then a game. Tab moves between tiles, and Enter or Space opens one.
 - Escape goes back one screen, and closes the Help window first when it is open.
+- Every game plays from the keyboard: arrow keys move a blue highlight between squares,
+  cards or piles, Enter or Space acts on it like a click, and F does a right-click's job
+  (flag a mine, mark a square empty). Tab reaches the buttons. Each Help window lists these.
 - Zoom with Ctrl + scroll wheel, Ctrl + = and Ctrl + -, or from Settings.
 - Settings also picks the theme: Dark, Light, Dark Blue or Gray. Choices are saved.
 - Stats keeps every game's wins, losses, draws, win rate and win streaks between sessions,

@@ -11,6 +11,7 @@ use super::computer::Match;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 80.0;
@@ -36,6 +37,8 @@ struct Falling {
 /// The Connect Four game as hosted by the launcher. The player is Red and moves first.
 #[derive(Debug)]
 pub struct ConnectFourGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
     game: Match<ConnectFour>,
     falling: Option<Falling>,
     layout: Option<GridLayout>,
@@ -46,6 +49,7 @@ impl ConnectFourGame {
     #[must_use]
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: Match::new(ConnectFour::new(), opponent, seed, ConnectFour::ai_settings),
             falling: None,
             layout: None,
@@ -200,10 +204,11 @@ impl Game for ConnectFourGame {
             .hover_pos()
             .and_then(|pos| layout.cell_at(pos))
             .map(|(column, _)| column);
-        if response.clicked()
-            && let Some((column, _)) = response
-                .interact_pointer_pos()
-                .and_then(|pos| layout.cell_at(pos))
+        if let Some((column, _)) = self
+            .cursor
+            .press(ui, &response, &layout.centers())
+            .map(|press| press.pos)
+            .and_then(|pos| layout.cell_at(pos))
         {
             self.player_drop(column, now);
         }
@@ -211,6 +216,7 @@ impl Game for ConnectFourGame {
             ui.ctx().request_repaint();
         }
         self.paint(ui, &layout, hover_column, now);
+        self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
 }

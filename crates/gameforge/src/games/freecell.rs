@@ -9,9 +9,12 @@ use gameforge_core::freecell::{
 use gameforge_core::random_seed;
 
 use crate::card_painter::{paint_card_face, paint_empty_slot};
-use crate::card_table::{AUTO_COMPLETE_INTERVAL, Drag, TableGrid, fan_column, paint_solved};
+use crate::card_table::{
+    AUTO_COMPLETE_INTERVAL, Drag, TableGrid, column_spots, fan_column, paint_solved,
+};
 use crate::game::Game;
 use crate::games::Pacer;
+use crate::keyboard::{KeyCursor, Press};
 use crate::stats::Outcome;
 
 /// Screen positions of every pile, computed fresh each frame from the available area.
@@ -90,6 +93,8 @@ impl TableLayout {
 /// The FreeCell game as hosted by the launcher.
 #[derive(Debug)]
 pub struct FreeCellGame {
+    /// The keyboard highlight on the table.
+    cursor: KeyCursor,
     game: FreeCell,
     /// The deal number typed into the toolbar, played when the player asks for it.
     chosen_deal: u32,
@@ -105,6 +110,7 @@ impl FreeCellGame {
     #[must_use]
     pub fn new(deal: u32) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: FreeCell::new(deal),
             chosen_deal: deal,
             refusal: None,
@@ -143,11 +149,26 @@ impl FreeCellGame {
         ui.separator();
     }
 
+    /// The spots the keyboard cursor visits: free cells, foundations and every card.
+    fn targets(&self, layout: &TableLayout) -> Vec<Pos2> {
+        let mut targets: Vec<Pos2> = layout
+            .cells
+            .iter()
+            .chain(&layout.foundations)
+            .map(Rect::center)
+            .collect();
+        for column in 0..COLUMNS {
+            targets.extend(column_spots(&layout.column_cards(&self.game, column), 0));
+        }
+        targets
+    }
+
     fn handle_input(
         &mut self,
         response: &egui::Response,
         layout: &TableLayout,
         pointer: Option<Pos2>,
+        press: Option<Press>,
     ) {
         self.drag = Drag::begin(response, |pos| layout.source_at(&self.game, pos)).or(self.drag);
         if response.drag_stopped()
@@ -156,8 +177,7 @@ impl FreeCellGame {
         {
             self.try_move(drag.source, target);
         }
-        if response.clicked()
-            && let Some(pos) = pointer
+        if let Some(Press { pos, .. }) = press
             && let Some((source, _)) = layout.source_at(&self.game, pos)
         {
             match self.game.best_target(source) {
@@ -267,7 +287,9 @@ impl Game for FreeCellGame {
         let layout = TableLayout::new(area);
         let response = ui.allocate_rect(area, Sense::click_and_drag());
         let pointer = ui.input(|input| input.pointer.latest_pos());
-        self.handle_input(&response, &layout, pointer);
+        let targets = self.targets(&layout);
+        let press = self.cursor.press(ui, &response, &targets);
+        self.handle_input(&response, &layout, pointer, press);
         if self.drag.is_none()
             && self.game.can_auto_complete()
             && self.auto_complete.ready(ui, AUTO_COMPLETE_INTERVAL)
@@ -275,6 +297,7 @@ impl Game for FreeCellGame {
             self.game.auto_complete_step();
         }
         self.paint(ui, &layout, pointer);
+        self.cursor.paint(ui, &targets, layout.card.x * 0.7);
         self.layout = Some(layout);
     }
 }

@@ -8,10 +8,11 @@ use gameforge_core::random_seed;
 
 use crate::card_painter::{paint_card_back, paint_card_face, paint_empty_slot};
 use crate::card_table::{
-    AUTO_COMPLETE_INTERVAL, Drag, TableGrid, fan_column, paint_column, paint_solved,
+    AUTO_COMPLETE_INTERVAL, Drag, TableGrid, column_spots, fan_column, paint_column, paint_solved,
 };
 use crate::game::Game;
 use crate::games::Pacer;
+use crate::keyboard::{KeyCursor, Press};
 use crate::stats::Outcome;
 
 /// Horizontal offset between fanned waste cards in Draw 3, as a fraction of card width.
@@ -116,6 +117,8 @@ impl TableLayout {
 /// The Solitaire game as hosted by the launcher.
 #[derive(Debug)]
 pub struct KlondikeGame {
+    /// The keyboard highlight on the table.
+    cursor: KeyCursor,
     game: Klondike,
     drag: Option<Drag<Source>>,
     auto_complete: Pacer,
@@ -127,6 +130,7 @@ impl KlondikeGame {
     #[must_use]
     pub fn new(seed: u64, draw_mode: DrawMode) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: Klondike::new(seed, draw_mode),
             drag: None,
             auto_complete: Pacer::default(),
@@ -138,11 +142,24 @@ impl KlondikeGame {
         *self = Self::new(random_seed(), draw_mode);
     }
 
+    /// The spots the keyboard cursor visits: stock, waste, foundations and face-up cards.
+    fn targets(&self, layout: &TableLayout) -> Vec<Pos2> {
+        let mut targets = vec![layout.stock.center()];
+        targets.extend(layout.waste_cards(&self.game).last().map(Rect::center));
+        targets.extend(layout.foundations.iter().map(Rect::center));
+        for (index, column) in self.game.tableau().iter().enumerate() {
+            let rects = layout.column_cards(index, column);
+            targets.extend(column_spots(&rects, column.face_down()));
+        }
+        targets
+    }
+
     fn handle_input(
         &mut self,
         response: &egui::Response,
         layout: &TableLayout,
         pointer: Option<Pos2>,
+        press: Option<Press>,
     ) {
         self.drag = Drag::begin(response, |pos| {
             let source = layout.source_at(&self.game, pos)?;
@@ -156,9 +173,7 @@ impl KlondikeGame {
             // An illegal drop just snaps the cards back, so the error is not needed.
             let _ = self.game.move_cards(drag.source, target);
         }
-        if response.clicked()
-            && let Some(pos) = pointer
-        {
+        if let Some(Press { pos, .. }) = press {
             if layout.stock.contains(pos) {
                 let _ = self.game.draw();
             } else if let Some(source) = layout.source_at(&self.game, pos)
@@ -294,9 +309,12 @@ impl Game for KlondikeGame {
         let layout = TableLayout::new(area);
         let response = ui.allocate_rect(area, Sense::click_and_drag());
         let pointer = ui.input(|input| input.pointer.latest_pos());
-        self.handle_input(&response, &layout, pointer);
+        let targets = self.targets(&layout);
+        let press = self.cursor.press(ui, &response, &targets);
+        self.handle_input(&response, &layout, pointer, press);
         self.auto_complete(ui);
         self.paint(ui, &layout, pointer);
+        self.cursor.paint(ui, &targets, layout.card.x * 0.7);
         self.layout = Some(layout);
     }
 }

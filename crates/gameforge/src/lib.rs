@@ -9,6 +9,7 @@ mod card_table;
 mod game;
 mod games;
 mod grid;
+mod keyboard;
 mod seat_table;
 mod settings;
 mod stats;

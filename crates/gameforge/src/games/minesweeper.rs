@@ -11,6 +11,7 @@ use gameforge_core::random_seed;
 
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 use crate::stopwatch::Stopwatch;
 
@@ -62,6 +63,8 @@ impl Default for CustomBoard {
 /// The Minesweeper game as hosted by the launcher.
 #[derive(Debug)]
 pub struct MinesweeperGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
     game: Minesweeper,
     stopwatch: Stopwatch,
     custom: CustomBoard,
@@ -73,6 +76,7 @@ impl MinesweeperGame {
     #[must_use]
     pub fn new(seed: u64, config: BoardConfig) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: Minesweeper::new(config, seed),
             stopwatch: Stopwatch::default(),
             custom: CustomBoard::default(),
@@ -129,16 +133,16 @@ impl MinesweeperGame {
         }
     }
 
-    fn handle_input(&mut self, response: &egui::Response, layout: &GridLayout) {
-        let Some((x, y)) = response
-            .interact_pointer_pos()
-            .and_then(|pos| layout.cell_at(pos))
-        else {
+    fn handle_input(&mut self, ui: &Ui, response: &egui::Response, layout: &GridLayout) {
+        let Some(press) = self.cursor.press(ui, response, &layout.centers()) else {
             return;
         };
-        if response.secondary_clicked() {
+        let Some((x, y)) = layout.cell_at(press.pos) else {
+            return;
+        };
+        if press.secondary {
             self.game.toggle_flag(x, y);
-        } else if response.clicked() {
+        } else {
             match self.game.cell(x, y) {
                 Cell::Revealed(_) => self.game.chord(x, y),
                 Cell::Hidden => self.game.reveal(x, y),
@@ -266,10 +270,11 @@ impl Game for MinesweeperGame {
         let config = self.game.config();
         let layout = GridLayout::fit(area, config.width(), config.height(), MAX_CELL);
         let response = ui.allocate_rect(layout.rect(), Sense::click());
-        self.handle_input(&response, &layout);
+        self.handle_input(ui, &response, &layout);
         let playing = self.game.status() == Status::Playing;
         self.stopwatch.update(ui, playing);
         self.paint(ui, &layout);
+        self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
 }
@@ -279,6 +284,8 @@ mod tests {
     use egui::{Event, Modifiers, PointerButton};
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
+
+    use eframe::egui::Key;
 
     use super::*;
 
@@ -370,5 +377,18 @@ mod tests {
         assert_eq!(game.game.status(), Status::Ready);
         assert_eq!(game.stopwatch, Stopwatch::default());
         assert!(game.status().contains("Click any square"));
+    }
+
+    #[test]
+    fn f_flags_the_highlighted_square() {
+        let mut harness = harness(2);
+        harness.run();
+
+        harness.key_press(Key::ArrowDown);
+        harness.run();
+        harness.key_press(Key::F);
+        harness.run();
+
+        assert_eq!(harness.state().game.cell(0, 0), Cell::Flagged);
     }
 }

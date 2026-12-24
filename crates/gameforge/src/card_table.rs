@@ -101,6 +101,24 @@ pub fn fan_column(base: Rect, count: usize, face_down: usize, bottom: f32) -> Ve
         .collect()
 }
 
+/// Keyboard spots for a fanned column: the middle of the visible strip of each face-up card,
+/// and the middle of the last card.
+///
+/// # Arguments
+///
+/// * `rects` - The column's card rectangles, bottom card first, from [`fan_column`].
+/// * `face_down` - How many of them are face down; those cannot be picked up.
+pub fn column_spots(rects: &[Rect], face_down: usize) -> impl Iterator<Item = Pos2> + '_ {
+    rects
+        .iter()
+        .enumerate()
+        .skip(face_down)
+        .map(|(index, rect)| match rects.get(index + 1) {
+            Some(next) => pos2(rect.center().x, f32::midpoint(rect.top(), next.top())),
+            None => rect.center(),
+        })
+}
+
 /// Paint a solitaire column: an empty outline when it has no cards, else its cards face down
 /// or face up, leaving out the cards from `lifted_from` up while they are being dragged.
 ///

@@ -12,6 +12,7 @@ use gameforge_core::random_seed;
 use crate::card_painter::paint_card_back;
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 use crate::stopwatch::Stopwatch;
 
@@ -35,6 +36,8 @@ const PLAYER_COLORS: [Color32; 2] = [
 /// The Memory Match game as hosted by the launcher.
 #[derive(Debug)]
 pub struct MemoryGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
     game: MemoryMatch,
     stopwatch: Stopwatch,
     /// `ui.input().time` when the showing mismatch was turned over.
@@ -47,6 +50,7 @@ impl MemoryGame {
     #[must_use]
     pub fn new(size: BoardSize, players: u8, seed: u64) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: MemoryMatch::new(size, players, seed),
             stopwatch: Stopwatch::default(),
             mismatch_at: None,
@@ -197,10 +201,11 @@ impl Game for MemoryGame {
         let side = self.game.size().side();
         let layout = GridLayout::fit(ui.available_rect_before_wrap(), side, side, MAX_CELL);
         let response = ui.allocate_rect(layout.rect(), Sense::click());
-        if response.clicked()
-            && let Some((x, y)) = response
-                .interact_pointer_pos()
-                .and_then(|pos| layout.cell_at(pos))
+        if let Some((x, y)) = self
+            .cursor
+            .press(ui, &response, &layout.centers())
+            .map(|press| press.pos)
+            .and_then(|pos| layout.cell_at(pos))
         {
             match self.game.flip(y * side + x) {
                 Flip::Mismatch => self.mismatch_at = Some(now),
@@ -213,6 +218,7 @@ impl Game for MemoryGame {
         self.stopwatch
             .update(ui, solo && started && !self.game.is_over());
         self.paint(ui.painter(), &layout, ui);
+        self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
 }

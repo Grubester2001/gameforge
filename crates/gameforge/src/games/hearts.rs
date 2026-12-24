@@ -11,8 +11,10 @@ use gameforge_core::random_seed;
 use crate::card_painter::{card_size, paint_card_face};
 use crate::game::Game;
 use crate::games::Pacer;
+use crate::keyboard::KeyCursor;
 use crate::seat_table::{
-    Holding, hand_card_at, hand_height, paint_hand, paint_seat_panel, seat_name, seat_panel_height,
+    Holding, hand_card_at, hand_height, hand_spots, paint_hand, paint_seat_panel, seat_name,
+    seat_panel_height,
 };
 use crate::stats::Outcome;
 
@@ -81,6 +83,8 @@ impl TableLayout {
 /// The Hearts game as hosted by the launcher.
 #[derive(Debug)]
 pub struct HeartsGame {
+    /// The keyboard highlight on the table.
+    cursor: KeyCursor,
     game: Hearts,
     /// Cards chosen to pass, at most three.
     chosen: Vec<Card>,
@@ -95,6 +99,7 @@ impl HeartsGame {
     #[must_use]
     pub fn new(seed: u64) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: Hearts::new(seed),
             chosen: Vec::with_capacity(PASS_SIZE),
             refusal: None,
@@ -293,13 +298,13 @@ impl Game for HeartsGame {
         let area = ui.available_rect_before_wrap();
         let layout = TableLayout::new(area);
         let response = ui.allocate_rect(area, Sense::click());
-        if response.clicked()
-            && let Some(pos) = response.interact_pointer_pos()
-        {
-            self.handle_click(&layout, pos);
+        let targets = hand_spots(layout.hand, layout.card, self.game.hand(0).len());
+        if let Some(press) = self.cursor.press(ui, &response, &targets) {
+            self.handle_click(&layout, press.pos);
         }
         self.run_computers(ui);
         self.paint(ui, &layout);
+        self.cursor.paint(ui, &targets, layout.card.x * 0.5);
         self.layout = Some(layout);
     }
 }

@@ -251,6 +251,21 @@ pub fn hand_cards(area: Rect, card: Vec2, count: usize) -> Vec<Rect> {
         .collect()
 }
 
+/// Keyboard spots for a hand of `count` fanned across `area`: the middle of the visible strip
+/// of each card, left to right, so each one is picked by [`hand_card_at`].
+#[must_use]
+pub fn hand_spots(area: Rect, card: Vec2, count: usize) -> Vec<Pos2> {
+    let rects = hand_cards(area, card, count);
+    rects
+        .iter()
+        .enumerate()
+        .map(|(index, rect)| match rects.get(index + 1) {
+            Some(next) => pos2(f32::midpoint(rect.left(), next.left()), rect.center().y),
+            None => rect.center(),
+        })
+        .collect()
+}
+
 /// Index of the card under `pos` in a hand of `count` fanned across `area`; the rightmost
 /// card wins overlaps, and a raised card answers above its resting place too.
 #[must_use]
@@ -398,6 +413,17 @@ mod tests {
         );
         assert_eq!(layout.seat_at(layout.seats[1].center()), Some(2));
         assert_eq!(layout.seat_at(layout.stock.center()), None);
+    }
+
+    #[test]
+    fn hand_spots_pick_each_card_in_turn() {
+        let layout = SeatLayout::new(Rect::from_min_size(Pos2::ZERO, vec2(900.0, 600.0)), 3);
+
+        let spots = hand_spots(layout.hand, layout.card, 13);
+
+        for (index, &spot) in spots.iter().enumerate() {
+            assert_eq!(layout.hand_card_at(13, spot), Some(index));
+        }
     }
 
     #[test]

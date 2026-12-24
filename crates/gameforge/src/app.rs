@@ -256,7 +256,16 @@ fn game_screen(ui: &mut Ui, active: &mut ActiveGame) -> Option<Navigation> {
     back.then_some(back_to_category)
 }
 
-/// The shared Help window: goal, then each non-empty section of the game's help.
+/// Keyboard controls shared by every game, listed at the end of each Help window.
+const KEYBOARD_HELP: [&str; 4] = [
+    "Arrow keys show a blue highlight and move it between squares, cards or piles.",
+    "Enter or Space acts on the highlighted spot, just like clicking it.",
+    "F does what a right-click does, such as flagging a mine or marking a square empty.",
+    "Tab moves between buttons and Enter presses them; Escape goes back.",
+];
+
+/// The shared Help window: goal, each non-empty section of the game's help, then the
+/// keyboard controls.
 fn help_window(ctx: &egui::Context, info: &GameInfo, open: &mut bool) {
     let help = info.help();
     egui::Window::new(format!("How to play: {}", info.name()))
@@ -279,6 +288,11 @@ fn help_window(ctx: &egui::Context, info: &GameInfo, open: &mut bool) {
                         ui.label(format!("- {line}"));
                     }
                 }
+            }
+            ui.add_space(8.0);
+            ui.heading("Keyboard");
+            for line in KEYBOARD_HELP {
+                ui.label(format!("- {line}"));
             }
         });
 }

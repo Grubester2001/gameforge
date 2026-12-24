@@ -10,6 +10,7 @@ use super::computer::Match;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 140.0;
@@ -20,6 +21,8 @@ const WIN_COLOR: Color32 = Color32::from_rgb(240, 196, 64);
 /// The Tic-Tac-Toe game as hosted by the launcher. The player is X and moves first.
 #[derive(Debug)]
 pub struct TicTacToeGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
     game: Match<TicTacToe>,
     layout: Option<GridLayout>,
 }
@@ -29,6 +32,7 @@ impl TicTacToeGame {
     #[must_use]
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: Match::new(TicTacToe::new(), opponent, seed, TicTacToe::ai_settings),
             layout: None,
         }
@@ -125,14 +129,16 @@ impl Game for TicTacToeGame {
         let area = ui.available_rect_before_wrap();
         let layout = GridLayout::fit(area, 3, 3, MAX_CELL);
         let response = ui.allocate_rect(layout.rect(), Sense::click());
-        if response.clicked()
-            && let Some((x, y)) = response
-                .interact_pointer_pos()
-                .and_then(|p| layout.cell_at(p))
+        if let Some((x, y)) = self
+            .cursor
+            .press(ui, &response, &layout.centers())
+            .map(|press| press.pos)
+            .and_then(|p| layout.cell_at(p))
         {
             self.game.play_human(y * 3 + x);
         }
         self.paint(ui, &layout);
+        self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
 }
@@ -141,6 +147,8 @@ impl Game for TicTacToeGame {
 mod tests {
     use egui_kittest::Harness;
     use gameforge_core::ai::Difficulty;
+
+    use eframe::egui::Key;
 
     use super::*;
 
@@ -209,5 +217,19 @@ mod tests {
 
         assert_eq!(*game.board(), TicTacToe::new());
         assert!(!game.can_undo());
+    }
+
+    #[test]
+    fn arrow_keys_and_enter_place_a_mark() {
+        let mut harness = harness(Opponent::Human);
+        harness.run();
+
+        // The first arrow shows the highlight on the top-left square; then right and down.
+        for key in [Key::ArrowRight, Key::ArrowRight, Key::ArrowDown, Key::Enter] {
+            harness.key_press(key);
+            harness.run();
+        }
+
+        assert_eq!(harness.state().board().squares()[4], Some(Mark::X));
     }
 }

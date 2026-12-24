@@ -8,6 +8,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Full keyboard play: in every game, arrow keys move a blue highlight between the squares,
+  cards, piles or pits you can click, Enter or Space acts on it, and F does a right-click's
+  job (flag a mine, mark a nonogram square empty). A mouse click hides the
+  highlight again. Each Help window now ends with a Keyboard section.
 - A Stats screen (from the home screen) lists each game's played, won, lost and drawn
   counts, win rate, current and best win streak, saved between sessions, with a reset per
   game and a confirmed Reset all. Every game reports how it ended; a result is counted

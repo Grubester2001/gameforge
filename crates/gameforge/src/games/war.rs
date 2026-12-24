@@ -11,6 +11,7 @@ use gameforge_core::war::{Battle, Outcome, Player, War};
 use crate::card_painter::{card_size, paint_card_back, paint_card_face, paint_empty_slot};
 use crate::game::Game;
 use crate::games::Pacer;
+use crate::keyboard::KeyCursor;
 use crate::stats;
 
 /// Widest a card may be drawn, in points.
@@ -72,6 +73,8 @@ impl TableLayout {
 /// The War game as hosted by the launcher.
 #[derive(Debug)]
 pub struct WarGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
     game: War,
     auto_play: bool,
     /// Auto-play speed in rounds per second.
@@ -85,6 +88,7 @@ impl WarGame {
     #[must_use]
     pub fn new(seed: u64) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: War::new(seed),
             auto_play: false,
             speed: DEFAULT_SPEED,
@@ -241,15 +245,17 @@ impl Game for WarGame {
         let area = ui.available_rect_before_wrap();
         let layout = TableLayout::new(area);
         let response = ui.allocate_rect(area, Sense::click());
-        if response.clicked()
-            && response
-                .interact_pointer_pos()
-                .is_some_and(|pos| layout.your_pile.contains(pos))
+        let targets = [layout.your_pile.center()];
+        if self
+            .cursor
+            .press(ui, &response, &targets)
+            .is_some_and(|press| layout.your_pile.contains(press.pos))
         {
             self.play_round();
         }
         self.run_auto_play(ui);
         self.paint(ui, &layout);
+        self.cursor.paint(ui, &targets, layout.your_pile.height());
         self.layout = Some(layout);
     }
 }

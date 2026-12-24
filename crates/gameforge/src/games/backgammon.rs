@@ -13,6 +13,7 @@ use rand::rngs::StdRng;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::keyboard::KeyCursor;
 use crate::stats;
 
 const MAX_CELL: f32 = 46.0;
@@ -104,6 +105,8 @@ struct Marks {
 /// The Backgammon game as hosted by the launcher. The player is White.
 #[derive(Debug)]
 pub struct BackgammonGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
     game: Backgammon,
     opponent: Opponent,
     rng: StdRng,
@@ -122,6 +125,7 @@ impl BackgammonGame {
     pub fn new(seed: u64, opponent: Opponent, cube: bool) -> Self {
         let mut rng = StdRng::seed_from_u64(seed);
         Self {
+            cursor: KeyCursor::default(),
             game: Backgammon::new(cube, &mut rng),
             opponent,
             rng,
@@ -618,14 +622,15 @@ impl Game for BackgammonGame {
 
         let layout = GridLayout::fit(ui.available_rect_before_wrap(), COLUMNS, ROWS, MAX_CELL);
         let response = ui.allocate_rect(layout.rect(), Sense::click());
-        if response.clicked()
-            && let Some(spot) = response
-                .interact_pointer_pos()
-                .and_then(|pos| Self::spot_at(&layout, pos))
+        if let Some(spot) = self
+            .cursor
+            .press(ui, &response, &layout.centers())
+            .and_then(|press| Self::spot_at(&layout, press.pos))
         {
             self.click(spot);
         }
         self.paint(ui, &layout);
+        self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
 }

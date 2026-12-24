@@ -10,6 +10,7 @@ use super::computer::Match;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 70.0;
@@ -26,6 +27,8 @@ const CROWN: Color32 = Color32::from_rgb(240, 196, 64);
 /// The Checkers game as hosted by the launcher. The player is Dark and moves first.
 #[derive(Debug)]
 pub struct CheckersGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
     game: Match<Checkers>,
     selected: Option<u8>,
     last_move: Option<Move>,
@@ -37,6 +40,7 @@ impl CheckersGame {
     #[must_use]
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: Match::new(Checkers::new(), opponent, seed, Checkers::ai_settings),
             selected: None,
             last_move: None,
@@ -211,15 +215,17 @@ impl Game for CheckersGame {
 
         let layout = GridLayout::fit(ui.available_rect_before_wrap(), SIZE, SIZE, MAX_CELL);
         let response = ui.allocate_rect(layout.rect(), Sense::click());
-        if response.clicked()
-            && let Some((x, y)) = response
-                .interact_pointer_pos()
-                .and_then(|pos| layout.cell_at(pos))
+        if let Some((x, y)) = self
+            .cursor
+            .press(ui, &response, &layout.centers())
+            .map(|press| press.pos)
+            .and_then(|pos| layout.cell_at(pos))
             && let Ok(square) = u8::try_from(y * SIZE + x)
         {
             self.click(square);
         }
         self.paint(ui, &layout);
+        self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
 }

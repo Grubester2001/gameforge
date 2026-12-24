@@ -11,6 +11,7 @@ use super::computer::Match;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 80.0;
@@ -42,6 +43,8 @@ fn whole(value: f32, limit: usize) -> Option<usize> {
 /// The Dots and Boxes game as hosted by the launcher. The player is Blue and moves first.
 #[derive(Debug)]
 pub struct DotsAndBoxesGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
     game: Match<DotsAndBoxes>,
     size: u8,
     last_line: Option<usize>,
@@ -55,6 +58,7 @@ impl DotsAndBoxesGame {
     pub fn new(size: u8, seed: u64, opponent: Opponent) -> Self {
         let board = DotsAndBoxes::square(size);
         Self {
+            cursor: KeyCursor::default(),
             size: u8::try_from(board.width()).unwrap_or(MIN_SIZE),
             game: Match::new(board, opponent, seed, DotsAndBoxes::ai_settings),
             last_line: None,
@@ -228,29 +232,30 @@ impl Game for DotsAndBoxesGame {
         let hovered = response
             .hover_pos()
             .and_then(|pos| self.line_near(&layout, pos));
-        if response.clicked()
-            && let Some(line) = response
-                .interact_pointer_pos()
-                .and_then(|pos| self.line_near(&layout, pos))
+        let targets: Vec<Pos2> = (0..board.line_count())
+            .map(|line| line_center(&layout, board, line))
+            .collect();
+        if let Some(line) = self
+            .cursor
+            .press(ui, &response, &targets)
+            .and_then(|press| self.line_near(&layout, press.pos))
         {
             self.draw_line(line);
         }
         self.paint(ui, &layout, hovered);
+        self.cursor.paint(ui, &targets, layout.cell() * 0.5);
         self.layout = Some(layout);
     }
 }
 
-/// The middle of `line` on screen, for tests that click it.
-#[cfg(test)]
+/// The middle of `line` on screen: where the keyboard cursor stops, and where tests click.
 fn line_center(layout: &GridLayout, board: &DotsAndBoxes, line: usize) -> Pos2 {
-    use eframe::egui::Rect;
-
     let [(x1, y1), (x2, y2)] = board.line_ends(line);
     let (a, b) = (
         DotsAndBoxesGame::dot(layout, x1, y1),
         DotsAndBoxesGame::dot(layout, x2, y2),
     );
-    Rect::from_two_pos(a, b).center()
+    a.lerp(b, 0.5)
 }
 
 #[cfg(test)]

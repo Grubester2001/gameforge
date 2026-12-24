@@ -19,8 +19,9 @@ use gameforge_core::random_seed;
 use crate::card_painter::{paint_card_face, paint_empty_slot};
 use crate::game::Game;
 use crate::games::Pacer;
+use crate::keyboard::KeyCursor;
 use crate::seat_table::{
-    HIGHLIGHT, Holding, SeatLayout, hand_card_at, player_count_picker, seat_name,
+    HIGHLIGHT, Holding, SeatLayout, hand_card_at, hand_spots, player_count_picker, seat_name,
 };
 use crate::stats::Outcome;
 
@@ -363,6 +364,8 @@ impl PokerLayout {
 /// A poker game as hosted by the launcher, for any [`Variant`].
 #[derive(Debug)]
 pub struct PokerGame<V> {
+    /// The keyboard highlight on the table.
+    cursor: KeyCursor,
     game: V,
     /// The amount in the raise box.
     raise_to: u32,
@@ -387,6 +390,7 @@ impl<V: Variant> PokerGame<V> {
     #[must_use]
     pub fn new(seed: u64, players: usize) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: V::deal(seed, players),
             raise_to: 0,
             discards: Vec::with_capacity(MAX_DISCARDS),
@@ -680,14 +684,18 @@ impl<V: Variant> Game for PokerGame<V> {
         let area = ui.available_rect_before_wrap();
         let layout = PokerLayout::new(area, self.game.table().players(), V::BOARD_CARDS);
         let response = ui.allocate_rect(area, Sense::click());
-        if response.clicked()
-            && let Some(pos) = response.interact_pointer_pos()
-        {
-            self.handle_click(&layout, pos);
+        let targets = hand_spots(
+            layout.seats.hand,
+            layout.seats.card,
+            self.game.cards(0).len(),
+        );
+        if let Some(press) = self.cursor.press(ui, &response, &targets) {
+            self.handle_click(&layout, press.pos);
         }
         self.run_computers(ui);
         self.refresh_odds();
         self.paint(ui, &layout);
+        self.cursor.paint(ui, &targets, layout.seats.card.x * 0.5);
         self.layout = Some(layout);
     }
 }

@@ -8,8 +8,9 @@ use gameforge_core::random_seed;
 use gameforge_core::spider::{COLUMNS, MoveError, RUNS, Source, Spider, SuitCount};
 
 use crate::card_painter::{paint_card_back, paint_card_face, paint_empty_slot};
-use crate::card_table::{Drag, TableGrid, fan_column, paint_column, paint_solved};
+use crate::card_table::{Drag, TableGrid, column_spots, fan_column, paint_column, paint_solved};
 use crate::game::Game;
+use crate::keyboard::{KeyCursor, Press};
 use crate::stats::Outcome;
 
 /// Horizontal offset between the stacked rows left in the stock, as a fraction of card width.
@@ -86,6 +87,8 @@ impl TableLayout {
 /// The Spider Solitaire game as hosted by the launcher.
 #[derive(Debug)]
 pub struct SpiderGame {
+    /// The keyboard highlight on the table.
+    cursor: KeyCursor,
     game: Spider,
     /// Why the last action was refused, shown in the status bar until the next one.
     refusal: Option<MoveError>,
@@ -98,6 +101,7 @@ impl SpiderGame {
     #[must_use]
     pub fn new(seed: u64, suit_count: SuitCount) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: Spider::new(seed, suit_count),
             refusal: None,
             drag: None,
@@ -109,11 +113,25 @@ impl SpiderGame {
         *self = Self::new(random_seed(), suit_count);
     }
 
+    /// The spots the keyboard cursor visits: the stock and every face-up card.
+    fn targets(&self, layout: &TableLayout) -> Vec<Pos2> {
+        let mut targets = vec![layout.stock.center()];
+        for column in 0..COLUMNS {
+            let face_down = self.game.columns()[column].face_down();
+            targets.extend(column_spots(
+                &layout.column_cards(&self.game, column),
+                face_down,
+            ));
+        }
+        targets
+    }
+
     fn handle_input(
         &mut self,
         response: &egui::Response,
         layout: &TableLayout,
         pointer: Option<Pos2>,
+        press: Option<Press>,
     ) {
         self.drag = Drag::begin(response, |pos| layout.source_at(&self.game, pos)).or(self.drag);
         if response.drag_stopped()
@@ -123,9 +141,7 @@ impl SpiderGame {
         {
             self.refusal = self.game.move_cards(drag.source, target).err();
         }
-        if response.clicked()
-            && let Some(pos) = pointer
-        {
+        if let Some(Press { pos, .. }) = press {
             let on_stock = layout
                 .stock_cards(&self.game)
                 .iter()
@@ -239,8 +255,11 @@ impl Game for SpiderGame {
         let layout = TableLayout::new(area);
         let response = ui.allocate_rect(area, Sense::click_and_drag());
         let pointer = ui.input(|input| input.pointer.latest_pos());
-        self.handle_input(&response, &layout, pointer);
+        let targets = self.targets(&layout);
+        let press = self.cursor.press(ui, &response, &targets);
+        self.handle_input(&response, &layout, pointer, press);
         self.paint(ui, &layout, pointer);
+        self.cursor.paint(ui, &targets, layout.card.x * 0.7);
         self.layout = Some(layout);
     }
 }

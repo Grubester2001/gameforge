@@ -11,7 +11,8 @@ use gameforge_core::random_seed;
 use crate::card_painter::paint_card_face;
 use crate::game::Game;
 use crate::games::Pacer;
-use crate::seat_table::{SeatLayout, player_count_picker, seat_name};
+use crate::keyboard::KeyCursor;
+use crate::seat_table::{SeatLayout, hand_spots, player_count_picker, seat_name};
 use crate::stats::Outcome;
 
 /// Seconds between computer actions, so you can read what happened.
@@ -53,6 +54,8 @@ fn describe(event: &Event) -> String {
 /// The Crazy Eights game as hosted by the launcher.
 #[derive(Debug)]
 pub struct CrazyEightsGame {
+    /// The keyboard highlight on the table.
+    cursor: KeyCursor,
     game: CrazyEights,
     /// The eight you clicked, waiting for you to name a suit.
     pending_eight: Option<usize>,
@@ -66,6 +69,7 @@ impl CrazyEightsGame {
     pub fn new(seed: u64, players: usize) -> Self {
         let players = players.clamp(MIN_PLAYERS, MAX_PLAYERS);
         Self {
+            cursor: KeyCursor::default(),
             // The count was just clamped into range, so dealing cannot fail.
             game: CrazyEights::new(seed, players).expect("player count is within range"),
             pending_eight: None,
@@ -248,13 +252,21 @@ impl Game for CrazyEightsGame {
         let area = ui.available_rect_before_wrap();
         let layout = SeatLayout::new(area, self.game.players());
         let response = ui.allocate_rect(area, Sense::click());
-        if response.clicked()
-            && let Some(pos) = response.interact_pointer_pos()
-        {
-            self.handle_click(&layout, pos);
+        let targets = {
+            let mut spots = vec![layout.stock.center()];
+            spots.extend(hand_spots(
+                layout.hand,
+                layout.card,
+                self.game.hand(0).len(),
+            ));
+            spots
+        };
+        if let Some(press) = self.cursor.press(ui, &response, &targets) {
+            self.handle_click(&layout, press.pos);
         }
         self.run_computers(ui);
         self.paint(ui, &layout);
+        self.cursor.paint(ui, &targets, layout.card.x * 0.5);
         self.layout = Some(layout);
     }
 }

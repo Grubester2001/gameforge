@@ -2,10 +2,11 @@
 
 use std::borrow::Cow;
 
-use eframe::egui::{Color32, CornerRadius, Rect, Sense, Ui, pos2, vec2};
+use eframe::egui::{Color32, CornerRadius, Pos2, Rect, Sense, Ui, pos2, vec2};
 use gameforge_core::hanoi::{Hanoi, PEGS};
 
 use crate::game::Game;
+use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 
 /// Tallest a disk may be drawn, in points.
@@ -76,6 +77,8 @@ impl PegLayout {
 /// The Tower of Hanoi game as hosted by the launcher.
 #[derive(Debug)]
 pub struct HanoiGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
     game: Hanoi,
     /// The peg whose top disk the player has picked up.
     selected: Option<usize>,
@@ -87,6 +90,7 @@ impl HanoiGame {
     #[must_use]
     pub fn new(disks: u8) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: Hanoi::new(disks),
             selected: None,
             layout: None,
@@ -151,10 +155,11 @@ impl Game for HanoiGame {
         let area = ui.available_rect_before_wrap();
         let layout = PegLayout::new(area, self.game.disks());
         let response = ui.allocate_rect(area, Sense::click());
-        if response.clicked()
-            && let Some(peg) = response
-                .interact_pointer_pos()
-                .and_then(|p| layout.peg_at(p.x))
+        let targets: Vec<Pos2> = (0..3).map(|peg| layout.peg_column(peg).center()).collect();
+        if let Some(peg) = self
+            .cursor
+            .press(ui, &response, &targets)
+            .and_then(|press| layout.peg_at(press.pos.x))
         {
             self.click_peg(peg);
         }
@@ -185,6 +190,8 @@ impl Game for HanoiGame {
                 painter.rect_filled(rect, CornerRadius::same(6), color);
             }
         }
+        self.cursor
+            .paint(ui, &targets, layout.peg_column(0).width() * 0.8);
         self.layout = Some(layout);
     }
 }

@@ -11,6 +11,7 @@ use super::computer::Match;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 90.0;
@@ -45,6 +46,8 @@ fn pit_at(column: usize, row: usize) -> Option<(u8, usize)> {
 /// The Mancala game as hosted by the launcher. The player sits South and moves first.
 #[derive(Debug)]
 pub struct MancalaGame {
+    /// The keyboard highlight on the board.
+    cursor: KeyCursor,
     game: Match<Mancala>,
     /// The most recent sowing and who made it, for highlighting and the status line.
     last: Option<(u8, Sowing)>,
@@ -56,6 +59,7 @@ impl MancalaGame {
     #[must_use]
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
+            cursor: KeyCursor::default(),
             game: Match::new(Mancala::new(), opponent, seed, Mancala::ai_settings),
             last: None,
             layout: None,
@@ -253,14 +257,17 @@ impl Game for MancalaGame {
         let response = ui.allocate_rect(layout.rect(), Sense::click());
         let pit_under = |pos: Pos2| layout.cell_at(pos).and_then(|(x, y)| pit_at(x, y));
         let hovered = response.hover_pos().and_then(pit_under);
-        if response.clicked()
-            && let Some((player, pit)) = response.interact_pointer_pos().and_then(pit_under)
+        if let Some((player, pit)) = self
+            .cursor
+            .press(ui, &response, &layout.centers())
+            .and_then(|press| pit_under(press.pos))
             && player == self.board().to_move()
             && let Ok(pit) = u8::try_from(pit)
         {
             self.sow(pit);
         }
         self.paint(ui, &layout, hovered);
+        self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
 }
