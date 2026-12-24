@@ -570,7 +570,10 @@ pub(crate) const MINESWEEPER: HelpContent = HelpContent {
 
 pub(crate) const SUDOKU: HelpContent = HelpContent {
     goal: "Fill the grid so every row, column and 3x3 box contains the digits 1 to 9 once each.",
-    setup: &["The 9x9 grid starts with some digits given. Every puzzle has exactly one solution."],
+    setup: &[
+        "The 9x9 grid starts with some digits given. Every puzzle has exactly one solution.",
+        "Easy gives about 40 digits, Medium 32, Hard 27 and Expert as few as possible.",
+    ],
     how_to_play: &[
         "Choose an empty square and enter a digit.",
         "A digit may not repeat in its row, its column or its 3x3 box.",
@@ -583,7 +586,9 @@ pub(crate) const SUDOKU: HelpContent = HelpContent {
         "Turn on Pencil marks (or press P) to enter notes instead. Hold Shift while typing to \
          switch for one digit.",
         "Digits that repeat in a row, column or box turn red.",
-        "Pick Easy, Medium or Hard above the board for a new puzzle at that level.",
+        "Hint fills the selected square with its answer, or the next empty or wrong square \
+         if the selection is already right.",
+        "Pick Easy, Medium, Hard or Expert above the board for a new puzzle at that level.",
     ],
     scoring: &["The puzzle is solved when every square is filled correctly."],
     tips: &[

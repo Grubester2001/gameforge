@@ -8,7 +8,6 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 
-use crate::ai::Difficulty;
 use crate::entry::EntryGrid;
 
 /// Squares per side.
@@ -19,6 +18,36 @@ pub const SQUARES: usize = SIZE * SIZE;
 const BOX: usize = 3;
 /// Bits 1 to 9 set: every digit possible.
 const ALL_DIGITS: u16 = 0b11_1111_1110;
+
+/// How hard a puzzle is, set by how many digits are given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
+pub enum Level {
+    /// About 40 givens.
+    #[default]
+    Easy,
+    /// About 32 givens.
+    Medium,
+    /// About 27 givens.
+    Hard,
+    /// As few givens as the generator can reach, usually 22 to 26.
+    Expert,
+}
+
+impl Level {
+    /// All levels, easiest first.
+    pub const ALL: [Self; 4] = [Self::Easy, Self::Medium, Self::Hard, Self::Expert];
+
+    /// Display name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Easy => "Easy",
+            Self::Medium => "Medium",
+            Self::Hard => "Hard",
+            Self::Expert => "Expert",
+        }
+    }
+}
 
 /// The box (0 to 8, row by row) holding square `index`.
 const fn box_of(index: usize) -> usize {
@@ -151,13 +180,14 @@ pub fn count_solutions(grid: &[u8; SQUARES], limit: usize) -> usize {
     Solver::new(grid).map_or(0, |mut solver| solver.count_solutions(limit))
 }
 
-/// How many givens a puzzle of `difficulty` aims for. Fewer givens make it harder;
+/// How many givens a puzzle at `level` aims for. Fewer givens make it harder;
 /// generation stops early if no more squares can be emptied.
-const fn target_givens(difficulty: Difficulty) -> usize {
-    match difficulty {
-        Difficulty::Easy => 40,
-        Difficulty::Medium => 32,
-        Difficulty::Hard => 24,
+const fn target_givens(level: Level) -> usize {
+    match level {
+        Level::Easy => 40,
+        Level::Medium => 32,
+        Level::Hard => 27,
+        Level::Expert => 22,
     }
 }
 
@@ -165,10 +195,10 @@ const fn target_givens(difficulty: Difficulty) -> usize {
 ///
 /// # Arguments
 ///
-/// * `difficulty` - Sets how many squares are given.
+/// * `level` - Sets how many squares are given.
 /// * `seed` - The same seed always makes the same puzzle.
 #[must_use]
-pub fn generate(difficulty: Difficulty, seed: u64) -> ([u8; SQUARES], [u8; SQUARES]) {
+pub fn generate(level: Level, seed: u64) -> ([u8; SQUARES], [u8; SQUARES]) {
     let mut rng = StdRng::seed_from_u64(seed);
     let mut solver = Solver::empty();
     let filled = solver.fill_random(&mut rng);
@@ -181,7 +211,7 @@ pub fn generate(difficulty: Difficulty, seed: u64) -> ([u8; SQUARES], [u8; SQUAR
     let mut pairs: Vec<usize> = (0..=SQUARES / 2).collect();
     pairs.shuffle(&mut rng);
     for index in pairs {
-        if givens <= target_givens(difficulty) {
+        if givens <= target_givens(level) {
             break;
         }
         let mirror = SQUARES - 1 - index;
@@ -200,25 +230,25 @@ pub fn generate(difficulty: Difficulty, seed: u64) -> ([u8; SQUARES], [u8; SQUAR
 /// A Sudoku game: a generated puzzle and the player's entries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sudoku {
-    difficulty: Difficulty,
+    level: Level,
     grid: EntryGrid,
 }
 
 impl Sudoku {
-    /// Start a new puzzle of `difficulty`, chosen by `seed`.
+    /// Start a new puzzle of `level`, chosen by `seed`.
     #[must_use]
-    pub fn new(difficulty: Difficulty, seed: u64) -> Self {
-        let (puzzle, solution) = generate(difficulty, seed);
+    pub fn new(level: Level, seed: u64) -> Self {
+        let (puzzle, solution) = generate(level, seed);
         Self {
-            difficulty,
+            level,
             grid: EntryGrid::new(SIZE, Some((BOX, BOX)), puzzle.to_vec(), solution.to_vec()),
         }
     }
 
-    /// The difficulty this puzzle was made at.
+    /// The level this puzzle was made at.
     #[must_use]
-    pub fn difficulty(&self) -> Difficulty {
-        self.difficulty
+    pub fn level(&self) -> Level {
+        self.level
     }
 
     /// The squares, givens and pencil marks.
@@ -264,8 +294,8 @@ mod tests {
 
     #[test]
     fn generated_puzzles_have_one_solution_matching_the_answer() {
-        for (seed, difficulty) in (0..6).zip(Difficulty::ALL.into_iter().cycle()) {
-            let (puzzle, solution) = generate(difficulty, seed);
+        for (seed, level) in (0..6).zip(Level::ALL.into_iter().cycle()) {
+            let (puzzle, solution) = generate(level, seed);
 
             assert_valid_solution(&solution);
             assert_eq!(count_solutions(&puzzle, 2), 1);
@@ -276,27 +306,27 @@ mod tests {
     }
 
     #[test]
-    fn harder_puzzles_give_fewer_digits() {
-        let givens = |difficulty| {
-            let (puzzle, _) = generate(difficulty, 7);
+    fn expert_puzzles_give_fewer_digits_than_easy() {
+        let givens = |level| {
+            let (puzzle, _) = generate(level, 7);
             puzzle.iter().filter(|&&digit| digit != 0).count()
         };
 
-        let easy = givens(Difficulty::Easy);
-        let hard = givens(Difficulty::Hard);
+        let easy = givens(Level::Easy);
+        let hard = givens(Level::Expert);
 
-        assert!(easy <= target_givens(Difficulty::Easy) + 1);
+        assert!(easy <= target_givens(Level::Easy) + 1);
         assert!(hard < easy, "hard {hard}, easy {easy}");
     }
 
     #[test]
     fn puzzles_are_symmetric_and_reproducible() {
-        let (puzzle, _) = generate(Difficulty::Medium, 11);
+        let (puzzle, _) = generate(Level::Medium, 11);
 
         for index in 0..SQUARES {
             assert_eq!(puzzle[index] == 0, puzzle[SQUARES - 1 - index] == 0);
         }
-        assert_eq!(generate(Difficulty::Medium, 11).0, puzzle);
+        assert_eq!(generate(Level::Medium, 11).0, puzzle);
     }
 
     #[test]
@@ -323,9 +353,9 @@ mod tests {
 
     #[test]
     fn new_game_starts_unsolved_with_the_givens() {
-        let game = Sudoku::new(Difficulty::Easy, 3);
+        let game = Sudoku::new(Level::Easy, 3);
 
-        assert_eq!(game.difficulty(), Difficulty::Easy);
+        assert_eq!(game.level(), Level::Easy);
         assert!(!game.grid().is_solved());
         assert_eq!(
             game.grid().filled(),

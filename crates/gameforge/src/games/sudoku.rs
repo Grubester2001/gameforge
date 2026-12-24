@@ -1,11 +1,10 @@
-//! Sudoku board: difficulty picker on top of the shared number-entry board.
+//! Sudoku board: level picker on top of the shared number-entry board.
 
 use std::borrow::Cow;
 
-use eframe::egui::Ui;
-use gameforge_core::ai::Difficulty;
+use eframe::egui::{self, Ui};
 use gameforge_core::random_seed;
-use gameforge_core::sudoku::{SQUARES, Sudoku};
+use gameforge_core::sudoku::{Level, SQUARES, Sudoku};
 
 use crate::game::Game;
 use crate::games::entry_board::EntryBoard;
@@ -15,22 +14,25 @@ use crate::games::entry_board::EntryBoard;
 pub struct SudokuGame {
     puzzle: Sudoku,
     board: EntryBoard,
+    /// Hints used on this puzzle.
+    hints: u32,
 }
 
 impl SudokuGame {
-    /// Start a puzzle of `difficulty`, chosen by `seed`.
+    /// Start a puzzle of `level`, chosen by `seed`.
     #[must_use]
-    pub fn new(difficulty: Difficulty, seed: u64) -> Self {
+    pub fn new(level: Level, seed: u64) -> Self {
         Self {
-            puzzle: Sudoku::new(difficulty, seed),
+            puzzle: Sudoku::new(level, seed),
             board: EntryBoard::default(),
+            hints: 0,
         }
     }
 }
 
 impl Game for SudokuGame {
     fn new_game(&mut self) {
-        *self = Self::new(self.puzzle.difficulty(), random_seed());
+        *self = Self::new(self.puzzle.level(), random_seed());
     }
 
     fn can_undo(&self) -> bool {
@@ -43,12 +45,17 @@ impl Game for SudokuGame {
 
     fn status(&self) -> Cow<'_, str> {
         let grid = self.puzzle.grid();
-        let difficulty = self.puzzle.difficulty().name();
+        let level = self.puzzle.level().name();
+        let hints = match self.hints {
+            0 => String::new(),
+            1 => ", 1 hint".to_owned(),
+            count => format!(", {count} hints"),
+        };
         Cow::Owned(if grid.is_solved() {
-            format!("{difficulty} puzzle solved!")
+            format!("{level} puzzle solved{hints}!")
         } else {
             format!(
-                "{difficulty}: {} of {SQUARES} squares filled",
+                "{level}: {} of {SQUARES} squares filled{hints}",
                 grid.filled()
             )
         })
@@ -56,10 +63,22 @@ impl Game for SudokuGame {
 
     fn ui(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            for difficulty in Difficulty::ALL {
-                let selected = self.puzzle.difficulty() == difficulty;
-                if ui.selectable_label(selected, difficulty.name()).clicked() && !selected {
-                    *self = Self::new(difficulty, random_seed());
+            for level in Level::ALL {
+                let selected = self.puzzle.level() == level;
+                if ui.selectable_label(selected, level.name()).clicked() && !selected {
+                    *self = Self::new(level, random_seed());
+                }
+            }
+            ui.separator();
+            let solved = self.puzzle.grid().is_solved();
+            let hint = ui.add_enabled(!solved, egui::Button::new("Hint"));
+            if hint
+                .on_hover_text("Fill the selected square, or the next one, with its answer")
+                .clicked()
+            {
+                let selected = self.board.selected();
+                if self.puzzle.grid_mut().hint(selected).is_some() {
+                    self.hints += 1;
                 }
             }
         });
@@ -79,7 +98,7 @@ mod tests {
     fn harness() -> Harness<'static, SudokuGame> {
         let mut harness = Harness::builder().with_size([700.0, 700.0]).build_ui_state(
             |ui, game: &mut SudokuGame| game.ui(ui),
-            SudokuGame::new(Difficulty::Easy, 5),
+            SudokuGame::new(Level::Easy, 5),
         );
         harness.run();
         harness
@@ -153,6 +172,22 @@ mod tests {
 
         assert_eq!(harness.state().board.selected(), Some(index));
         assert_eq!(harness.state().puzzle.grid().value(index), None);
+    }
+
+    #[test]
+    fn hint_fills_the_selected_square_and_counts() {
+        let mut harness = harness();
+        let index = first_empty(harness.state());
+        click_square(&mut harness, index);
+
+        harness.get_by_label("Hint").click();
+        harness.run();
+
+        let state = harness.state();
+        let grid = state.puzzle.grid();
+        assert_eq!(grid.value(index), Some(grid.solution(index)));
+        assert_eq!(state.hints, 1);
+        assert!(state.status().ends_with("1 hint"));
     }
 
     #[test]

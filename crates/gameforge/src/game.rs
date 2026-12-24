@@ -3,10 +3,10 @@
 use std::borrow::Cow;
 
 use eframe::egui;
-use gameforge_core::ai::Difficulty;
 use gameforge_core::hanoi::Hanoi;
 use gameforge_core::klondike::DrawMode;
 use gameforge_core::minesweeper::BoardConfig;
+use gameforge_core::sudoku::Level;
 use gameforge_core::{GameId, GameInfo, random_seed};
 
 use crate::games::Opponent;
@@ -59,7 +59,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::Klondike => Box::new(KlondikeGame::new(random_seed(), DrawMode::One)),
         GameId::Minesweeper => Box::new(MinesweeperGame::new(random_seed(), BoardConfig::BEGINNER)),
         GameId::TicTacToe => Box::new(TicTacToeGame::new(random_seed(), Opponent::default())),
-        GameId::Sudoku => Box::new(SudokuGame::new(Difficulty::Easy, random_seed())),
+        GameId::Sudoku => Box::new(SudokuGame::new(Level::Easy, random_seed())),
         GameId::LightsOut => Box::new(LightsOutGame::new(random_seed())),
         GameId::FifteenPuzzle => Box::new(SlidingGame::new(4, random_seed())),
         GameId::TowerOfHanoi => Box::new(HanoiGame::new(Hanoi::MIN_DISKS)),

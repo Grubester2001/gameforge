@@ -3,10 +3,9 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use gameforge_core::ai::Difficulty;
 use gameforge_core::cards::{Card, Deck};
 use gameforge_core::poker::evaluate;
-use gameforge_core::sudoku;
+use gameforge_core::sudoku::{self, Level};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
@@ -42,10 +41,10 @@ fn benchmarks(criterion: &mut Criterion) {
     });
 
     let mut seed = 0;
-    criterion.bench_function("generate hard sudoku", |bencher| {
+    criterion.bench_function("generate expert sudoku", |bencher| {
         bencher.iter(|| {
             seed += 1;
-            black_box(sudoku::generate(Difficulty::Hard, black_box(seed)))
+            black_box(sudoku::generate(Level::Expert, black_box(seed)))
         });
     });
 }

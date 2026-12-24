@@ -46,8 +46,8 @@ pub struct EntryBoard {
 
 impl EntryBoard {
     /// The selected square, if any.
-    #[cfg(test)]
-    pub(crate) fn selected(&self) -> Option<usize> {
+    #[must_use]
+    pub fn selected(&self) -> Option<usize> {
         self.selected
     }
 

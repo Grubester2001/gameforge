@@ -191,6 +191,26 @@ impl EntryGrid {
         Ok(())
     }
 
+    /// Fill one square with its solution digit, as a hint. Undo takes it back.
+    ///
+    /// # Arguments
+    ///
+    /// * `preferred` - The square to fill if it is empty or wrong (usually the selection);
+    ///   otherwise the first such square is filled.
+    ///
+    /// # Returns
+    ///
+    /// The square filled, or `None` when the grid is already solved.
+    pub fn hint(&mut self, preferred: Option<usize>) -> Option<usize> {
+        let needs_hint = |index: usize| self.values[index] != self.solution[index];
+        let index = preferred
+            .filter(|&index| index < self.values.len() && needs_hint(index))
+            .or_else(|| (0..self.values.len()).find(|&index| needs_hint(index)))?;
+        self.record(index);
+        self.values[index] = self.solution[index];
+        Some(index)
+    }
+
     /// Whether square `index` and the square at `other` share a row, column or box.
     #[must_use]
     pub fn are_peers(&self, index: usize, other: usize) -> bool {
@@ -315,6 +335,28 @@ mod tests {
         grid.undo();
         assert!(!grid.can_undo());
         assert_eq!(grid.marks(1), 0);
+    }
+
+    #[test]
+    fn hint_fills_the_preferred_square_or_the_first_unsolved_one() {
+        let mut grid = small_grid();
+        grid.set(1, 3).expect("legal edit"); // wrong: the solution is 2
+
+        assert_eq!(grid.hint(Some(1)), Some(1));
+        assert_eq!(grid.value(1), Some(2));
+        // Square 0 is given and correct, so the first unsolved square is used.
+        assert_eq!(grid.hint(Some(0)), Some(2));
+        assert_eq!(grid.value(2), Some(3));
+        grid.undo();
+        assert_eq!(grid.value(2), None);
+    }
+
+    #[test]
+    fn hint_on_a_solved_grid_does_nothing() {
+        let mut grid = EntryGrid::new(1, None, vec![1], vec![1]);
+
+        assert_eq!(grid.hint(None), None);
+        assert!(!grid.can_undo());
     }
 
     #[test]
