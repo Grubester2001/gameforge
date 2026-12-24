@@ -1,4 +1,5 @@
-//! Benchmarks for the game engines: shuffling, poker hand evaluation and puzzle generation.
+//! Benchmarks for the game engines: shuffling, poker hand evaluation and odds, and puzzle
+//! generation.
 
 use std::hint::black_box;
 
@@ -7,7 +8,7 @@ use gameforge_core::backgammon::Board;
 use gameforge_core::cards::{Card, Deck};
 use gameforge_core::chess::Position;
 use gameforge_core::math_sudoku::MathSudoku;
-use gameforge_core::poker::evaluate;
+use gameforge_core::poker::{Spot, equity, evaluate};
 use gameforge_core::sudoku::{self, Level};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
@@ -41,6 +42,17 @@ fn benchmarks(criterion: &mut Criterion) {
                 black_box(evaluate(black_box(hand)).expect("seven cards"));
             }
         });
+    });
+
+    let hole = [hands[0][0], hands[0][1]];
+    let preflop = Spot {
+        hole: &hole,
+        board: &[],
+        board_size: 5,
+        opponents: 3,
+    };
+    criterion.bench_function("hold'em equity, 20000 deals vs 3 (parallel)", |bencher| {
+        bencher.iter(|| black_box(equity(black_box(preflop), 20_000, 1).expect("valid spot")));
     });
 
     let mut seed = 0;

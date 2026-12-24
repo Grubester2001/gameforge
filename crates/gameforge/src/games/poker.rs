@@ -1,0 +1,864 @@
+//! Poker tables for Five-Card Draw and Texas Hold 'em: computer seats across the top, the
+//! board and pot in the middle beside the commentary, your cards along the bottom, and the
+//! betting buttons above the table.
+//!
+//! Both variants share one table, [`PokerGame`], which works with any type implementing
+//! [`Variant`].
+
+use std::borrow::Cow;
+
+use eframe::egui::{Align2, DragValue, Pos2, Rect, Sense, Ui, vec2};
+use gameforge_core::betting::{Action, Event, Forced, Options};
+use gameforge_core::cards::Card;
+use gameforge_core::draw_poker::{self, DrawPoker, MAX_DISCARDS, Round};
+use gameforge_core::holdem::{self, HoldEm, Street};
+use gameforge_core::poker::{HandCategory, HandValue, evaluate};
+use gameforge_core::poker_table::{PlayError, PokerTable};
+use gameforge_core::random_seed;
+
+use crate::card_painter::{paint_card_face, paint_empty_slot};
+use crate::game::Game;
+use crate::games::Pacer;
+use crate::seat_table::{
+    HIGHLIGHT, Holding, SeatLayout, hand_card_at, player_count_picker, seat_name,
+};
+
+/// Seconds between computer actions, so you can follow the betting.
+const COMPUTER_DELAY: f64 = 0.9;
+/// Deals simulated for your chance of winning: about 0.5% error, in well under a millisecond.
+const ODDS_SAMPLES: u32 = 20_000;
+
+/// The rules a poker table plays by.
+///
+/// A trait is Rust's version of an interface (like a Python `Protocol`): [`PokerGame`] works
+/// with any type that provides these items, and the compiler checks it at build time.
+pub trait Variant: std::fmt::Debug {
+    /// Fewest seats.
+    const MIN_PLAYERS: usize;
+    /// Most seats.
+    const MAX_PLAYERS: usize;
+    /// Community cards at the end of a hand (0 when there are none).
+    const BOARD_CARDS: usize;
+
+    /// Start a game for `players` seats, clamped to the allowed range.
+    fn deal(seed: u64, players: usize) -> Self;
+    /// Chips, the button, the showdown and the commentary.
+    fn table(&self) -> &PokerTable;
+    /// Bet for the seat due to act.
+    ///
+    /// # Errors
+    ///
+    /// Returns the rule the action broke.
+    fn act(&mut self, action: Action) -> Result<(), PlayError>;
+    /// Start the next hand.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the next hand cannot start yet.
+    fn next_hand(&mut self) -> Result<(), PlayError>;
+    /// `seat`'s own cards.
+    fn cards(&self, seat: usize) -> &[Card];
+    /// Community cards dealt so far.
+    fn board(&self) -> &[Card];
+    /// The seat due to swap cards, if the variant has a draw and it is under way.
+    fn drawer(&self) -> Option<usize>;
+    /// Swap the cards at `discards` for the seat due to draw.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the draw was refused.
+    fn draw(&mut self, discards: &[usize]) -> Result<(), PlayError>;
+    /// Let the computer due to bet or draw take its turn.
+    fn computer_step(&mut self);
+    /// Name of the current part of the hand, such as "Flop".
+    fn stage(&self) -> &'static str;
+    /// Your best hand so far, once it means something.
+    fn your_hand(&self) -> Option<HandCategory>;
+    /// Your chance of winning, if the variant shows it and you are still in.
+    fn odds(&self) -> Option<f64>;
+}
+
+impl Variant for HoldEm {
+    const MIN_PLAYERS: usize = holdem::MIN_PLAYERS;
+    const MAX_PLAYERS: usize = holdem::MAX_PLAYERS;
+    const BOARD_CARDS: usize = 5;
+
+    fn deal(seed: u64, players: usize) -> Self {
+        let players = players.clamp(Self::MIN_PLAYERS, Self::MAX_PLAYERS);
+        Self::new(seed, players).expect("player count is within range")
+    }
+
+    fn table(&self) -> &PokerTable {
+        Self::table(self)
+    }
+
+    fn act(&mut self, action: Action) -> Result<(), PlayError> {
+        Self::act(self, action)
+    }
+
+    fn next_hand(&mut self) -> Result<(), PlayError> {
+        Self::next_hand(self)
+    }
+
+    fn cards(&self, seat: usize) -> &[Card] {
+        self.hole(seat)
+    }
+
+    fn board(&self) -> &[Card] {
+        Self::board(self)
+    }
+
+    fn drawer(&self) -> Option<usize> {
+        None
+    }
+
+    fn draw(&mut self, _discards: &[usize]) -> Result<(), PlayError> {
+        Err(PlayError::WrongPhase)
+    }
+
+    fn computer_step(&mut self) {
+        if let Some(action) = self.computer_action() {
+            // The computer only chooses legal actions.
+            let _ = Self::act(self, action);
+        }
+    }
+
+    fn stage(&self) -> &'static str {
+        match self.street() {
+            Street::PreFlop => "Pre-flop",
+            Street::Flop => "Flop",
+            Street::Turn => "Turn",
+            Street::River => "River",
+            Street::HandOver => "Showdown",
+        }
+    }
+
+    fn your_hand(&self) -> Option<HandCategory> {
+        // Before the flop two cards cannot make a five-card hand, so this gives `None`.
+        let [first, second] = *self.hole(0);
+        let board = Self::board(self);
+        let mut cards = [first; 7];
+        cards[1] = second;
+        cards[2..2 + board.len()].copy_from_slice(board);
+        evaluate(&cards[..2 + board.len()])
+            .ok()
+            .map(HandValue::category)
+    }
+
+    fn odds(&self) -> Option<f64> {
+        let table = Self::table(self);
+        if table.is_hand_over() || table.betting().has_folded(0) {
+            return None;
+        }
+        self.equity(0, ODDS_SAMPLES).ok()
+    }
+}
+
+impl Variant for DrawPoker {
+    const MIN_PLAYERS: usize = draw_poker::MIN_PLAYERS;
+    const MAX_PLAYERS: usize = draw_poker::MAX_PLAYERS;
+    const BOARD_CARDS: usize = 0;
+
+    fn deal(seed: u64, players: usize) -> Self {
+        let players = players.clamp(Self::MIN_PLAYERS, Self::MAX_PLAYERS);
+        Self::new(seed, players).expect("player count is within range")
+    }
+
+    fn table(&self) -> &PokerTable {
+        Self::table(self)
+    }
+
+    fn act(&mut self, action: Action) -> Result<(), PlayError> {
+        Self::act(self, action)
+    }
+
+    fn next_hand(&mut self) -> Result<(), PlayError> {
+        Self::next_hand(self)
+    }
+
+    fn cards(&self, seat: usize) -> &[Card] {
+        self.hand(seat)
+    }
+
+    fn board(&self) -> &[Card] {
+        &[]
+    }
+
+    fn drawer(&self) -> Option<usize> {
+        Self::drawer(self)
+    }
+
+    fn draw(&mut self, discards: &[usize]) -> Result<(), PlayError> {
+        Self::draw(self, discards)
+    }
+
+    fn computer_step(&mut self) {
+        // The computer only chooses legal discards and bets.
+        if let Some(discards) = self.computer_discards() {
+            let _ = Self::draw(self, &discards);
+        } else if let Some(action) = self.computer_action() {
+            let _ = Self::act(self, action);
+        }
+    }
+
+    fn stage(&self) -> &'static str {
+        match self.round() {
+            Round::FirstBet => "Betting before the draw",
+            Round::Draw => "Draw",
+            Round::SecondBet => "Betting after the draw",
+            Round::HandOver => "Showdown",
+        }
+    }
+
+    fn your_hand(&self) -> Option<HandCategory> {
+        self.value(0).ok().map(HandValue::category)
+    }
+
+    fn odds(&self) -> Option<f64> {
+        None
+    }
+}
+
+/// "You fold" or "Computer 2 folds": the sentence with the verb agreeing with the seat.
+fn says(seat: usize, you: &str, they: &str) -> String {
+    if seat == 0 {
+        format!("You {you}")
+    } else {
+        format!("{} {they}", seat_name(seat))
+    }
+}
+
+/// One line of commentary for `event`.
+fn describe(event: &Event) -> String {
+    match *event {
+        Event::Antes(amount) => format!("Everyone antes {amount}"),
+        Event::Posted {
+            seat,
+            blind,
+            amount,
+        } => {
+            let blind = match blind {
+                Forced::SmallBlind => "small",
+                Forced::BigBlind => "big",
+            };
+            let text = format!("the {blind} blind of {amount}");
+            says(seat, &format!("post {text}"), &format!("posts {text}"))
+        }
+        Event::Acted {
+            seat,
+            action,
+            amount,
+            all_in,
+        } => {
+            let (you, they) = match action {
+                Action::Fold => (Cow::Borrowed("fold"), Cow::Borrowed("folds")),
+                Action::Check => (Cow::Borrowed("check"), Cow::Borrowed("checks")),
+                Action::Call => (
+                    Cow::Owned(format!("call {amount}")),
+                    Cow::Owned(format!("calls {amount}")),
+                ),
+                Action::RaiseTo(total) => (
+                    Cow::Owned(format!("raise to {total}")),
+                    Cow::Owned(format!("raises to {total}")),
+                ),
+            };
+            let suffix = if all_in { " and are all in" } else { "" };
+            let they_suffix = if all_in { " and is all in" } else { "" };
+            says(
+                seat,
+                &format!("{you}{suffix}"),
+                &format!("{they}{they_suffix}"),
+            )
+        }
+        Event::Drew { seat, count: 0 } => says(seat, "stand pat", "stands pat"),
+        Event::Drew { seat, count } => {
+            let cards = if count == 1 { "card" } else { "cards" };
+            says(
+                seat,
+                &format!("draw {count} {cards}"),
+                &format!("draws {count} {cards}"),
+            )
+        }
+        Event::Dealt(street) => format!("The {street} is dealt"),
+        Event::Won { seat, amount, hand } => {
+            let how = hand.map_or(Cow::Borrowed(""), |category| {
+                Cow::Owned(format!(" with {}", category.name().to_lowercase()))
+            });
+            says(
+                seat,
+                &format!("win {amount}{how}"),
+                &format!("wins {amount}{how}"),
+            )
+        }
+    }
+}
+
+/// A seat's chips and state in this hand, such as "970, bet 20" or "folded".
+fn seat_status(table: &PokerTable, seat: usize) -> String {
+    let betting = table.betting();
+    let stack = betting.stack(seat);
+    if let Some(value) = table.shown(seat) {
+        return format!("{stack}: {}", value.category().name());
+    }
+    if betting.has_folded(seat) {
+        // Seats with no chips sit out folded.
+        return if stack == 0 {
+            String::from("out")
+        } else {
+            format!("{stack}, folded")
+        };
+    }
+    match betting.bet(seat) {
+        0 if betting.is_all_in(seat) => String::from("all in"),
+        0 => stack.to_string(),
+        bet if betting.is_all_in(seat) => format!("all in, bet {bet}"),
+        bet => format!("{stack}, bet {bet}"),
+    }
+}
+
+/// A seat's name with "(D)" when it holds the dealer button.
+fn seat_title(table: &PokerTable, seat: usize) -> String {
+    if table.dealer() == seat {
+        format!("{} (D)", seat_name(seat))
+    } else {
+        seat_name(seat).into_owned()
+    }
+}
+
+/// Where the board, pot and commentary go, on top of the shared seat layout.
+#[derive(Debug, Clone, PartialEq)]
+struct PokerLayout {
+    seats: SeatLayout,
+    /// One slot per community card.
+    board: Vec<Rect>,
+    /// Where the pot is written.
+    pot: Pos2,
+}
+
+impl PokerLayout {
+    fn new(area: Rect, players: usize, board_cards: usize) -> Self {
+        let mut seats = SeatLayout::new(area, players);
+        let card = seats.card;
+        // Leave a line under the seat panels for each seat's chips and bet.
+        let top = seats.stock.top() + seats.font().size * 1.4;
+        let board: Vec<Rect> = (0..board_cards)
+            .map(|index| {
+                #[allow(clippy::cast_precision_loss)] // at most five cards
+                let left = seats.stock.left() + index as f32 * card.x * 1.1;
+                Rect::from_min_size(Pos2::new(left, top), card)
+            })
+            .collect();
+        let pot = board
+            .first()
+            .map_or(Pos2::new(seats.stock.left(), top), |first| {
+                first.left_bottom() + vec2(0.0, 4.0)
+            });
+        let board_right = board.last().map_or(pot.x + card.x * 1.5, Rect::right);
+        seats.log.min = Pos2::new(board_right + card.x * 0.5, top);
+        Self { seats, board, pot }
+    }
+}
+
+/// A poker game as hosted by the launcher, for any [`Variant`].
+#[derive(Debug)]
+pub struct PokerGame<V> {
+    game: V,
+    /// The amount in the raise box.
+    raise_to: u32,
+    /// Positions in your hand chosen to swap in the draw.
+    discards: Vec<usize>,
+    /// Why your last action was refused, until the next one.
+    refusal: Option<PlayError>,
+    /// Your chance of winning, with the hand number and event count it was worked out for.
+    odds: Option<((u64, usize), Option<f64>)>,
+    pacer: Pacer,
+    layout: Option<PokerLayout>,
+}
+
+/// Texas Hold 'em at the poker table.
+pub type HoldEmGame = PokerGame<HoldEm>;
+
+/// Five-Card Draw at the poker table.
+pub type DrawPokerGame = PokerGame<DrawPoker>;
+
+impl<V: Variant> PokerGame<V> {
+    /// Start a game for `players` seats (you plus computers), clamped to the variant's range.
+    #[must_use]
+    pub fn new(seed: u64, players: usize) -> Self {
+        Self {
+            game: V::deal(seed, players),
+            raise_to: 0,
+            discards: Vec::with_capacity(MAX_DISCARDS),
+            refusal: None,
+            odds: None,
+            pacer: Pacer::default(),
+            layout: None,
+        }
+    }
+
+    /// The seat due to bet or draw, or `None` between hands.
+    fn due(&self) -> Option<usize> {
+        self.game.drawer().or_else(|| self.game.table().current())
+    }
+
+    /// Your betting options when it is your turn to bet.
+    fn your_options(&self) -> Option<Options> {
+        let table = self.game.table();
+        (table.current() == Some(0))
+            .then(|| table.options())
+            .flatten()
+    }
+
+    fn act(&mut self, action: Action) {
+        self.refusal = self.game.act(action).err();
+    }
+
+    fn draw(&mut self) {
+        self.refusal = self.game.draw(&self.discards).err();
+        self.discards.clear();
+    }
+
+    fn controls(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            let players = self.game.table().players();
+            let picked = player_count_picker(ui, players, V::MIN_PLAYERS..=V::MAX_PLAYERS);
+            if let Some(players) = picked {
+                *self = Self::new(random_seed(), players);
+            }
+        });
+        ui.horizontal(|ui| {
+            let table = self.game.table();
+            if table.is_hand_over() && !table.is_game_over() && ui.button("Next hand").clicked() {
+                self.refusal = self.game.next_hand().err();
+            }
+            if let Some(options) = self.your_options() {
+                self.bet_buttons(ui, options);
+            }
+            if self.game.drawer() == Some(0) {
+                let label = match self.discards.len() {
+                    0 => Cow::Borrowed("Stand pat"),
+                    count => Cow::Owned(format!("Draw {count}")),
+                };
+                if ui.button(label).clicked() {
+                    self.draw();
+                }
+            }
+        });
+        ui.separator();
+    }
+
+    fn bet_buttons(&mut self, ui: &mut Ui, options: Options) {
+        if ui.button("Fold").clicked() {
+            self.act(Action::Fold);
+        }
+        let call = match options.to_call {
+            0 => Cow::Borrowed("Check"),
+            chips => Cow::Owned(format!("Call {chips}")),
+        };
+        if ui.button(call).clicked() {
+            self.act(if options.to_call == 0 {
+                Action::Check
+            } else {
+                Action::Call
+            });
+        }
+        let Some(min) = options.min_raise_to else {
+            return;
+        };
+        let max = options.max_raise_to;
+        self.raise_to = self.raise_to.clamp(min, max);
+        let word = if self.game.table().betting().bet(0) + options.to_call == 0 {
+            "Bet"
+        } else {
+            "Raise"
+        };
+        ui.separator();
+        // The label names the box for screen readers and tests.
+        let label = ui.label("Amount").id;
+        ui.add(
+            DragValue::new(&mut self.raise_to)
+                .range(min..=max)
+                .speed(f64::from(self.game.table().betting().big_blind())),
+        )
+        .labelled_by(label);
+        if ui.button(word).clicked() {
+            self.act(Action::RaiseTo(self.raise_to));
+        }
+        if ui.button(format!("All in ({max})")).clicked() {
+            self.act(Action::RaiseTo(max));
+        }
+    }
+
+    fn handle_click(&mut self, layout: &PokerLayout, pos: Pos2) {
+        if self.game.drawer() != Some(0) {
+            return;
+        }
+        let seats = &layout.seats;
+        let count = self.game.cards(0).len();
+        let Some(index) = hand_card_at(seats.hand, seats.card, count, pos) else {
+            return;
+        };
+        if let Some(position) = self.discards.iter().position(|&chosen| chosen == index) {
+            self.discards.remove(position);
+        } else if self.discards.len() < MAX_DISCARDS {
+            self.discards.push(index);
+        }
+    }
+
+    fn run_computers(&mut self, ui: &Ui) {
+        match self.due() {
+            Some(seat) if seat != 0 => {
+                if self.pacer.ready(ui, COMPUTER_DELAY) {
+                    self.game.computer_step();
+                }
+            }
+            _ => self.pacer.hold(ui),
+        }
+    }
+
+    /// Work out your chance of winning again only when something has happened.
+    fn refresh_odds(&mut self) {
+        let table = self.game.table();
+        let key = (table.hand_number(), table.events().len());
+        if self.odds.is_none_or(|(cached, _)| cached != key) {
+            self.odds = Some((key, self.game.odds()));
+        }
+    }
+
+    fn paint(&self, ui: &Ui, layout: &PokerLayout) {
+        let table = self.game.table();
+        let seats = &layout.seats;
+        let painter = ui.painter();
+        let due = self.due();
+        let hand_over = table.is_hand_over();
+        for seat in 1..table.players() {
+            let cards = self.game.cards(seat);
+            let holding = if table.shown(seat).is_some() {
+                Holding::FaceUp(cards)
+            } else if table.betting().has_folded(seat) {
+                Holding::FaceDown(0)
+            } else {
+                Holding::FaceDown(cards.len())
+            };
+            let title = seat_title(table, seat);
+            seats.paint_seat(ui, seat, &title, holding, due == Some(seat));
+            if let Some(rect) = seats.seats.get(seat - 1) {
+                let color = if due == Some(seat) {
+                    HIGHLIGHT
+                } else {
+                    ui.visuals().text_color()
+                };
+                painter.text(
+                    rect.center_bottom() + vec2(0.0, 2.0),
+                    Align2::CENTER_TOP,
+                    seat_status(table, seat),
+                    seats.font(),
+                    color,
+                );
+            }
+        }
+
+        let board = self.game.board();
+        for (index, &slot) in layout.board.iter().enumerate() {
+            match board.get(index) {
+                Some(&card) => paint_card_face(painter, slot, card),
+                None => paint_empty_slot(painter, slot, ui.visuals().weak_text_color()),
+            }
+        }
+        let pots = table.betting().pots().len();
+        let pot = match (hand_over, pots) {
+            (true, _) => format!("Hand {}", table.hand_number()),
+            (false, 0 | 1) => format!("Pot: {}", table.pot()),
+            (false, count) => format!("Pot: {} ({} side pots)", table.pot(), count - 1),
+        };
+        painter.text(
+            layout.pot,
+            Align2::LEFT_TOP,
+            pot,
+            seats.font(),
+            ui.visuals().text_color(),
+        );
+        seats.paint_log(ui, table.events().iter().rev().map(describe));
+
+        seats.paint_hand(
+            ui,
+            self.game.cards(0),
+            |card| {
+                self.game
+                    .cards(0)
+                    .iter()
+                    .position(|&held| held == card)
+                    .is_some_and(|index| self.discards.contains(&index))
+            },
+            &self.hand_caption(),
+        );
+    }
+
+    /// The line under your cards: chips, bet, hand and chance of winning.
+    fn hand_caption(&self) -> String {
+        let table = self.game.table();
+        // Once the hand is shown down, the status already names it.
+        let hand = (table.shown(0).is_none() && !table.betting().has_folded(0))
+            .then(|| self.game.your_hand())
+            .flatten()
+            .map(|hand| format!("    Hand: {}", hand.name()))
+            .unwrap_or_default();
+        let odds = match self.odds {
+            Some((_, Some(odds))) => format!("    Chance to win: {:.0}%", odds * 100.0),
+            _ => String::new(),
+        };
+        format!(
+            "{}    {}{hand}{odds}",
+            seat_title(table, 0),
+            seat_status(table, 0)
+        )
+    }
+
+    /// The winners of the hand just played, for the status bar.
+    fn results(&self) -> String {
+        let winners: Vec<String> = self
+            .game
+            .table()
+            .events()
+            .iter()
+            .filter(|event| matches!(event, Event::Won { .. }))
+            .map(describe)
+            .collect();
+        winners.join("; ")
+    }
+}
+
+impl<V: Variant> Game for PokerGame<V> {
+    fn new_game(&mut self) {
+        *self = Self::new(random_seed(), self.game.table().players());
+    }
+
+    fn status(&self) -> Cow<'_, str> {
+        if let Some(refusal) = self.refusal {
+            return Cow::Owned(format!("Not allowed: {refusal}"));
+        }
+        let table = self.game.table();
+        if table.is_game_over() {
+            return Cow::Borrowed(if table.betting().stack(0) == 0 {
+                "You are out of chips. Press New game to play again"
+            } else {
+                "You won every chip!"
+            });
+        }
+        if table.is_hand_over() {
+            return Cow::Owned(format!("{}. Press Next hand", self.results()));
+        }
+        let stage = self.game.stage();
+        match (self.due(), self.your_options()) {
+            (Some(0), Some(options)) if options.to_call > 0 => Cow::Owned(format!(
+                "{stage}: {} to call. Call, raise or fold",
+                options.to_call
+            )),
+            (Some(0), Some(_)) => Cow::Owned(format!("{stage}: check or bet")),
+            (Some(0), None) => Cow::Owned(format!(
+                "Click up to {MAX_DISCARDS} cards to swap, then press Draw (or Stand pat)"
+            )),
+            (Some(seat), _) => Cow::Owned(format!("{stage}: {} is thinking...", seat_name(seat))),
+            (None, _) => Cow::Borrowed(stage),
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui) {
+        self.controls(ui);
+        let area = ui.available_rect_before_wrap();
+        let layout = PokerLayout::new(area, self.game.table().players(), V::BOARD_CARDS);
+        let response = ui.allocate_rect(area, Sense::click());
+        if response.clicked()
+            && let Some(pos) = response.interact_pointer_pos()
+        {
+            self.handle_click(&layout, pos);
+        }
+        self.run_computers(ui);
+        self.refresh_odds();
+        self.paint(ui, &layout);
+        self.layout = Some(layout);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    use super::*;
+    use crate::seat_table::hand_cards;
+
+    fn harness<V: Variant + 'static>(game: PokerGame<V>) -> Harness<'static, PokerGame<V>> {
+        Harness::builder()
+            .with_size([1000.0, 700.0])
+            .build_ui_state(|ui, game: &mut PokerGame<V>| game.ui(ui), game)
+    }
+
+    fn click<V: Variant>(harness: &mut Harness<'_, PokerGame<V>>, pos: Pos2) {
+        harness.hover_at(pos);
+        harness.drag_at(pos);
+        harness.step();
+        harness.drop_at(pos);
+        harness.step();
+    }
+
+    /// Let computers act until it is your turn to bet or draw.
+    fn until_your_turn<V: Variant>(game: &mut PokerGame<V>) {
+        while game.due().is_some_and(|seat| seat != 0) {
+            game.game.computer_step();
+        }
+    }
+
+    #[test]
+    fn layout_keeps_board_pot_log_and_hand_apart() {
+        let area = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 650.0));
+        for players in [2, 9] {
+            let layout = PokerLayout::new(area, players, 5);
+            let seats = &layout.seats;
+
+            assert_eq!(seats.seats.len(), players - 1);
+            assert!(layout.board[0].top() > seats.seats[0].bottom() + seats.font().size);
+            assert!(seats.log.left() > layout.board[4].right());
+            assert!(layout.pot.y + seats.font().size < seats.hand.top());
+            assert!(layout.board[0].bottom() < seats.hand.top());
+        }
+        let draw = PokerLayout::new(area, 6, 0);
+        assert_eq!(draw.board, []);
+        assert!(draw.seats.log.left() > draw.pot.x);
+    }
+
+    #[test]
+    fn calling_passes_the_action_on() {
+        // Three seats: you deal and act first before the flop.
+        let mut harness = harness(HoldEmGame::new(4, 3));
+        harness.step();
+        assert_eq!(harness.state().due(), Some(0));
+        assert!(harness.state().status().contains("10 to call"));
+
+        harness.get_by_label("Call 10").click();
+        harness.step();
+
+        assert_eq!(harness.state().game.table().betting().bet(0), 10);
+        assert_eq!(harness.state().due(), Some(1));
+    }
+
+    #[test]
+    fn raising_uses_the_amount_in_the_box() {
+        let mut harness = harness(HoldEmGame::new(4, 3));
+        harness.step();
+        harness.state_mut().raise_to = 50;
+        harness.step();
+
+        harness.get_by_label("Raise").click();
+        harness.step();
+
+        assert_eq!(harness.state().game.table().betting().bet(0), 50);
+    }
+
+    #[test]
+    fn folding_lets_the_computers_finish_the_hand() {
+        let mut game = HoldEmGame::new(6, 3);
+        game.act(Action::Fold);
+
+        until_your_turn(&mut game);
+
+        assert!(game.game.table().is_hand_over());
+        assert!(game.status().ends_with("Press Next hand"));
+        let mut harness = harness(game);
+        harness.step();
+        harness.get_by_label("Next hand").click();
+        harness.step();
+        assert_eq!(harness.state().game.table().hand_number(), 2);
+    }
+
+    #[test]
+    fn your_chance_to_win_shows_while_you_are_in() {
+        let mut harness = harness(HoldEmGame::new(7, 2));
+        harness.step();
+
+        let caption = harness.state().hand_caption();
+
+        assert!(caption.contains("Chance to win: "), "{caption}");
+        assert!(caption.starts_with("You (D)"), "{caption}");
+    }
+
+    #[test]
+    fn choosing_cards_to_swap_and_drawing() {
+        let mut game = DrawPokerGame::new(2, 2);
+        until_your_turn(&mut game);
+        let check = game
+            .your_options()
+            .map_or(Action::Check, |options| match options.to_call {
+                0 => Action::Check,
+                _ => Action::Call,
+            });
+        game.act(check);
+        until_your_turn(&mut game);
+        assert_eq!(game.game.drawer(), Some(0));
+        let mut harness = harness(game);
+        harness.step();
+        let layout = harness.state().layout.clone().expect("laid out");
+        let cards = hand_cards(layout.seats.hand, layout.seats.card, 5);
+
+        for index in [0, 1, 2, 3] {
+            click(&mut harness, cards[index].center());
+        }
+        assert_eq!(harness.state().discards, [0, 1, 2], "at most three");
+        click(&mut harness, cards[1].center());
+        assert_eq!(harness.state().discards, [0, 2]);
+        let before = *harness.state().game.hand(0);
+        harness.get_by_label("Draw 2").click();
+        harness.step();
+
+        let state = harness.state();
+        assert_eq!(state.game.hand(0)[1], before[1]);
+        assert!(
+            state
+                .game
+                .table()
+                .events()
+                .contains(&Event::Drew { seat: 0, count: 2 })
+        );
+        assert_eq!(state.discards, []);
+    }
+
+    #[test]
+    fn picking_a_player_count_reseats_the_table() {
+        let mut harness = harness(DrawPokerGame::new(1, 2));
+        harness.step();
+
+        harness.get_by_label("5 players").click();
+        harness.step();
+
+        assert_eq!(harness.state().game.table().players(), 5);
+    }
+
+    #[test]
+    fn commentary_reads_naturally() {
+        let raise = Event::Acted {
+            seat: 2,
+            action: Action::RaiseTo(40),
+            amount: 40,
+            all_in: false,
+        };
+        let shove = Event::Acted {
+            seat: 0,
+            action: Action::Call,
+            amount: 30,
+            all_in: true,
+        };
+        let won = Event::Won {
+            seat: 1,
+            amount: 90,
+            hand: Some(HandCategory::TwoPair),
+        };
+
+        assert_eq!(describe(&raise), "Computer 2 raises to 40");
+        assert_eq!(describe(&shove), "You call 30 and are all in");
+        assert_eq!(describe(&won), "Computer 1 wins 90 with two pair");
+        assert_eq!(
+            describe(&Event::Drew { seat: 0, count: 0 }),
+            "You stand pat"
+        );
+    }
+}

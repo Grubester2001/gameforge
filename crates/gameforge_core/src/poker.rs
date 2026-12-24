@@ -3,11 +3,15 @@
 //! [`evaluate`] finds the best five-card hand among 5 to 7 cards and returns a [`HandValue`]
 //! that compares directly: a larger value is a stronger hand, and equal values split the pot.
 //! It works on bit masks and rank counts, with no heap allocation, so it is cheap enough to
-//! run millions of times when simulating odds.
+//! run millions of times when simulating odds, which [`equity`] does in parallel.
 
+use rand::SeedableRng;
+use rand::rngs::StdRng;
+use rand::seq::SliceRandom;
+use rayon::prelude::*;
 use thiserror::Error;
 
-use crate::cards::Card;
+use crate::cards::{Card, Deck};
 
 /// The kind of poker hand, weakest first, so `<` compares strength.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -115,7 +119,11 @@ pub fn evaluate(cards: &[Card]) -> Result<HandValue, EvaluateError> {
     if !(5..=7).contains(&cards.len()) {
         return Err(EvaluateError::WrongCardCount(cards.len()));
     }
+    Ok(value_of(cards))
+}
 
+/// The best hand among `cards`, which the caller has checked are 5 to 7.
+fn value_of(cards: &[Card]) -> HandValue {
     // Bit i of a mask stands for rank index i: 0 = Two, ..., 12 = Ace.
     let mut suit_masks = [0_u16; 4];
     let mut counts = [0_u8; 13];
@@ -131,7 +139,7 @@ pub fn evaluate(cards: &[Card]) -> Result<HandValue, EvaluateError> {
         .copied()
         .find(|mask| mask.count_ones() >= 5);
     if let Some(top) = flush.and_then(straight_top) {
-        return Ok(pack(HandCategory::StraightFlush, &[top]));
+        return pack(HandCategory::StraightFlush, &[top]);
     }
 
     // Ranks grouped by how many copies were dealt, each list highest first.
@@ -148,40 +156,142 @@ pub fn evaluate(cards: &[Card]) -> Result<HandValue, EvaluateError> {
     }
 
     if let Some(quad) = quads {
-        return Ok(with_kickers(
-            HandCategory::FourOfAKind,
-            &[quad],
-            all_ranks,
-            1,
-        ));
+        return with_kickers(HandCategory::FourOfAKind, &[quad], all_ranks, 1);
     }
     if let Some(high_trips) = trips[0] {
         // The pair part can come from a second set of trips.
         if let Some(pair) = trips[1].max(pairs[0]) {
-            return Ok(pack(HandCategory::FullHouse, &[high_trips, pair]));
+            return pack(HandCategory::FullHouse, &[high_trips, pair]);
         }
     }
     if let Some(mask) = flush {
-        return Ok(with_kickers(HandCategory::Flush, &[], mask, 5));
+        return with_kickers(HandCategory::Flush, &[], mask, 5);
     }
     if let Some(top) = straight_top(all_ranks) {
-        return Ok(pack(HandCategory::Straight, &[top]));
+        return pack(HandCategory::Straight, &[top]);
     }
     if let Some(trip) = trips[0] {
-        return Ok(with_kickers(
-            HandCategory::ThreeOfAKind,
-            &[trip],
-            all_ranks,
-            2,
-        ));
+        return with_kickers(HandCategory::ThreeOfAKind, &[trip], all_ranks, 2);
     }
-    Ok(match pairs {
+    match pairs {
         [Some(high), Some(low), _] => {
             with_kickers(HandCategory::TwoPair, &[high, low], all_ranks, 1)
         }
         [Some(pair), None, _] => with_kickers(HandCategory::OnePair, &[pair], all_ranks, 3),
         _ => with_kickers(HandCategory::HighCard, &[], all_ranks, 5),
-    })
+    }
+}
+
+/// A hand as one player sees it, for [`equity`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Spot<'a> {
+    /// The player's own cards; every opponent holds as many unseen cards.
+    pub hole: &'a [Card],
+    /// Community cards dealt so far.
+    pub board: &'a [Card],
+    /// Community cards there will be in the end: 5 in Hold 'em, 0 in Five-Card Draw.
+    pub board_size: usize,
+    /// Opponents still in the hand.
+    pub opponents: usize,
+}
+
+/// Deals simulated per parallel task: enough to outweigh the cost of starting one.
+const SAMPLES_PER_TASK: u32 = 512;
+
+/// Estimate the chance of winning from `spot` by dealing the unseen cards at random.
+///
+/// Each sample deals the opponents' cards and the rest of the board from the cards the
+/// player cannot see, and scores 1 for a win and 1/n for an n-way tie. Samples run in
+/// parallel on every core, each task with its own generator seeded from `seed`, so the same
+/// arguments always give the same answer.
+///
+/// # Arguments
+///
+/// * `spot` - The player's cards, the board and the number of opponents. Opponents are
+///   limited to what the remaining cards can deal.
+/// * `samples` - Deals to simulate; 0 counts as 1. The error shrinks as 1/sqrt(samples).
+/// * `seed` - Seed for the deals.
+///
+/// # Returns
+///
+/// The share of the pot expected, from 0 to 1; 1 with no opponents.
+///
+/// # Errors
+///
+/// Returns [`EvaluateError::WrongCardCount`] unless there is at least one hole card and the
+/// hole cards plus the final board make 5 to 7 cards.
+///
+/// # Examples
+///
+/// ```
+/// use gameforge_core::cards::{Card, Rank, Suit};
+/// use gameforge_core::poker::{Spot, equity};
+///
+/// let aces = [Card::new(Rank::Ace, Suit::Hearts), Card::new(Rank::Ace, Suit::Spades)];
+/// let spot = Spot { hole: &aces, board: &[], board_size: 5, opponents: 1 };
+/// let chance = equity(spot, 20_000, 7)?;
+/// assert!((0.82..0.88).contains(&chance), "pocket aces win about 85%");
+/// # Ok::<(), gameforge_core::poker::EvaluateError>(())
+/// ```
+pub fn equity(spot: Spot<'_>, samples: u32, seed: u64) -> Result<f64, EvaluateError> {
+    let hand_size = spot.hole.len() + spot.board_size;
+    let Some(&first_hole) = spot.hole.first() else {
+        return Err(EvaluateError::WrongCardCount(hand_size));
+    };
+    if !(5..=7).contains(&hand_size) || spot.board.len() > spot.board_size {
+        return Err(EvaluateError::WrongCardCount(hand_size));
+    }
+    let hole_size = spot.hole.len();
+    let unseen: Vec<Card> = Deck::standard()
+        .cards()
+        .iter()
+        .copied()
+        .filter(|card| !spot.hole.contains(card) && !spot.board.contains(card))
+        .collect();
+    let runout = spot.board_size - spot.board.len();
+    let opponents = spot.opponents.min((unseen.len() - runout) / hole_size);
+    if opponents == 0 {
+        return Ok(1.0);
+    }
+    let needed = runout + opponents * hole_size;
+    let samples = samples.max(1);
+
+    // `into_par_iter` (from rayon) spreads the tasks across a thread pool, like a
+    // multiprocessing pool map in Python; `sum` adds the results from every thread.
+    let total: f64 = (0..samples.div_ceil(SAMPLES_PER_TASK))
+        .into_par_iter()
+        .map(|task| {
+            let mut rng = StdRng::seed_from_u64(seed ^ (u64::from(task) << 32));
+            let mut deck = unseen.clone();
+            // Fixed-size buffers on the stack; only the first `hand_size` cards are used.
+            let mut mine = [first_hole; 7];
+            mine[..hole_size].copy_from_slice(spot.hole);
+            mine[hole_size..hole_size + spot.board.len()].copy_from_slice(spot.board);
+            let mut theirs = mine;
+            let count = SAMPLES_PER_TASK.min(samples - task * SAMPLES_PER_TASK);
+            (0..count)
+                .map(|_| {
+                    // Shuffle just the cards needed to the end of the deck and use those.
+                    let (dealt, _) = deck.partial_shuffle(&mut rng, needed);
+                    let (board_cards, hole_cards) = dealt.split_at(runout);
+                    mine[hole_size + spot.board.len()..hand_size].copy_from_slice(board_cards);
+                    theirs[hole_size..hand_size].copy_from_slice(&mine[hole_size..hand_size]);
+                    let my_value = value_of(&mine[..hand_size]);
+                    let mut ties = 1_u32;
+                    for opponent in hole_cards.chunks_exact(hole_size) {
+                        theirs[..hole_size].copy_from_slice(opponent);
+                        match value_of(&theirs[..hand_size]).cmp(&my_value) {
+                            std::cmp::Ordering::Greater => return 0.0,
+                            std::cmp::Ordering::Equal => ties += 1,
+                            std::cmp::Ordering::Less => {}
+                        }
+                    }
+                    1.0 / f64::from(ties)
+                })
+                .sum::<f64>()
+        })
+        .sum();
+    Ok(total / f64::from(samples))
 }
 
 /// Put `value` into the first empty slot, keeping earlier (higher) entries.
@@ -354,6 +464,75 @@ mod tests {
             [
                 1_302_540, 1_098_240, 123_552, 54_912, 10_200, 5_108, 3_744, 624, 40
             ]
+        );
+    }
+
+    #[test]
+    fn equity_matches_known_matchups() {
+        let aces = hand("AS AH");
+        let heads_up = Spot {
+            hole: &aces,
+            board: &[],
+            board_size: 5,
+            opponents: 1,
+        };
+        let against_five = Spot {
+            opponents: 5,
+            ..heads_up
+        };
+
+        let one = equity(heads_up, 40_000, 1).expect("valid spot");
+        let five = equity(against_five, 40_000, 1).expect("valid spot");
+
+        assert!((0.83..0.87).contains(&one), "{one}");
+        assert!((0.45..0.53).contains(&five), "{five}");
+    }
+
+    #[test]
+    fn equity_is_certain_with_the_nuts_and_repeatable() {
+        let royal = hand("AS KS");
+        let board = hand("QS JS 10S 2H 3D");
+        let spot = Spot {
+            hole: &royal,
+            board: &board,
+            board_size: 5,
+            opponents: 3,
+        };
+        let draw_spot = Spot {
+            hole: &royal,
+            board: &[],
+            board_size: 5,
+            opponents: 0,
+        };
+
+        assert!((equity(spot, 1000, 9).expect("valid") - 1.0).abs() < f64::EPSILON);
+        assert!((equity(draw_spot, 10, 9).expect("valid") - 1.0).abs() < f64::EPSILON);
+        assert_eq!(
+            equity(spot, 3000, 4).expect("valid").to_bits(),
+            equity(spot, 3000, 4).expect("valid").to_bits()
+        );
+    }
+
+    #[test]
+    fn equity_handles_five_card_hands_and_rejects_bad_sizes() {
+        let full_house = hand("KS KH KD 2S 2H");
+        let five_card = Spot {
+            hole: &full_house,
+            board: &[],
+            board_size: 0,
+            opponents: 2,
+        };
+        let too_few = Spot {
+            hole: &full_house[..2],
+            board: &[],
+            board_size: 0,
+            opponents: 1,
+        };
+
+        assert!(equity(five_card, 5000, 2).expect("valid") > 0.98);
+        assert_eq!(
+            equity(too_few, 10, 0),
+            Err(EvaluateError::WrongCardCount(2))
         );
     }
 }

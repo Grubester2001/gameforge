@@ -8,6 +8,18 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Poker (Five-Card Draw, 2 to 6 players) and Texas Hold 'em (2 to 9 players) are playable
+  against computers, hand after hand from 1000 chips each until one player holds them all.
+  Draw has antes, a betting round, a draw of up to three cards and a second round; Hold
+  'em has blinds that follow the dealer button (the heads-up dealer posts the small
+  blind) and the pre-flop, flop, turn and river rounds. Both handle all-ins and side
+  pots, split ties, and turn over the hands still in at the showdown. Bet, raise and
+  all-in buttons sit above the table, and the commentary tells the story of each hand.
+  Hold 'em shows your chance of winning from 20,000 simulated deals spread across every
+  core (well under a millisecond). Computers bet from the same kind of simulation, seeing
+  only their own cards, mix in the odd bluff, and in Draw keep pairs, draw to flushes and
+  open-ended straights, and stand pat on a straight or better. Seat panels can now show
+  cards face up.
 - Hearts is playable against three computers: passing left, right, across and holding in
   turn, the 2 of clubs opening, no points on the first trick, hearts broken before they
   lead, the queen of spades, shooting the moon, and a game to 100. Legal cards rise, a

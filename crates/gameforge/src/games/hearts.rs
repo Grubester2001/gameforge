@@ -12,7 +12,7 @@ use crate::card_painter::{card_size, paint_card_face};
 use crate::game::Game;
 use crate::games::Pacer;
 use crate::seat_table::{
-    hand_card_at, hand_height, paint_hand, paint_seat_panel, seat_name, seat_panel_height,
+    Holding, hand_card_at, hand_height, paint_hand, paint_seat_panel, seat_name, seat_panel_height,
 };
 
 /// Widest a card may be drawn, in points.
@@ -189,7 +189,7 @@ impl HeartsGame {
                 *rect,
                 layout.card,
                 &title,
-                (self.game.hand(seat).len(), active),
+                (Holding::FaceDown(self.game.hand(seat).len()), active),
             );
         }
 

@@ -47,6 +47,22 @@ pub fn seat_object(seat: usize) -> Cow<'static, str> {
     }
 }
 
+/// What a seat panel shows of the seat's cards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Holding<'a> {
+    /// This many cards, face down.
+    FaceDown(usize),
+    /// These cards, face up, as at a showdown.
+    FaceUp(&'a [Card]),
+}
+
+/// A plain count means face-down cards, so `paint_seat(ui, 1, title, 5, false)` works.
+impl From<usize> for Holding<'_> {
+    fn from(count: usize) -> Self {
+        Self::FaceDown(count)
+    }
+}
+
 /// Selectable labels such as "3 players" for each count in `counts`.
 ///
 /// # Returns
@@ -156,9 +172,19 @@ impl SeatLayout {
     }
 
     /// Paint a computer seat's panel; see [`paint_seat_panel`].
-    pub fn paint_seat(&self, ui: &Ui, seat: usize, title: &str, cards: usize, highlighted: bool) {
+    ///
+    /// `cards` is a [`Holding`] or just a count of face-down cards. (`impl Into<...>` accepts
+    /// any type that converts, a little like duck typing checked at compile time.)
+    pub fn paint_seat<'a>(
+        &self,
+        ui: &Ui,
+        seat: usize,
+        title: &str,
+        cards: impl Into<Holding<'a>>,
+        highlighted: bool,
+    ) {
         if let Some(&rect) = self.seats.get(seat.wrapping_sub(1)) {
-            paint_seat_panel(ui, rect, self.card, title, (cards, highlighted));
+            paint_seat_panel(ui, rect, self.card, title, (cards.into(), highlighted));
         }
     }
 
@@ -235,7 +261,7 @@ pub fn hand_card_at(area: Rect, card: Vec2, count: usize, pos: Pos2) -> Option<u
         .rposition(|rect| rect.contains(pos) || rect.translate(-lift).contains(pos))
 }
 
-/// Paint a computer seat's panel: a border, `title`, and the seat's cards face down.
+/// Paint a computer seat's panel: a border, `title`, and the seat's cards.
 ///
 /// # Arguments
 ///
@@ -243,14 +269,14 @@ pub fn hand_card_at(area: Rect, card: Vec2, count: usize, pos: Pos2) -> Option<u
 /// * `rect` - The panel.
 /// * `card` - Size of a full card; the panel shows them smaller.
 /// * `title` - Name and status, such as "Computer 2    Books: 1 Q".
-/// * `(cards, highlighted)` - How many cards the seat holds, and whether to draw the border
-///   in [`HIGHLIGHT`] for the seat to play or to pick.
+/// * `(cards, highlighted)` - The seat's cards, and whether to draw the border in
+///   [`HIGHLIGHT`] for the seat to play or to pick.
 pub fn paint_seat_panel(
     ui: &Ui,
     rect: Rect,
     card: Vec2,
     title: &str,
-    (cards, highlighted): (usize, bool),
+    (cards, highlighted): (Holding<'_>, bool),
 ) {
     let painter = ui.painter();
     let border = if highlighted {
@@ -268,13 +294,22 @@ pub fn paint_seat_panel(
     );
     let small = card * SEAT_CARD_SCALE;
     let room = rect.width() - small.x - SEAT_PADDING * 2.0;
+    // Face-up cards spread wider so their corner labels can be read.
+    let (count, spread) = match cards {
+        Holding::FaceDown(count) => (count, 0.3),
+        Holding::FaceUp(faces) => (faces.len(), 0.55),
+    };
     #[allow(clippy::cast_precision_loss)] // at most 52 cards
-    let step = (small.x * 0.3).min(room / cards.saturating_sub(1).max(1) as f32);
-    for index in 0..cards {
+    let step = (small.x * spread).min(room / count.saturating_sub(1).max(1) as f32);
+    for index in 0..count {
         #[allow(clippy::cast_precision_loss)]
         let min =
             rect.left_bottom() + vec2(SEAT_PADDING + index as f32 * step, -small.y - SEAT_PADDING);
-        paint_card_back(painter, Rect::from_min_size(min, small));
+        let slot = Rect::from_min_size(min, small);
+        match cards {
+            Holding::FaceDown(_) => paint_card_back(painter, slot),
+            Holding::FaceUp(faces) => paint_card_face(painter, slot, faces[index]),
+        }
     }
 }
 

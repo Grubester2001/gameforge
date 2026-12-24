@@ -77,6 +77,15 @@ impl HelpContent {
     }
 }
 
+/// Betting buttons, shared by both poker games.
+const POKER_BET_CONTROLS: &str = "On your turn to bet, use the buttons above the table: Fold, \
+    Check or Call, set an amount and press Bet or Raise, or go All in.";
+
+/// Reading the poker table, shared by both poker games.
+const POKER_TABLE_CONTROLS: &str = "Each panel shows a player's chips and bet this round; (D) \
+    marks the dealer. The middle of the table tells the story of the hand, newest line first, \
+    and cards still in are turned over at the showdown. Press Next hand to deal again.";
+
 /// Hand rankings shared by both poker games, strongest first.
 const POKER_HAND_RANKINGS: &str = "Hands rank from strongest to weakest: royal flush, straight \
      flush, four of a kind, full house, flush, straight, three of a kind, two pair, one pair, \
@@ -181,7 +190,14 @@ pub(crate) const FIVE_CARD_DRAW: HelpContent = HelpContent {
         "Showdown: the best hand among the remaining players wins the pot.",
         POKER_HAND_RANKINGS,
     ],
-    controls: &[],
+    controls: &[
+        "Choose 2 to 6 players above the table; changing it deals a new game. Everyone \
+         starts with 1000 chips and antes 5.",
+        POKER_BET_CONTROLS,
+        "In the draw, click up to three cards to swap (they rise; click again to keep one), \
+         then press Draw, or Stand pat to keep them all.",
+        POKER_TABLE_CONTROLS,
+    ],
     scoring: &["Play continues hand after hand until one player holds every chip."],
     tips: &[
         "Fold weak hands before the draw: high card alone rarely wins.",
@@ -208,7 +224,15 @@ pub(crate) const TEXAS_HOLDEM: HelpContent = HelpContent {
          the rest forms a side pot.",
         POKER_HAND_RANKINGS,
     ],
-    controls: &[],
+    controls: &[
+        "Choose 2 to 9 players above the table; changing it deals a new game. Everyone \
+         starts with 1000 chips, and the blinds are 5 and 10.",
+        POKER_BET_CONTROLS,
+        "Under your cards, Chance to win estimates how often your hand would win against the \
+         players still in, from thousands of simulated deals. It sees only your cards and \
+         the board.",
+        POKER_TABLE_CONTROLS,
+    ],
     scoring: &["The game ends when one player holds every chip."],
     tips: &[
         "Play fewer, stronger starting hands: high pairs and high cards of the same suit.",

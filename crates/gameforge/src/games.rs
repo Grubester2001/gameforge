@@ -21,6 +21,7 @@ pub mod math_sudoku;
 pub mod memory;
 pub mod minesweeper;
 pub mod nonogram;
+pub mod poker;
 pub mod reversi;
 pub mod shogi;
 pub mod sliding;

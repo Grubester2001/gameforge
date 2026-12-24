@@ -31,6 +31,7 @@ use crate::games::math_sudoku::MathSudokuGame;
 use crate::games::memory::MemoryGame;
 use crate::games::minesweeper::MinesweeperGame;
 use crate::games::nonogram::NonogramGame;
+use crate::games::poker::{DrawPokerGame, HoldEmGame};
 use crate::games::reversi::ReversiGame;
 use crate::games::shogi::ShogiGame;
 use crate::games::sliding::SlidingGame;
@@ -85,6 +86,8 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::CrazyEights => Box::new(CrazyEightsGame::new(random_seed(), 2)),
         GameId::Blackjack => Box::new(BlackjackGame::new(random_seed())),
         GameId::Hearts => Box::new(HeartsGame::new(random_seed())),
+        GameId::FiveCardDraw => Box::new(DrawPokerGame::new(random_seed(), 2)),
+        GameId::TexasHoldem => Box::new(HoldEmGame::new(random_seed(), 4)),
         GameId::Minesweeper => Box::new(MinesweeperGame::new(random_seed(), BoardConfig::BEGINNER)),
         GameId::TicTacToe => Box::new(TicTacToeGame::new(random_seed(), Opponent::default())),
         GameId::Sudoku => Box::new(SudokuGame::new(Level::Easy, random_seed())),
