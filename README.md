@@ -4,11 +4,11 @@ GameForge is a desktop command center for classic games. The home screen groups 
 into categories (Card, Board, Brain, Logic Puzzles and Word Games). Each game has a Help menu
 for new players.
 
-Status: 1.0.0 plus unreleased additions. All 32 games in the catalog are playable: Solitaire, FreeCell, Spider
+Status: 1.0.0 plus unreleased additions. All 33 games in the catalog are playable: Solitaire, FreeCell, Spider
 Solitaire, War, Go Fish, Crazy Eights, Blackjack, Hearts, Poker (Five-Card Draw), Texas
 Hold 'em, Hangman, Word Search, Word Guess, Minesweeper, Sudoku, Math Sudoku, Memory Match, Code
 Breaker, Nonograms, Tic-Tac-Toe, Connect Four, Chess, Shogi, Reversi, Checkers, Mancala,
-Dots and Boxes, Backgammon, Five Dice, Lights Out, the 15 Puzzle and Tower of Hanoi. Downloads for
+Dots and Boxes, Backgammon, Five Dice, Sea Battle, Lights Out, the 15 Puzzle and Tower of Hanoi. Downloads for
 Windows and Linux are on the GitHub Releases page. The roadmap lives in the "GameForge
 roadmap" Claude document.
 

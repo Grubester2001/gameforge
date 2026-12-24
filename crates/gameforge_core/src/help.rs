@@ -945,6 +945,35 @@ pub(crate) const HANGMAN: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const SEA_BATTLE: HelpContent = HelpContent {
+    goal: "Sink all five of the computer's ships before it sinks yours.",
+    setup: &[
+        "Each side has a 10 x 10 sea with five ships placed at random: a Carrier (5 \
+         squares), a Battleship (4), a Cruiser (3), a Submarine (3) and a Destroyer (2).",
+        "Ships lie across or down, never diagonally, and do not overlap.",
+        "You see your own fleet on the left; the enemy fleet on the right stays hidden.",
+    ],
+    how_to_play: &[
+        "On your turn, fire at one square of the enemy sea.",
+        "A hit is marked with a cross, a miss with a small dot.",
+        "When every square of a ship is hit, it sinks and is outlined.",
+        "Then the computer fires at your sea. Turns alternate, one shot each.",
+        "Sink the whole enemy fleet first to win.",
+    ],
+    controls: &[
+        "Click a square of the enemy sea to fire, or move there with the arrow keys and \
+         press Enter.",
+        "The list under each sea shows which ships are still afloat.",
+    ],
+    scoring: &[],
+    tips: &[
+        "Every ship covers at least two squares, so firing at every other square, like the \
+         dark squares of a chessboard, finds them all with fewer shots.",
+        "After a hit, try the squares beside it; after two hits in a line, keep going along \
+         that line.",
+    ],
+};
+
 pub(crate) const FIVE_DICE: HelpContent = HelpContent {
     goal: "Score more points than the computer by filling all thirteen rows of your \
            scorecard with the best dice combinations you can roll.",

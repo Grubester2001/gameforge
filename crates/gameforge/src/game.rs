@@ -36,6 +36,7 @@ use crate::games::minesweeper::MinesweeperGame;
 use crate::games::nonogram::NonogramGame;
 use crate::games::poker::{DrawPokerGame, HoldEmGame};
 use crate::games::reversi::ReversiGame;
+use crate::games::sea_battle::SeaBattleGame;
 use crate::games::shogi::ShogiGame;
 use crate::games::sliding::SlidingGame;
 use crate::games::spider::SpiderGame;
@@ -139,6 +140,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::WordSearch => Box::new(WordSearchGame::new(Size::default(), random_seed())),
         GameId::WordGuess => Box::new(WordGuessGame::new(random_seed())),
         GameId::FiveDice => Box::new(FiveDiceGame::new(random_seed())),
+        GameId::SeaBattle => Box::new(SeaBattleGame::new(random_seed())),
     }
 }
 
