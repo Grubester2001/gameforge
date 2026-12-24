@@ -12,6 +12,7 @@ use gameforge_core::checkers::Checkers;
 use gameforge_core::chess::{Chess, Position};
 use gameforge_core::connect_four::ConnectFour;
 use gameforge_core::dots_and_boxes::{DotsAndBoxes, MAX_SIZE};
+use gameforge_core::go::Go;
 use gameforge_core::mancala::Mancala;
 use gameforge_core::math_sudoku::MathSudoku;
 use gameforge_core::poker::{Spot, equity, evaluate};
@@ -153,6 +154,12 @@ fn hard_moves(criterion: &mut Criterion) {
         "dots and boxes (8 x 8)",
         &middle_game(dots, 40),
         DotsAndBoxes::ai_settings,
+    );
+    bench_hard_move(
+        criterion,
+        "go (9 x 9)",
+        &middle_game(Go::new(), 20),
+        Go::ai_settings,
     );
     bench_hard_move(
         criterion,
