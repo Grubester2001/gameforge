@@ -1,2 +1,2 @@
-# Product name is prose, not a code identifier; ".." keeps clippy's built-in list.
-doc-valid-idents = ["GameForge", ".."]
+# Product and game names are prose, not a code identifier; ".." keeps clippy's built-in list.
+doc-valid-idents = ["GameForge", "FreeCell", ".."]

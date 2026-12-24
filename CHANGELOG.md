@@ -8,6 +8,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- FreeCell is playable with numbered deals (replay any deal by its number), supermoves
+  limited by the empty free cells and columns, a status message explaining why a run is
+  too long, undo and auto-complete once every column is in order. Klondike and FreeCell
+  share the table grid, column fanning and card dragging.
 - Shogi is playable against the computer (Easy, Medium, Hard) or a second player, with
   the full rules: drops from hand, optional and forced promotion, the two-pawn and
   pawn-drop-mate rules, fourfold repetition and the perpetual-check loss. Pieces are

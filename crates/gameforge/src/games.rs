@@ -8,6 +8,7 @@ pub mod computer;
 pub mod connect_four;
 pub mod dots_and_boxes;
 pub mod entry_board;
+pub mod freecell;
 pub mod hanoi;
 pub mod klondike;
 pub mod lights_out;

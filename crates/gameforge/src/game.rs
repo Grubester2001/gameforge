@@ -17,6 +17,7 @@ use crate::games::chess::ChessGame;
 use crate::games::code_breaker::CodeBreakerGame;
 use crate::games::connect_four::ConnectFourGame;
 use crate::games::dots_and_boxes::{self, DotsAndBoxesGame};
+use crate::games::freecell::FreeCellGame;
 use crate::games::hanoi::HanoiGame;
 use crate::games::klondike::KlondikeGame;
 use crate::games::lights_out::LightsOutGame;
@@ -70,6 +71,7 @@ pub trait Game: std::fmt::Debug {
 pub fn create_game(id: GameId) -> Box<dyn Game> {
     match id {
         GameId::Klondike => Box::new(KlondikeGame::new(random_seed(), DrawMode::One)),
+        GameId::FreeCell => Box::new(FreeCellGame::new(FreeCellGame::random_deal())),
         GameId::Minesweeper => Box::new(MinesweeperGame::new(random_seed(), BoardConfig::BEGINNER)),
         GameId::TicTacToe => Box::new(TicTacToeGame::new(random_seed(), Opponent::default())),
         GameId::Sudoku => Box::new(SudokuGame::new(Level::Easy, random_seed())),

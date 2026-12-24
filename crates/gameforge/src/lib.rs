@@ -5,6 +5,7 @@
 
 mod app;
 mod card_painter;
+mod card_table;
 mod game;
 mod games;
 mod grid;

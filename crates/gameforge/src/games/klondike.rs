@@ -2,24 +2,16 @@
 
 use std::borrow::Cow;
 
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
+use eframe::egui::{self, Pos2, Rect, Sense, Ui, Vec2, vec2};
 use gameforge_core::klondike::{COLUMNS, Column, DrawMode, FOUNDATIONS, Klondike, Source, Target};
 use gameforge_core::random_seed;
 
-use crate::card_painter::{card_size, paint_card_back, paint_card_face, paint_empty_slot};
+use crate::card_painter::{paint_card_back, paint_card_face, paint_empty_slot};
+use crate::card_table::{Drag, TableGrid, fan_column, pace_auto_complete, paint_solved};
 use crate::game::Game;
 
-/// Widest a card may be drawn, in points, however large the window.
-const MAX_CARD_WIDTH: f32 = 110.0;
-/// Fraction of each column's width taken by the card; the rest is the gap.
-const CARD_WIDTH_SHARE: f32 = 0.86;
-/// Vertical offset between stacked cards, as a fraction of card height.
-const FACE_DOWN_STEP: f32 = 0.12;
-const FACE_UP_STEP: f32 = 0.28;
 /// Horizontal offset between fanned waste cards in Draw 3, as a fraction of card width.
 const WASTE_FAN_STEP: f32 = 0.22;
-/// Seconds between cards during auto-complete, so the player can follow it.
-const AUTO_COMPLETE_INTERVAL: f64 = 0.06;
 
 /// Screen positions of every pile, computed fresh each frame from the available area.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,54 +27,27 @@ struct TableLayout {
 
 impl TableLayout {
     fn new(area: Rect) -> Self {
-        #[allow(clippy::cast_precision_loss)] // COLUMNS is 7
-        let column_width = area.width() / COLUMNS as f32;
-        let card = card_size((column_width * CARD_WIDTH_SHARE).min(MAX_CARD_WIDTH));
-        let gap = column_width - card.x;
-        let slot = |column: usize, top: f32| {
-            #[allow(clippy::cast_precision_loss)] // column is below 7
-            let left = area.left() + gap / 2.0 + column as f32 * column_width;
-            Rect::from_min_size(pos2(left, top), card)
-        };
-        let top_row = area.top() + gap / 2.0;
-        let tableau_top = top_row + card.y + gap;
+        let grid = TableGrid::new(area, COLUMNS);
         Self {
-            card,
-            stock: slot(0, top_row),
-            waste: slot(1, top_row),
-            foundations: std::array::from_fn(|index| slot(COLUMNS - FOUNDATIONS + index, top_row)),
-            columns: std::array::from_fn(|column| slot(column, tableau_top)),
+            card: grid.card,
+            stock: grid.slot(0, grid.top_row),
+            waste: grid.slot(1, grid.top_row),
+            foundations: std::array::from_fn(|index| {
+                grid.slot(COLUMNS - FOUNDATIONS + index, grid.top_row)
+            }),
+            columns: std::array::from_fn(|column| grid.slot(column, grid.tableau_top)),
             bottom: area.bottom(),
         }
     }
 
     /// Rectangles of every card in `column`, bottom card first.
-    ///
-    /// Face-up cards squeeze closer together when a long column would run off the screen.
     fn column_cards(&self, index: usize, column: &Column) -> Vec<Rect> {
-        let count = column.cards().len();
-        let face_up = count.saturating_sub(column.face_down());
-        let down_step = self.card.y * FACE_DOWN_STEP;
-        let mut up_step = self.card.y * FACE_UP_STEP;
-        let top = self.columns[index].top();
-        if face_up > 1 {
-            #[allow(clippy::cast_precision_loss)] // at most 52 cards
-            let fitted = (self.bottom - top - self.card.y - column.face_down() as f32 * down_step)
-                / (face_up - 1) as f32;
-            up_step = up_step.min(fitted.max(self.card.y * 0.1));
-        }
-        let mut y = top;
-        (0..count)
-            .map(|position| {
-                let rect = Rect::from_min_size(pos2(self.columns[index].left(), y), self.card);
-                y += if position < column.face_down() {
-                    down_step
-                } else {
-                    up_step
-                };
-                rect
-            })
-            .collect()
+        fan_column(
+            self.columns[index],
+            column.cards().len(),
+            column.face_down(),
+            self.bottom,
+        )
     }
 
     /// Rectangles of the visible waste cards (up to three in Draw 3), bottom first.
@@ -144,18 +109,11 @@ impl TableLayout {
     }
 }
 
-/// Cards being dragged: where they came from and where the pointer grabbed them.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Drag {
-    source: Source,
-    grab_offset: Vec2,
-}
-
 /// The Solitaire game as hosted by the launcher.
 #[derive(Debug)]
 pub struct KlondikeGame {
     game: Klondike,
-    drag: Option<Drag>,
+    drag: Option<Drag<Source>>,
     last_auto_step: f64,
     layout: Option<TableLayout>,
 }
@@ -182,28 +140,17 @@ impl KlondikeGame {
         layout: &TableLayout,
         pointer: Option<Pos2>,
     ) {
-        if response.drag_started() {
-            // By the time a drag registers the pointer has moved, so pick up the card where
-            // the button was first pressed.
-            let pressed_at = response.ctx.input(|input| input.pointer.press_origin());
-            self.drag = pressed_at.and_then(|pos| {
-                let source = layout.source_at(&self.game, pos)?;
-                let origin = source_rect(layout, &self.game, source)?.min;
-                Some(Drag {
-                    source,
-                    grab_offset: pos - origin,
-                })
-            });
-        }
+        self.drag = Drag::begin(response, |pos| {
+            let source = layout.source_at(&self.game, pos)?;
+            Some((source, source_rect(layout, &self.game, source)?.min))
+        })
+        .or(self.drag);
         if response.drag_stopped()
             && let (Some(drag), Some(pos)) = (self.drag.take(), pointer)
+            && let Some(target) = layout.target_at(&self.game, drag.drop_point(pos, layout.card))
         {
-            // The drop point is the dragged card's center, which feels natural.
-            let center = pos - drag.grab_offset + layout.card / 2.0;
-            if let Some(target) = layout.target_at(&self.game, center) {
-                // An illegal drop just snaps the cards back, so the error is not needed.
-                let _ = self.game.move_cards(drag.source, target);
-            }
+            // An illegal drop just snaps the cards back, so the error is not needed.
+            let _ = self.game.move_cards(drag.source, target);
         }
         if response.clicked()
             && let Some(pos) = pointer
@@ -222,13 +169,9 @@ impl KlondikeGame {
         if self.drag.is_some() || !self.game.can_auto_complete() {
             return;
         }
-        let now = ui.input(|input| input.time);
-        if now - self.last_auto_step >= AUTO_COMPLETE_INTERVAL {
+        pace_auto_complete(ui, &mut self.last_auto_step, || {
             self.game.auto_complete_step();
-            self.last_auto_step = now;
-        }
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_secs_f64(AUTO_COMPLETE_INTERVAL));
+        });
     }
 
     fn paint(&self, ui: &Ui, layout: &TableLayout, cursor: Option<Pos2>) {
@@ -288,24 +231,11 @@ impl KlondikeGame {
         if let (Some(drag), Some(pos)) = (self.drag, cursor)
             && let Ok(cards) = self.game.cards_at(drag.source)
         {
-            let step = layout.card.y * FACE_UP_STEP;
-            let origin = pos - drag.grab_offset;
-            for (position, card) in cards.iter().enumerate() {
-                #[allow(clippy::cast_precision_loss)] // at most 13 cards
-                let offset = vec2(0.0, position as f32 * step);
-                let rect = Rect::from_min_size(origin + offset, layout.card);
-                paint_card_face(painter, rect, *card);
-            }
+            drag.paint(painter, pos, cards, layout.card);
         }
 
         if self.game.is_won() {
-            painter.text(
-                ui.max_rect().center(),
-                Align2::CENTER_CENTER,
-                "Solved!",
-                FontId::proportional(layout.card.x * 0.6),
-                Color32::from_rgb(240, 196, 64),
-            );
+            paint_solved(painter, ui.max_rect(), layout.card);
         }
     }
 }
@@ -407,7 +337,6 @@ mod tests {
         assert!(area.contains_rect(layout.columns[COLUMNS - 1]));
         assert!(!layout.stock.intersects(layout.waste));
         assert!(layout.columns[0].top() > layout.stock.bottom());
-        assert!(layout.card.x <= MAX_CARD_WIDTH);
     }
 
     #[test]

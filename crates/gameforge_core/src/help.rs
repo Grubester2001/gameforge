@@ -218,9 +218,19 @@ pub(crate) const FREECELL: HelpContent = HelpContent {
          it one card at a time.",
         "Move Aces to the foundations, then build each foundation up by suit.",
     ],
-    controls: &[],
+    controls: &[
+        "Drag a card or a run onto a free cell, a foundation or a column.",
+        "Click a card to send it to the best legal spot: a foundation, then a column, then a \
+         free cell.",
+        "Every deal has a number. Type one next to Deal # and press Play deal to replay it or \
+         to try a deal a friend suggests; New game picks a random deal.",
+        "The status bar explains when a run is too long for the free space you have.",
+        "Once every column is in order, the game finishes itself.",
+    ],
     scoring: &["You win when all four foundations reach King. Nearly every deal can be won."],
     tips: &[
+        "With one empty free cell you can move 2 cards at once, with two 3 cards, and every \
+         empty column doubles that.",
         "Keep free cells empty for as long as possible.",
         "An empty column is worth more than an empty free cell.",
         "Look several moves ahead before filling the last free cell.",
