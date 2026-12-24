@@ -33,6 +33,7 @@ use crate::games::sliding::SlidingGame;
 use crate::games::spider::SpiderGame;
 use crate::games::sudoku::SudokuGame;
 use crate::games::tictactoe::TicTacToeGame;
+use crate::games::war::WarGame;
 
 /// A game the launcher can host inside its game screen.
 ///
@@ -75,6 +76,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::Klondike => Box::new(KlondikeGame::new(random_seed(), DrawMode::One)),
         GameId::FreeCell => Box::new(FreeCellGame::new(FreeCellGame::random_deal())),
         GameId::Spider => Box::new(SpiderGame::new(random_seed(), SuitCount::default())),
+        GameId::War => Box::new(WarGame::new(random_seed())),
         GameId::Minesweeper => Box::new(MinesweeperGame::new(random_seed(), BoardConfig::BEGINNER)),
         GameId::TicTacToe => Box::new(TicTacToeGame::new(random_seed(), Opponent::default())),
         GameId::Sudoku => Box::new(SudokuGame::new(Level::Easy, random_seed())),

@@ -329,10 +329,16 @@ pub(crate) const WAR: HelpContent = HelpContent {
         "On a tie, each player lays three cards face down and one face up. The higher face-up \
          card takes the whole pile. Repeat if it ties again.",
         "Won cards go to the bottom of your pile.",
-        "A player who runs out of cards loses.",
+        "A player who runs out of cards loses. If you run short during a war, your last card \
+         is the one turned face up.",
     ],
-    controls: &[],
-    scoring: &[],
+    controls: &[
+        "Press Play round, or click your pile at the bottom left, to flip the next cards.",
+        "Tick Auto-play to let the rounds play themselves, and drag the slider to change the \
+         speed.",
+        "In a war, the face-down cards fan out under each new face-up card.",
+    ],
+    scoring: &["The game ends when one player holds all 52 cards."],
     tips: &["War is pure luck: turn on auto-play and watch the battle unfold."],
 };
 

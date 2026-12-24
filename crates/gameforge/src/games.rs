@@ -23,6 +23,7 @@ pub mod sliding;
 pub mod spider;
 pub mod sudoku;
 pub mod tictactoe;
+pub mod war;
 
 use eframe::egui::{Color32, Pos2, ScrollArea, Shape, Stroke, Ui};
 use gameforge_core::ai::Difficulty;

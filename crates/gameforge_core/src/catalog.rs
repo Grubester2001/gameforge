@@ -484,12 +484,13 @@ mod tests {
 
     #[test]
     fn help_sections_skip_empty_lists_and_number_only_rules() {
-        let help = GameId::War.info().help();
+        // Tic-Tac-Toe has no scoring rules, so that section is left out.
+        let help = GameId::TicTacToe.info().help();
 
         let sections: Vec<HelpSection> = help.sections().collect();
 
         let titles: Vec<&str> = sections.iter().map(|section| section.title).collect();
-        assert_eq!(titles, ["Setup", "How to play", "Tips"]);
+        assert_eq!(titles, ["Setup", "How to play", "Controls", "Tips"]);
         assert!(
             sections
                 .iter()

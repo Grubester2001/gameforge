@@ -32,6 +32,7 @@ pub mod sliding;
 pub mod spider;
 pub mod sudoku;
 pub mod tictactoe;
+pub mod war;
 
 // `pub use` re-exports these so callers write `gameforge_core::GameId`
 // instead of `gameforge_core::catalog::GameId`.

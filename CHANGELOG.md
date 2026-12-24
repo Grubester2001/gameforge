@@ -8,6 +8,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- War is playable against the computer: wars with three cards face down (fewer when a
+  pile runs short), the face-down cards fanned under each new flip, a caption naming who
+  took how many cards, and auto-play at 1 to 30 rounds a second. Won cards go to the
+  bottom in a random order, so every game ends.
 - Spider Solitaire is playable with 1, 2 or 4 suits: same-suit runs move together,
   finished King-to-Ace runs leave the table, rows are dealt from the stock once every
   column holds a card, and the score starts at 500, losing 1 per move and gaining 100
