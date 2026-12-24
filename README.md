@@ -22,8 +22,8 @@ roadmap" Claude document.
   cards or piles, Enter or Space acts on it like a click, and F does a right-click's job
   (flag a mine, mark a square empty). Tab reaches the buttons. Each Help window lists these.
 - Zoom with Ctrl + scroll wheel, Ctrl + = and Ctrl + -, or from Settings.
-- Settings also picks the theme (Dark, Light, Dark Blue or Gray) and can turn animations
-  off. Choices are saved.
+- Settings also picks the theme (Dark, Light, Dark Blue or Gray), the card back, the Chess
+  and Checkers board colors, and can turn animations off. Choices are saved.
 - Daily offers the same Sudoku, Minesweeper board and Solitaire deal to everyone each day
   (new ones at midnight UTC), with a streak for each.
 - Achievements lists eleven goals across games and when each was earned.

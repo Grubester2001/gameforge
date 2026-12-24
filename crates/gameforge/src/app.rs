@@ -6,6 +6,7 @@ use gameforge_core::{APP_NAME, CATALOG, Category, GameId, GameInfo};
 use crate::achievements::{self, Achievements, Progress};
 use crate::daily::{self, Daily, Day};
 use crate::game::{Game, create_game};
+use crate::look::{BoardTheme, CardBack};
 use crate::settings::{AppTheme, MAX_ZOOM, MIN_ZOOM, Settings, clamp_zoom};
 use crate::stats::{Outcome, Stats};
 use crate::tutorial::{self, Tutorials};
@@ -486,6 +487,26 @@ fn settings_screen(
                 }
                 ui.end_row();
 
+                let mut look = settings.look();
+                ui.label("Card back");
+                ui.horizontal(|ui| {
+                    for back in CardBack::ALL {
+                        ui.selectable_value(&mut look.card_back, back, back.name());
+                    }
+                });
+                ui.end_row();
+
+                ui.label("Chess and Checkers board");
+                ui.horizontal(|ui| {
+                    for theme in BoardTheme::ALL {
+                        ui.selectable_value(&mut look.board, theme, theme.name());
+                    }
+                });
+                ui.end_row();
+                if look != settings.look() {
+                    settings.set_look(look, ui.ctx());
+                }
+
                 ui.label("Tutorials");
                 if ui
                     .add_enabled(
@@ -940,5 +961,21 @@ mod tests {
 
         harness.get_by_label("Achievements: 1 of 11");
         harness.get_by_label(&format!("Earned {}", Day::today().date()));
+    }
+
+    #[test]
+    fn choosing_a_card_back_and_board_saves_and_applies_them() {
+        let mut harness = harness();
+        click(&mut harness, "Settings");
+
+        click(&mut harness, "Crimson");
+        click(&mut harness, "Stone");
+
+        let look = harness.state().settings.look();
+        assert_eq!(
+            (look.card_back, look.board),
+            (CardBack::Crimson, BoardTheme::Stone)
+        );
+        assert_eq!(crate::look::Look::of(&harness.ctx), look);
     }
 }

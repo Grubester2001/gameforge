@@ -7,14 +7,14 @@ use eframe::egui::{
 };
 use gameforge_core::cards::{Card, Rank, Suit, SuitColor};
 
+use crate::look::Look;
+
 /// Card height divided by card width, matching a real poker card (63 x 88 mm).
 pub const CARD_ASPECT_RATIO: f32 = 88.0 / 63.0;
 
 const FACE_COLOR: Color32 = Color32::from_rgb(248, 246, 240);
 const RED_INK: Color32 = Color32::from_rgb(200, 38, 56);
 const BLACK_INK: Color32 = Color32::from_rgb(30, 30, 36);
-const BACK_COLOR: Color32 = Color32::from_rgb(34, 64, 128);
-const BACK_PATTERN: Color32 = Color32::from_rgb(70, 104, 176);
 const EDGE_COLOR: Color32 = Color32::from_rgb(120, 120, 130);
 
 /// Size of a card that is `width` points wide.
@@ -86,9 +86,10 @@ pub fn paint_card_face(painter: &Painter, rect: Rect, card: Card) {
     }
 }
 
-/// Paint the back of a face-down card filling `rect`.
+/// Paint the back of a face-down card filling `rect`, in the card back chosen in Settings.
 pub fn paint_card_back(painter: &Painter, rect: Rect) {
     let width = rect.width();
+    let (panel, pattern) = Look::of(painter.ctx()).card_back.colors();
     painter.rect(
         rect,
         corner(width),
@@ -97,11 +98,11 @@ pub fn paint_card_back(painter: &Painter, rect: Rect) {
         StrokeKind::Inside,
     );
     let inner = rect.shrink(width * 0.07);
-    painter.rect_filled(inner, corner(width) * 0.6, BACK_COLOR);
+    painter.rect_filled(inner, corner(width) * 0.6, panel);
     // A diamond lattice, clipped to the inner panel.
     let clipped = painter.with_clip_rect(inner);
     let step = width * 0.18;
-    let stroke = Stroke::new((width * 0.02).max(1.0), BACK_PATTERN);
+    let stroke = Stroke::new((width * 0.02).max(1.0), pattern);
     let span = inner.width() + inner.height();
     let mut offset = 0.0;
     while offset <= span {

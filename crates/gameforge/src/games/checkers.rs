@@ -11,6 +11,7 @@ use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
+use crate::look::Look;
 use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 70.0;
@@ -91,10 +92,13 @@ impl CheckersGame {
         let painter = ui.painter();
         let cell = layout.cell_rect(0, 0).width();
         let moves = self.human_moves();
+        let (light_square, dark_square) = Look::of(ui.ctx())
+            .board
+            .squares((LIGHT_SQUARE, DARK_SQUARE));
         for square in 0..64u8 {
             let rect = Self::square_rect(layout, square);
             let dark = (square / 8 + square % 8) % 2 == 1;
-            painter.rect_filled(rect, 0.0, if dark { DARK_SQUARE } else { LIGHT_SQUARE });
+            painter.rect_filled(rect, 0.0, if dark { dark_square } else { light_square });
         }
         if let Some(mv) = self.last_move {
             let centers: Vec<Pos2> = mv

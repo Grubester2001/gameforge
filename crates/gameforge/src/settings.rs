@@ -1,10 +1,13 @@
-//! User settings: color theme, zoom and animations, saved between runs.
+//! User settings: color theme, zoom, animations, card back and board theme, saved between
+//! runs.
 //!
 //! eframe's `persistence` feature stores them as RON text in the operating system's app data
 //! folder (for example `%APPDATA%\GameForge` on Windows, `~/.local/share/gameforge` on Linux).
 
 use eframe::egui::{self, Color32, Theme, Visuals};
 use serde::{Deserialize, Serialize};
+
+use crate::look::Look;
 
 /// Smallest allowed zoom factor (50%).
 pub const MIN_ZOOM: f32 = 0.5;
@@ -127,6 +130,7 @@ pub struct Settings {
     theme: AppTheme,
     zoom: f32,
     animations: bool,
+    look: Look,
 }
 
 impl Default for Settings {
@@ -135,6 +139,7 @@ impl Default for Settings {
             theme: AppTheme::default(),
             zoom: 1.0,
             animations: true,
+            look: Look::default(),
         }
     }
 }
@@ -169,6 +174,7 @@ impl Settings {
         self.theme.apply(ctx);
         ctx.set_zoom_factor(self.zoom);
         self.apply_animations(ctx);
+        self.look.install(ctx);
     }
 
     /// Turn animations on or off in `ctx`: egui's own (fades, scrolling) and, because games
@@ -186,6 +192,18 @@ impl Settings {
     #[must_use]
     pub const fn animations(self) -> bool {
         self.animations
+    }
+
+    /// The card back and board theme.
+    #[must_use]
+    pub const fn look(self) -> Look {
+        self.look
+    }
+
+    /// Choose the card back and board theme, putting them into effect in `ctx`.
+    pub fn set_look(&mut self, look: Look, ctx: &egui::Context) {
+        self.look = look;
+        look.install(ctx);
     }
 
     /// Turn animations on or off. Call [`Self::apply_animations`] to take effect.

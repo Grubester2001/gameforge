@@ -16,6 +16,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in every category, every card game, 10 in a row, or all three daily challenges on one
   day. Each is earned once, dated, kept even if stats are reset, and announced with a
   short notice.
+- Card backs (Navy, Crimson, Forest, Charcoal) and Chess and Checkers board themes (Wood,
+  Tournament, Slate, Stone), chosen in Settings and saved.
 
 ## [1.0.0] - 2026-12-24
 

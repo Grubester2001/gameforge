@@ -15,6 +15,7 @@ use super::{Opponent, convex_shape, numbered_moves, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
+use crate::look::Look;
 use crate::stats;
 
 const MAX_CELL: f32 = 80.0;
@@ -291,11 +292,14 @@ impl ChessGame {
             .then(|| (0..64u8).find(|&square| position.piece(square) == Some(king)))
             .flatten();
         let cell = layout.cell_rect(0, 0).width();
+        let (light_square, dark_square) = Look::of(ui.ctx())
+            .board
+            .squares((LIGHT_SQUARE, DARK_SQUARE));
         for square in 0..64u8 {
             let (column, row) = cell_of(square);
             let rect = layout.cell_rect(column, row);
             let light = (column + row) % 2 == 0;
-            painter.rect_filled(rect, 0.0, if light { LIGHT_SQUARE } else { DARK_SQUARE });
+            painter.rect_filled(rect, 0.0, if light { light_square } else { dark_square });
             if last.is_some_and(|mv| mv.from == square || mv.to == square) {
                 painter.rect_filled(rect, 0.0, LAST_MOVE_TINT);
             }
@@ -323,7 +327,7 @@ impl ChessGame {
         // File letters along the bottom edge and rank numbers along the left edge.
         let label_font = FontId::proportional(cell * 0.16);
         for index in 0..8u8 {
-            let label_color = |light: bool| if light { DARK_SQUARE } else { LIGHT_SQUARE };
+            let label_color = |light: bool| if light { dark_square } else { light_square };
             let column = usize::from(index);
             let bottom = layout.cell_rect(column, 7);
             painter.text(
