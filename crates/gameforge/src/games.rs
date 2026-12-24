@@ -30,6 +30,7 @@ pub mod spider;
 pub mod sudoku;
 pub mod tictactoe;
 pub mod war;
+pub mod word_search;
 
 use std::time::Duration;
 

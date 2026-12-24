@@ -10,6 +10,7 @@ use gameforge_core::chess::Position;
 use gameforge_core::math_sudoku::MathSudoku;
 use gameforge_core::poker::{Spot, equity, evaluate};
 use gameforge_core::sudoku::{self, Level};
+use gameforge_core::word_search::{Size, WordSearch};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
@@ -67,6 +68,13 @@ fn benchmarks(criterion: &mut Criterion) {
         bencher.iter(|| {
             seed += 1;
             black_box(MathSudoku::new(9, black_box(seed)))
+        });
+    });
+
+    criterion.bench_function("generate 16x16 word search", |bencher| {
+        bencher.iter(|| {
+            seed += 1;
+            black_box(WordSearch::new(Size::Large, black_box(seed)))
         });
     });
 

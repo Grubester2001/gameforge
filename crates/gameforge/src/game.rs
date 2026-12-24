@@ -9,7 +9,8 @@ use gameforge_core::memory::BoardSize;
 use gameforge_core::minesweeper::BoardConfig;
 use gameforge_core::spider::SuitCount;
 use gameforge_core::sudoku::Level;
-use gameforge_core::{GameId, GameInfo, random_seed};
+use gameforge_core::word_search::Size;
+use gameforge_core::{GameId, random_seed};
 
 use crate::games::Opponent;
 use crate::games::backgammon::BackgammonGame;
@@ -40,6 +41,7 @@ use crate::games::spider::SpiderGame;
 use crate::games::sudoku::SudokuGame;
 use crate::games::tictactoe::TicTacToeGame;
 use crate::games::war::WarGame;
+use crate::games::word_search::WordSearchGame;
 
 /// A game the launcher can host inside its game screen.
 ///
@@ -75,7 +77,7 @@ pub trait Game: std::fmt::Debug {
 ///
 /// # Returns
 ///
-/// The game, ready to play. Games that are not built yet return a placeholder.
+/// The game, ready to play.
 #[must_use]
 pub fn create_game(id: GameId) -> Box<dyn Game> {
     match id {
@@ -116,31 +118,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::LightsOut => Box::new(LightsOutGame::new(random_seed())),
         GameId::FifteenPuzzle => Box::new(SlidingGame::new(4, random_seed())),
         GameId::TowerOfHanoi => Box::new(HanoiGame::new(Hanoi::MIN_DISKS)),
-        // Games not built yet show a placeholder.
-        GameId::WordSearch => Box::new(ComingSoon { info: id.info() }),
-    }
-}
-
-/// Placeholder for a game whose rules are not implemented yet.
-#[derive(Debug)]
-struct ComingSoon {
-    info: &'static GameInfo,
-}
-
-impl Game for ComingSoon {
-    fn new_game(&mut self) {}
-
-    fn status(&self) -> Cow<'_, str> {
-        Cow::Borrowed("Not playable yet")
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui) {
-        ui.vertical_centered(|ui| {
-            ui.add_space(ui.available_height() / 3.0);
-            ui.heading("Coming soon");
-            ui.label(self.info.summary());
-            ui.label("Open Help to read the rules while this game is being built.");
-        });
+        GameId::WordSearch => Box::new(WordSearchGame::new(Size::default(), random_seed())),
     }
 }
 

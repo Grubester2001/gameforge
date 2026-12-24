@@ -8,6 +8,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Word Search is playable: themed puzzles generated in three sizes (10 x 10 with 8 words,
+  13 x 13 with 12, 16 x 16 with 16), words running in all eight directions and crossing
+  where letters match. Drag across a word or click its two ends; found words keep a
+  translucent band and are crossed off the list. Every game in the catalog is now
+  playable, so the "Coming soon" placeholder is gone.
 - Hangman is playable: words from eight built-in categories (or any), or a secret word
   typed in by a second player, guessed by clicking the on-screen keyboard or typing.
   The gallows gains a part for each of six misses, guessed keys turn green or red, and a

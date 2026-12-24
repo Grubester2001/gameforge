@@ -953,7 +953,15 @@ pub(crate) const WORD_SEARCH: HelpContent = HelpContent {
         "A correct selection is highlighted and crossed off the list.",
         "The puzzle is solved when every word is found.",
     ],
-    controls: &[],
+    controls: &[
+        "Drag from a word's first letter to its last, or click the first letter and then the \
+         last. Words can be selected in either direction.",
+        "While selecting, a grey band follows the pointer along straight lines only.",
+        "Found words keep a coloured band on the grid and are crossed off the list beside it.",
+        "Choose Small (10 x 10, 8 words), Medium (13 x 13, 12 words) or Large (16 x 16, 16 \
+         words) above the grid; changing it starts a new puzzle.",
+        "Every puzzle has a theme, shown above the word list.",
+    ],
     scoring: &["Find all the words in the fastest time."],
     tips: &[
         "Search for uncommon letters such as Q, Z, X or J first.",
