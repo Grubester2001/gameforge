@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 
 use eframe::egui;
+use gameforge_core::ai::Difficulty;
 use gameforge_core::hanoi::Hanoi;
 use gameforge_core::klondike::DrawMode;
 use gameforge_core::minesweeper::BoardConfig;
@@ -14,6 +15,7 @@ use crate::games::klondike::KlondikeGame;
 use crate::games::lights_out::LightsOutGame;
 use crate::games::minesweeper::MinesweeperGame;
 use crate::games::sliding::SlidingGame;
+use crate::games::sudoku::SudokuGame;
 use crate::games::tictactoe::TicTacToeGame;
 
 /// A game the launcher can host inside its game screen.
@@ -57,6 +59,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::Klondike => Box::new(KlondikeGame::new(random_seed(), DrawMode::One)),
         GameId::Minesweeper => Box::new(MinesweeperGame::new(random_seed(), BoardConfig::BEGINNER)),
         GameId::TicTacToe => Box::new(TicTacToeGame::new(random_seed(), Opponent::default())),
+        GameId::Sudoku => Box::new(SudokuGame::new(Difficulty::Easy, random_seed())),
         GameId::LightsOut => Box::new(LightsOutGame::new(random_seed())),
         GameId::FifteenPuzzle => Box::new(SlidingGame::new(4, random_seed())),
         GameId::TowerOfHanoi => Box::new(HanoiGame::new(Hanoi::MIN_DISKS)),

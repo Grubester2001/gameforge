@@ -8,6 +8,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Sudoku is playable at Easy, Medium and Hard. Every generated puzzle has exactly one
+  solution (about 0.3 ms to make a Hard one). Pencil marks, a digit pad, keyboard entry,
+  red highlighting of repeated digits and unlimited undo.
+- Shared number-entry board for grid puzzles: selection, digit pad, pencil marks and
+  conflict checks, ready for Math Sudoku.
 - Logic puzzles are playable: Lights Out (5x5, always solvable), the 15 Puzzle (3x3, 4x4
   or 5x5; click or arrow keys; always solvable) and Tower of Hanoi (3 to 8 disks, with the
   fewest possible moves shown). All three support unlimited undo.

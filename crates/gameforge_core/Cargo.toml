@@ -20,5 +20,5 @@ workspace = true
 criterion = "0.8.2"
 
 [[bench]]
-name = "cards"
+name = "engines"
 harness = false

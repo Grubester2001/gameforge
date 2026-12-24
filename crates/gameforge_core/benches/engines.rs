@@ -1,10 +1,12 @@
-//! Benchmarks for the card engine: shuffling and poker hand evaluation.
+//! Benchmarks for the game engines: shuffling, poker hand evaluation and puzzle generation.
 
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
+use gameforge_core::ai::Difficulty;
 use gameforge_core::cards::{Card, Deck};
 use gameforge_core::poker::evaluate;
+use gameforge_core::sudoku;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
@@ -36,6 +38,14 @@ fn benchmarks(criterion: &mut Criterion) {
             for hand in &hands {
                 black_box(evaluate(black_box(hand)).expect("seven cards"));
             }
+        });
+    });
+
+    let mut seed = 0;
+    criterion.bench_function("generate hard sudoku", |bencher| {
+        bencher.iter(|| {
+            seed += 1;
+            black_box(sudoku::generate(Difficulty::Hard, black_box(seed)))
         });
     });
 }

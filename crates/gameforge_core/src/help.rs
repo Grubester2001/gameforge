@@ -576,7 +576,15 @@ pub(crate) const SUDOKU: HelpContent = HelpContent {
         "A digit may not repeat in its row, its column or its 3x3 box.",
         "Use pencil marks to note the digits still possible in a square.",
     ],
-    controls: &[],
+    controls: &[
+        "Click a square to select it, or move the selection with the arrow keys.",
+        "Type 1 to 9, or click the digit buttons, to enter a digit. Delete, Backspace or 0 \
+         erases.",
+        "Turn on Pencil marks (or press P) to enter notes instead. Hold Shift while typing to \
+         switch for one digit.",
+        "Digits that repeat in a row, column or box turn red.",
+        "Pick Easy, Medium or Hard above the board for a new puzzle at that level.",
+    ],
     scoring: &["The puzzle is solved when every square is filled correctly."],
     tips: &[
         "Look for a square where only one digit fits.",
