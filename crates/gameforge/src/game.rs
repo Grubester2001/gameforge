@@ -41,6 +41,7 @@ use crate::games::spider::SpiderGame;
 use crate::games::sudoku::SudokuGame;
 use crate::games::tictactoe::TicTacToeGame;
 use crate::games::war::WarGame;
+use crate::games::word_guess::WordGuessGame;
 use crate::games::word_search::WordSearchGame;
 use crate::stats::Outcome;
 
@@ -135,6 +136,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::FifteenPuzzle => Box::new(SlidingGame::new(4, random_seed())),
         GameId::TowerOfHanoi => Box::new(HanoiGame::new(Hanoi::MIN_DISKS)),
         GameId::WordSearch => Box::new(WordSearchGame::new(Size::default(), random_seed())),
+        GameId::WordGuess => Box::new(WordGuessGame::new(random_seed())),
     }
 }
 

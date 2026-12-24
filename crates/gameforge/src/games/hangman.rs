@@ -4,21 +4,18 @@
 use std::borrow::Cow;
 
 use eframe::egui::{
-    Align, Align2, Button, Color32, ComboBox, Event, FontId, Key, Layout, Painter, Pos2, Rect,
-    RichText, Sense, Stroke, TextEdit, Ui, pos2, vec2,
+    Align, Align2, Button, Color32, ComboBox, FontId, Key, Layout, Painter, Pos2, Rect, RichText,
+    Sense, Stroke, TextEdit, Ui, pos2, vec2,
 };
 use gameforge_core::hangman::{
     CATEGORIES, GuessError, Hangman, MAX_LENGTH, MAX_MISSES, Status, WordError,
 };
 use gameforge_core::random_seed;
 
+use super::{KEY_ROWS, KEY_SIZE, key_row_indent, typed_letters};
 use crate::game::Game;
 use crate::stats::Outcome;
 
-/// The on-screen keyboard, in the familiar typewriter rows.
-const KEY_ROWS: [&str; 3] = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
-/// Size of one on-screen key, in points.
-const KEY_SIZE: f32 = 38.0;
 /// Letters that were found, and the colour of a key guessed right. Blue and vermilion stay
 /// distinct for colourblind players, unlike green and red.
 const HIT: Color32 = Color32::from_rgb(0, 114, 178);
@@ -155,22 +152,6 @@ impl HangmanGame {
         });
     }
 
-    /// Letters typed on the real keyboard this frame.
-    fn typed_letters(ui: &Ui) -> Vec<char> {
-        ui.input(|input| {
-            input
-                .events
-                .iter()
-                .filter_map(|event| match event {
-                    Event::Text(text) => Some(text.chars()),
-                    _ => None,
-                })
-                .flatten()
-                .filter(char::is_ascii_alphabetic)
-                .collect()
-        })
-    }
-
     fn keyboard(&mut self, ui: &mut Ui) {
         let Some(game) = &self.game else {
             return;
@@ -181,8 +162,7 @@ impl HangmanGame {
             // Centre each row by padding it on the left.
             ui.horizontal(|ui| {
                 #[allow(clippy::cast_precision_loss)] // at most ten keys a row
-                let width = row.len() as f32 * (KEY_SIZE + ui.spacing().item_spacing.x);
-                ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+                ui.add_space(key_row_indent(ui, row.len() as f32));
                 for letter in row.chars() {
                     let guessed = game.is_guessed(letter);
                     let mut button = Button::new(RichText::new(letter.to_string()).size(18.0))
@@ -350,7 +330,7 @@ impl Game for HangmanGame {
             self.setup(ui);
             return;
         }
-        for letter in Self::typed_letters(ui) {
+        for letter in typed_letters(ui) {
             self.guess(letter);
         }
         #[allow(clippy::cast_precision_loss)] // three rows
@@ -367,6 +347,7 @@ impl Game for HangmanGame {
 
 #[cfg(test)]
 mod tests {
+    use eframe::egui::Event;
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
 

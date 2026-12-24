@@ -931,7 +931,7 @@ pub(crate) const HANGMAN: HelpContent = HelpContent {
     ],
     controls: &[
         "Click a letter on the on-screen keyboard, or type it on your own keyboard.",
-        "Guessed keys turn green when the letter is in the word and red when it is not.",
+        "Guessed keys turn blue when the letter is in the word and orange when it is not.",
         "Choose Computer picks the word or Two players above the board. With the computer, \
          pick a category or leave it on Any category.",
         "In a two-player game, Player 1 types the secret word (it stays hidden) and presses \
@@ -942,6 +942,32 @@ pub(crate) const HANGMAN: HelpContent = HelpContent {
     tips: &[
         "Start with vowels and common consonants such as E, T, A, O, N, R and S.",
         "Use the category and the word length to narrow down the possibilities.",
+    ],
+};
+
+pub(crate) const WORD_GUESS: HelpContent = HelpContent {
+    goal: "Find the hidden five-letter word in six guesses or fewer.",
+    setup: &["The computer picks a common English word of five letters."],
+    how_to_play: &[
+        "Type any five letters and press Enter to guess.",
+        "Each letter of the guess is then marked:",
+        "Blue (with a bar underneath): the letter is in the word, in exactly that spot.",
+        "Orange (with a dot underneath): the letter is in the word, but in another spot.",
+        "Grey: the letter is not in the word, or not as many times as you guessed it.",
+        "Find the word within six guesses to win.",
+    ],
+    controls: &[
+        "Type on your keyboard or click the on-screen keys. Backspace removes a letter and \
+         Enter submits the guess; the on-screen keyboard has Back and Enter keys too.",
+        "The on-screen keys take the colour of the best mark each letter has earned.",
+        "After a loss the word is shown. Press New game for another word.",
+    ],
+    scoring: &[],
+    tips: &[
+        "Start with a word that uses common letters, such as E, A, R, T, O and S.",
+        "Guesses need not be real words, so five letters chosen to test new letters can \
+         narrow things down quickly.",
+        "A letter can appear more than once: an orange mark counts one copy at a time.",
     ],
 };
 

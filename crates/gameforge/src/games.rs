@@ -30,12 +30,44 @@ pub mod spider;
 pub mod sudoku;
 pub mod tictactoe;
 pub mod war;
+pub mod word_guess;
 pub mod word_search;
 
 use std::time::Duration;
 
-use eframe::egui::{Color32, Pos2, ScrollArea, Shape, Stroke, Ui};
+use eframe::egui::{Color32, Event, Pos2, ScrollArea, Shape, Stroke, Ui};
 use gameforge_core::ai::Difficulty;
+
+/// The on-screen keyboard of the word games, in the familiar typewriter rows.
+pub const KEY_ROWS: [&str; 3] = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
+
+/// Size of one on-screen key, in points.
+pub const KEY_SIZE: f32 = 38.0;
+
+/// Space to leave on the left of an on-screen keyboard row `keys` keys wide (counting a
+/// wide key as `keys` more), so the row is centred.
+#[must_use]
+pub fn key_row_indent(ui: &Ui, keys: f32) -> f32 {
+    let width = keys * (KEY_SIZE + ui.spacing().item_spacing.x);
+    ((ui.available_width() - width) / 2.0).max(0.0)
+}
+
+/// Letters typed on the real keyboard this frame, as they were typed.
+#[must_use]
+pub fn typed_letters(ui: &Ui) -> Vec<char> {
+    ui.input(|input| {
+        input
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Text(text) => Some(text.chars()),
+                _ => None,
+            })
+            .flatten()
+            .filter(char::is_ascii_alphabetic)
+            .collect()
+    })
+}
 
 /// How long an animation of `seconds` should run: zero when animations are turned off in
 /// Settings, which sets egui's own animation time to zero.

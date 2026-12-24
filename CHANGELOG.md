@@ -6,6 +6,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Hangman's Help now names the blue and orange key colours it uses.
+
 ### Added
 
 - Daily challenge (Daily on the home screen): one Medium Sudoku, one Intermediate
@@ -16,6 +20,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in every category, every card game, 10 in a row, or all three daily challenges on one
   day. Each is earned once, dated, kept even if stats are reset, and announced with a
   short notice.
+- Word Guess (Word Games): find a hidden five-letter word in six guesses. Each letter is
+  marked blue with a bar (right spot), orange with a dot (elsewhere in the word) or grey
+  (not in it), and the on-screen keyboard keeps the best mark of every letter.
 - Card backs (Navy, Crimson, Forest, Charcoal) and Chess and Checkers board themes (Wood,
   Tournament, Slate, Stone), chosen in Settings and saved.
 
