@@ -1,5 +1,6 @@
 //! User interfaces of the playable games, one module per game, plus controls they share.
 
+pub mod backgammon;
 pub mod checkers;
 pub mod code_breaker;
 pub mod computer;

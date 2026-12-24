@@ -486,7 +486,16 @@ pub(crate) const BACKGAMMON: HelpContent = HelpContent {
         "Once all 15 of your checkers are in your home board, you may bear them off.",
         "You must use both dice if you can; otherwise use the larger one.",
     ],
-    controls: &[],
+    controls: &[
+        "You play White, moving counterclockwise toward your home board at the bottom right. \
+         The opening roll decides who starts.",
+        "Click Roll, then click a checker (or the bar) and click one of the outlined points to \
+         move it by one die. Click the tray on the right to bear off.",
+        "Checkers you can move are ringed. Undo takes back a step; click Done when your dice \
+         are played.",
+        "Tick Doubling cube to play with the cube: Double appears before you roll, and Accept \
+         and Decline answer a double. The score bar keeps a running total.",
+    ],
     scoring: &[
         "A normal win scores 1. A gammon (your opponent bore off no checkers) scores 2. A \
          backgammon (they also have a checker on the bar or in your home board) scores 3.",

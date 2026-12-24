@@ -11,6 +11,7 @@ use gameforge_core::sudoku::Level;
 use gameforge_core::{GameId, GameInfo, random_seed};
 
 use crate::games::Opponent;
+use crate::games::backgammon::BackgammonGame;
 use crate::games::checkers::CheckersGame;
 use crate::games::code_breaker::CodeBreakerGame;
 use crate::games::connect_four::ConnectFourGame;
@@ -77,6 +78,11 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::ConnectFour => Box::new(ConnectFourGame::new(random_seed(), Opponent::default())),
         GameId::Reversi => Box::new(ReversiGame::new(random_seed(), Opponent::default())),
         GameId::Checkers => Box::new(CheckersGame::new(random_seed(), Opponent::default())),
+        GameId::Backgammon => Box::new(BackgammonGame::new(
+            random_seed(),
+            Opponent::default(),
+            false,
+        )),
         GameId::Mancala => Box::new(MancalaGame::new(random_seed(), Opponent::default())),
         GameId::DotsAndBoxes => Box::new(DotsAndBoxesGame::new(
             dots_and_boxes::DEFAULT_SIZE,

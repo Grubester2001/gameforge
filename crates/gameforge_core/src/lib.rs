@@ -5,6 +5,7 @@
 //! of GUI code lets the game rules be unit-tested and benchmarked on their own.
 
 pub mod ai;
+pub mod backgammon;
 pub mod cards;
 mod catalog;
 pub mod checkers;

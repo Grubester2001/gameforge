@@ -8,6 +8,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Backgammon is playable against the computer (Easy, Medium, Hard) or a second player:
+  opening roll, hitting and the bar, bearing off, the use-both-dice and larger-die rules,
+  step-by-step moves with undo until Done, gammons and backgammons, an optional doubling
+  cube and a running score. Hard averages the opponent's best reply over all 21 rolls in
+  under 15 ms.
 - Dots and Boxes is playable on boards of 3x3 to 8x8 boxes against the computer (Easy,
   Medium, Hard) or a second player, with a preview of the line under the pointer, claimed
   boxes in the owner's color, the last line in gold, and undo. The computer plays a

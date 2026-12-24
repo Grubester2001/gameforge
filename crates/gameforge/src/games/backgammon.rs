@@ -1,0 +1,737 @@
+//! Backgammon board: dice, click-to-move checkers, the doubling cube and a running score.
+
+use std::borrow::Cow;
+
+use eframe::egui::{
+    Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, vec2,
+};
+use gameforge_core::backgammon::{Backgammon, CHECKERS, Outcome, Phase, Play, Spot, Step, WinKind};
+use gameforge_core::random_seed;
+use rand::SeedableRng;
+use rand::rngs::StdRng;
+
+use super::{Opponent, opponent_picker};
+use crate::game::Game;
+use crate::grid::GridLayout;
+
+const MAX_CELL: f32 = 46.0;
+/// Board columns: 12 points, the bar between the two halves, and the bear-off tray.
+const COLUMNS: usize = 14;
+const BAR_COLUMN: usize = 6;
+const TRAY_COLUMN: usize = 13;
+/// Board rows: six for each half and one in the middle for the dice.
+const ROWS: usize = 13;
+const MIDDLE_ROW: usize = 6;
+/// Checkers drawn in one stack before the rest are shown as a number.
+const STACK: u8 = 5;
+const BOARD_COLOR: Color32 = Color32::from_rgb(46, 92, 60);
+const BAR_COLOR: Color32 = Color32::from_rgb(92, 60, 36);
+const POINT_COLORS: [Color32; 2] = [
+    Color32::from_rgb(214, 190, 140),
+    Color32::from_rgb(150, 56, 46),
+];
+const CHECKER_COLORS: [Color32; 2] = [
+    Color32::from_rgb(240, 238, 230),
+    Color32::from_rgb(32, 32, 36),
+];
+const SELECTED_COLOR: Color32 = Color32::from_rgb(255, 210, 90);
+const TARGET_COLOR: Color32 = Color32::from_rgb(90, 200, 255);
+const PLAYER_NAMES: [&str; 2] = ["White", "Black"];
+/// The side the computer plays.
+const COMPUTER: u8 = 1;
+
+/// Board column of `point`, and whether it is in the top half. White's home board is the
+/// bottom right, so point 0 sits at the bottom right and point 23 at the top right.
+const fn point_column(point: usize) -> (usize, bool) {
+    match point {
+        0..=5 => (12 - point, false),
+        6..=11 => (11 - point, false),
+        12..=17 => (point - 12, true),
+        _ => (point - 11, true),
+    }
+}
+
+/// The point at a board column and row, if any.
+fn point_at(column: usize, row: usize) -> Option<usize> {
+    let top = row < MIDDLE_ROW;
+    if row == MIDDLE_ROW || column == BAR_COLUMN || column >= TRAY_COLUMN {
+        return None;
+    }
+    Some(match (top, column < BAR_COLUMN) {
+        (true, true) => 12 + column,
+        (true, false) => column + 11,
+        (false, true) => 11 - column,
+        (false, false) => 12 - column,
+    })
+}
+
+/// Point number as `player` counts it: 1 is their bear-off end, 24 the far end.
+fn point_label(player: u8, point: u8) -> u8 {
+    if player == 0 { point + 1 } else { 24 - point }
+}
+
+/// A play in standard notation, such as "bar/22 13/7".
+fn notation(player: u8, steps: &[Step]) -> String {
+    let spot = |spot: Spot| match spot {
+        Spot::Bar => "bar".to_owned(),
+        Spot::Point(point) => point_label(player, point).to_string(),
+        Spot::Off => "off".to_owned(),
+    };
+    if steps.is_empty() {
+        return "no move".to_owned();
+    }
+    steps
+        .iter()
+        .map(|step| format!("{}/{}", spot(step.from), spot(step.to)))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A whole board column, top to bottom.
+fn column_rect(layout: &GridLayout, column: usize) -> Rect {
+    layout
+        .cell_rect(column, 0)
+        .union(layout.cell_rect(column, ROWS - 1))
+}
+
+/// What to highlight: where the selected checker can go, and which checkers can move.
+struct Marks {
+    targets: Vec<Spot>,
+    sources: Vec<Spot>,
+}
+
+/// The Backgammon game as hosted by the launcher. The player is White.
+#[derive(Debug)]
+pub struct BackgammonGame {
+    game: Backgammon,
+    opponent: Opponent,
+    rng: StdRng,
+    selected: Option<Spot>,
+    /// The computer's last turn: its dice and play, for the status line.
+    computer_turn: Option<([u8; 2], Play)>,
+    /// Points won by each side over the games played in this session.
+    score: [u32; 2],
+    layout: Option<GridLayout>,
+}
+
+impl BackgammonGame {
+    /// Start a game against `opponent`, with the doubling cube if `cube` is set and `seed`
+    /// driving the dice.
+    #[must_use]
+    pub fn new(seed: u64, opponent: Opponent, cube: bool) -> Self {
+        let mut rng = StdRng::seed_from_u64(seed);
+        Self {
+            game: Backgammon::new(cube, &mut rng),
+            opponent,
+            rng,
+            selected: None,
+            computer_turn: None,
+            score: [0; 2],
+            layout: None,
+        }
+    }
+
+    fn against_computer(&self) -> bool {
+        matches!(self.opponent, Opponent::Computer(_))
+    }
+
+    /// Whether the side to act now is the computer: the mover, or the one answering a
+    /// double.
+    fn computer_acts(&self) -> bool {
+        let actor = match self.game.phase() {
+            Phase::DoubleOffered => 1 - self.game.to_move(),
+            _ => self.game.to_move(),
+        };
+        self.against_computer() && actor == COMPUTER && !self.is_over()
+    }
+
+    fn is_over(&self) -> bool {
+        matches!(self.game.phase(), Phase::Over(_))
+    }
+
+    fn name(&self, player: u8) -> &'static str {
+        if self.against_computer() {
+            ["You", "The computer"][usize::from(player)]
+        } else {
+            PLAYER_NAMES[usize::from(player)]
+        }
+    }
+
+    /// Let the computer act until it is a person's turn: answer a double, double, roll
+    /// and play.
+    fn run_computer(&mut self) {
+        let Opponent::Computer(difficulty) = self.opponent else {
+            return;
+        };
+        let (depth, chance) = Backgammon::ai_settings(difficulty);
+        while self.computer_acts() {
+            let result = match self.game.phase() {
+                Phase::DoubleOffered => {
+                    let accept = self.game.computer_accepts_double();
+                    self.game.answer_double(accept)
+                }
+                Phase::Rolling if self.game.computer_wants_to_double() => {
+                    // The person answers with the Accept and Decline buttons.
+                    let _ = self.game.offer_double();
+                    return;
+                }
+                Phase::Rolling => self.game.roll(&mut self.rng).map(|_| ()),
+                Phase::Moving => {
+                    let play = self.game.choose_play(depth, chance, &mut self.rng);
+                    self.computer_turn = Some((self.game.dice(), play));
+                    self.game.play(&play)
+                }
+                Phase::Over(_) => return,
+            };
+            if result.is_err() {
+                return;
+            }
+        }
+    }
+
+    /// Handle a click on `spot`: pick a checker to move, or move the picked one there.
+    fn click(&mut self, spot: Spot) {
+        if self.computer_acts() || self.game.phase() != Phase::Moving {
+            return;
+        }
+        let steps = self.game.legal_steps();
+        if let Some(from) = self.selected
+            && let Some(&step) = steps.iter().find(|s| s.from == from && s.to == spot)
+        {
+            if self.game.step(step).is_ok() {
+                self.finish_if_won();
+            }
+            let still_movable = self.game.legal_steps().iter().any(|s| s.from == from);
+            self.selected = still_movable.then_some(from);
+            return;
+        }
+        self.selected = steps.iter().any(|s| s.from == spot).then_some(spot);
+    }
+
+    /// Add a game just finished to the session score.
+    fn finish_if_won(&mut self) {
+        if let Phase::Over(outcome) = self.game.phase() {
+            self.score[usize::from(outcome.winner)] += outcome.points;
+        }
+    }
+
+    fn roll(&mut self) {
+        if self.game.roll(&mut self.rng).is_ok() {
+            self.selected = None;
+            self.computer_turn = None;
+        }
+    }
+
+    fn end_turn(&mut self) {
+        if self.game.end_turn().is_ok() {
+            self.selected = None;
+            self.run_computer_and_score();
+        }
+    }
+
+    fn answer_double(&mut self, accept: bool) {
+        if self.game.answer_double(accept).is_ok() {
+            self.finish_if_won();
+            self.run_computer_and_score();
+        }
+    }
+
+    fn offer_double(&mut self) {
+        if self.game.offer_double().is_ok() {
+            self.run_computer_and_score();
+        }
+    }
+
+    fn run_computer_and_score(&mut self) {
+        let was_over = self.is_over();
+        self.run_computer();
+        if !was_over {
+            self.finish_if_won();
+        }
+    }
+
+    /// The buttons for the current phase.
+    fn action_bar(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            let mut cube = self.game.cube_enabled();
+            if ui.checkbox(&mut cube, "Doubling cube").changed() {
+                let score = self.score;
+                *self = Self::new(random_seed(), self.opponent, cube);
+                self.score = score;
+                self.run_computer_and_score();
+                return;
+            }
+            ui.separator();
+            if self.computer_acts() || self.is_over() {
+                return;
+            }
+            match self.game.phase() {
+                Phase::Rolling => {
+                    if self.game.can_double() && ui.button("Double").clicked() {
+                        self.offer_double();
+                    }
+                    if ui.button("Roll").clicked() {
+                        self.roll();
+                    }
+                }
+                Phase::DoubleOffered => {
+                    if ui.button("Accept").clicked() {
+                        self.answer_double(true);
+                    }
+                    if ui.button("Decline").clicked() {
+                        self.answer_double(false);
+                    }
+                }
+                Phase::Moving => {
+                    if self.game.turn_complete() && ui.button("Done").clicked() {
+                        self.end_turn();
+                    }
+                }
+                Phase::Over(_) => {}
+            }
+        });
+    }
+
+    fn spot_at(layout: &GridLayout, pos: Pos2) -> Option<Spot> {
+        let (column, row) = layout.cell_at(pos)?;
+        if column == TRAY_COLUMN {
+            return Some(Spot::Off);
+        }
+        if column == BAR_COLUMN {
+            return Some(Spot::Bar);
+        }
+        point_at(column, row).and_then(|point| u8::try_from(point).ok().map(Spot::Point))
+    }
+
+    /// Centers of the checkers drawn on `point`, from the edge inward.
+    fn stack_position(layout: &GridLayout, point: usize, index: u8) -> Pos2 {
+        let (column, top) = point_column(point);
+        let row = usize::from(index.min(STACK - 1));
+        let row = if top { row } else { ROWS - 1 - row };
+        layout.cell_rect(column, row).center()
+    }
+
+    fn paint_checker(painter: &Painter, center: Pos2, radius: f32, player: u8, label: &str) {
+        let color = CHECKER_COLORS[usize::from(player)];
+        let edge = CHECKER_COLORS[usize::from(1 - player)].gamma_multiply(0.6);
+        painter.circle(center, radius, color, Stroke::new(1.5, edge));
+        if !label.is_empty() {
+            painter.text(
+                center,
+                Align2::CENTER_CENTER,
+                label,
+                FontId::proportional(radius),
+                CHECKER_COLORS[usize::from(1 - player)],
+            );
+        }
+    }
+
+    fn paint(&self, ui: &Ui, layout: &GridLayout) {
+        let painter = ui.painter();
+        painter.rect_filled(layout.rect(), CornerRadius::same(6), BOARD_COLOR);
+        painter.rect_filled(column_rect(layout, BAR_COLUMN), 0.0, BAR_COLOR);
+        painter.rect_filled(column_rect(layout, TRAY_COLUMN), 0.0, BAR_COLOR);
+        let steps = self.game.legal_steps();
+        let marks = Marks {
+            targets: self
+                .selected
+                .map(|from| {
+                    steps
+                        .iter()
+                        .filter(|s| s.from == from)
+                        .map(|s| s.to)
+                        .collect()
+                })
+                .unwrap_or_default(),
+            sources: steps.iter().map(|s| s.from).collect(),
+        };
+        for point in 0..24 {
+            self.paint_point(painter, layout, point, &marks);
+        }
+        self.paint_bar_and_tray(painter, layout, &marks);
+        self.paint_dice(painter, layout);
+    }
+
+    /// One point: its triangle (outlined when it is a target) and its stack of checkers
+    /// (ringed when they can move).
+    fn paint_point(&self, painter: &Painter, layout: &GridLayout, point: usize, marks: &Marks) {
+        let radius = layout.cell_rect(0, 0).width() * 0.45;
+        let (column, top) = point_column(point);
+        let base = layout.cell_rect(column, if top { 0 } else { ROWS - 1 });
+        let tip_row = if top {
+            usize::from(STACK) - 1
+        } else {
+            ROWS - usize::from(STACK)
+        };
+        let tip = layout.cell_rect(column, tip_row);
+        let (edge_y, tip_y) = if top {
+            (base.top(), tip.bottom())
+        } else {
+            (base.bottom(), tip.top())
+        };
+        let triangle = vec![
+            Pos2::new(base.left(), edge_y),
+            Pos2::new(base.right(), edge_y),
+            Pos2::new(base.center().x, tip_y),
+        ];
+        let spot = u8::try_from(point).map_or(Spot::Bar, Spot::Point);
+        let outline = if marks.targets.contains(&spot) {
+            Stroke::new(3.0, TARGET_COLOR)
+        } else {
+            Stroke::NONE
+        };
+        painter.add(Shape::convex_polygon(
+            triangle,
+            POINT_COLORS[point % 2],
+            outline,
+        ));
+        let Some((player, count)) = self.game.board().checkers(point) else {
+            return;
+        };
+        for index in 0..count.min(STACK) {
+            let label = if index == STACK - 1 && count > STACK {
+                count.to_string()
+            } else {
+                String::new()
+            };
+            let center = Self::stack_position(layout, point, index);
+            Self::paint_checker(painter, center, radius, player, &label);
+        }
+        let top_checker = Self::stack_position(layout, point, count.min(STACK) - 1);
+        if self.selected == Some(spot) {
+            painter.circle_stroke(top_checker, radius + 2.0, Stroke::new(3.0, SELECTED_COLOR));
+        } else if marks.sources.contains(&spot) {
+            let faint = SELECTED_COLOR.gamma_multiply(0.6);
+            painter.circle_stroke(top_checker, radius + 1.0, Stroke::new(1.5, faint));
+        }
+    }
+
+    /// Checkers on the bar, White's in the top half (it re-enters at the top right) and
+    /// Black's in the bottom half, and borne-off checkers as slabs in the tray, White's at
+    /// the bottom and Black's at the top.
+    fn paint_bar_and_tray(&self, painter: &Painter, layout: &GridLayout, marks: &Marks) {
+        let board = self.game.board();
+        let cell = layout.cell_rect(0, 0).width();
+        let tray = column_rect(layout, TRAY_COLUMN);
+        for player in 0..2u8 {
+            let count = board.bar(player);
+            if count > 0 {
+                let row = if player == 0 {
+                    MIDDLE_ROW - 1
+                } else {
+                    MIDDLE_ROW + 1
+                };
+                let center = layout.cell_rect(BAR_COLUMN, row).center();
+                Self::paint_checker(painter, center, cell * 0.45, player, &count.to_string());
+                if player == self.game.to_move() && marks.sources.contains(&Spot::Bar) {
+                    let width = if self.selected == Some(Spot::Bar) {
+                        3.0
+                    } else {
+                        1.5
+                    };
+                    painter.circle_stroke(
+                        center,
+                        cell * 0.45 + 2.0,
+                        Stroke::new(width, SELECTED_COLOR),
+                    );
+                }
+            }
+            let inner = tray.shrink(cell * 0.12);
+            let slab = inner.height() / 2.0 / f32::from(CHECKERS + 1);
+            for index in 0..board.off(player) {
+                let offset = f32::from(index) * slab;
+                let y = if player == 0 {
+                    inner.bottom() - offset - slab
+                } else {
+                    inner.top() + offset
+                };
+                let rect = Rect::from_min_size(
+                    Pos2::new(inner.left(), y),
+                    vec2(inner.width(), slab * 0.85),
+                );
+                painter.rect(
+                    rect,
+                    1.0,
+                    CHECKER_COLORS[usize::from(player)],
+                    Stroke::new(1.0, Color32::from_gray(128)),
+                    eframe::egui::StrokeKind::Inside,
+                );
+            }
+        }
+        if marks.targets.contains(&Spot::Off) {
+            painter.rect_stroke(
+                tray,
+                0.0,
+                Stroke::new(3.0, TARGET_COLOR),
+                eframe::egui::StrokeKind::Inside,
+            );
+        }
+    }
+
+    /// The dice of the turn in the middle of the mover's half; used dice are faded.
+    fn paint_dice(&self, painter: &Painter, layout: &GridLayout) {
+        if self.game.phase() != Phase::Moving {
+            return;
+        }
+        let dice = self.game.dice();
+        let doubles = dice[0] == dice[1];
+        let all: Vec<u8> = if doubles {
+            vec![dice[0]; 4]
+        } else {
+            dice.to_vec()
+        };
+        let mut used: Vec<u8> = self.game.taken().iter().map(|step| step.die).collect();
+        let first_column = if self.game.to_move() == 0 { 8 } else { 1 };
+        for (index, &value) in all.iter().enumerate() {
+            let was_used = used
+                .iter()
+                .position(|&die| die == value)
+                .map(|i| used.remove(i));
+            let rect = layout
+                .cell_rect(first_column + index, MIDDLE_ROW)
+                .shrink(layout.cell_rect(0, 0).width() * 0.1);
+            let face = if was_used.is_some() {
+                Color32::from_gray(140)
+            } else {
+                Color32::from_gray(245)
+            };
+            painter.rect_filled(rect, 4.0, face);
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                value.to_string(),
+                FontId::proportional(rect.height() * 0.7),
+                Color32::from_gray(20),
+            );
+        }
+    }
+
+    fn outcome_text(&self, outcome: Outcome) -> String {
+        let kind = match outcome.kind {
+            WinKind::Single => "",
+            WinKind::Gammon => " with a gammon",
+            WinKind::Backgammon => " with a backgammon",
+        };
+        let points = if outcome.points == 1 {
+            "point"
+        } else {
+            "points"
+        };
+        let verb = if self.against_computer() && outcome.winner == 0 {
+            "win"
+        } else {
+            "wins"
+        };
+        format!(
+            "{} {verb}{kind}: {} {points}.",
+            self.name(outcome.winner),
+            outcome.points
+        )
+    }
+}
+
+impl Game for BackgammonGame {
+    fn new_game(&mut self) {
+        let score = self.score;
+        *self = Self::new(random_seed(), self.opponent, self.game.cube_enabled());
+        self.score = score;
+        self.run_computer_and_score();
+    }
+
+    fn can_undo(&self) -> bool {
+        !self.computer_acts() && self.game.can_undo_step()
+    }
+
+    fn undo(&mut self) {
+        if self.can_undo() {
+            self.game.undo_step();
+            self.selected = None;
+        }
+    }
+
+    fn status(&self) -> Cow<'_, str> {
+        let mover = self.game.to_move();
+        let dice = self.game.dice();
+        let state = match self.game.phase() {
+            Phase::Over(outcome) => self.outcome_text(outcome),
+            Phase::DoubleOffered => format!(
+                "{} doubles to {}. {}: accept or decline?",
+                self.name(mover),
+                self.game.cube() * 2,
+                self.name(1 - mover)
+            ),
+            Phase::Rolling => format!("{} to roll.", self.name(mover)),
+            Phase::Moving if self.game.turn_complete() => {
+                let stuck = if self.game.taken().is_empty() {
+                    "No legal move. "
+                } else {
+                    ""
+                };
+                format!("{stuck}{}: click Done to end the turn.", self.name(mover))
+            }
+            Phase::Moving => format!("{} to play {}-{}.", self.name(mover), dice[0], dice[1]),
+        };
+        let computer = self
+            .computer_turn
+            .filter(|_| self.against_computer())
+            .map(|(dice, play)| {
+                format!(
+                    "The computer rolled {}-{} and played {}. ",
+                    dice[0],
+                    dice[1],
+                    notation(COMPUTER, play.steps())
+                )
+            })
+            .unwrap_or_default();
+        let cube = if self.game.cube_enabled() {
+            format!("    Cube {}", self.game.cube())
+        } else {
+            String::new()
+        };
+        let [white, black] = self.score;
+        Cow::Owned(format!(
+            "{computer}{state}{cube}    Score: White {white} : {black} Black"
+        ))
+    }
+
+    fn ui(&mut self, ui: &mut Ui) {
+        if let Some(opponent) = opponent_picker(ui, self.opponent) {
+            *self = Self::new(random_seed(), opponent, self.game.cube_enabled());
+        }
+        if self.computer_acts() {
+            self.run_computer_and_score();
+        }
+        self.action_bar(ui);
+        ui.separator();
+
+        let layout = GridLayout::fit(ui.available_rect_before_wrap(), COLUMNS, ROWS, MAX_CELL);
+        let response = ui.allocate_rect(layout.rect(), Sense::click());
+        if response.clicked()
+            && let Some(spot) = response
+                .interact_pointer_pos()
+                .and_then(|pos| Self::spot_at(&layout, pos))
+        {
+            self.click(spot);
+        }
+        self.paint(ui, &layout);
+        self.layout = Some(layout);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    use gameforge_core::ai::Difficulty;
+
+    use super::*;
+
+    fn harness(opponent: Opponent, seed: u64) -> Harness<'static, BackgammonGame> {
+        let mut harness = Harness::builder().with_size([800.0, 700.0]).build_ui_state(
+            |ui, game: &mut BackgammonGame| game.ui(ui),
+            BackgammonGame::new(seed, opponent, true),
+        );
+        harness.run_steps(2);
+        harness
+    }
+
+    fn click_spot(harness: &mut Harness<'_, BackgammonGame>, spot: Spot) {
+        let layout = harness.state().layout.expect("laid out");
+        let pos = match spot {
+            Spot::Bar => layout.cell_rect(BAR_COLUMN, MIDDLE_ROW - 1).center(),
+            Spot::Off => layout.cell_rect(TRAY_COLUMN, ROWS - 1).center(),
+            Spot::Point(point) => {
+                let (column, top) = point_column(usize::from(point));
+                layout
+                    .cell_rect(column, if top { 0 } else { ROWS - 1 })
+                    .center()
+            }
+        };
+        harness.hover_at(pos);
+        harness.drag_at(pos);
+        harness.run_steps(2);
+        harness.drop_at(pos);
+        harness.run_steps(2);
+    }
+
+    #[test]
+    fn points_and_columns_map_both_ways() {
+        for point in 0..24 {
+            let (column, top) = point_column(point);
+            let row = if top { 0 } else { ROWS - 1 };
+            assert_eq!(point_at(column, row), Some(point));
+        }
+        assert_eq!(point_at(BAR_COLUMN, 0), None);
+        assert_eq!(point_at(0, MIDDLE_ROW), None);
+        assert_eq!(
+            notation(
+                1,
+                &[Step {
+                    from: Spot::Point(0),
+                    to: Spot::Point(6),
+                    die: 6
+                }]
+            ),
+            "24/18"
+        );
+    }
+
+    #[test]
+    fn clicking_a_checker_then_a_target_makes_a_step() {
+        // Two players, so neither side moves by itself.
+        let mut harness = harness(Opponent::Human, 3);
+        let step = harness.state().game.legal_steps()[0];
+
+        click_spot(&mut harness, step.from);
+        assert_eq!(harness.state().selected, Some(step.from));
+        click_spot(&mut harness, step.to);
+
+        assert_eq!(harness.state().game.taken(), [step]);
+        assert!(harness.state().can_undo());
+        harness.state_mut().undo();
+        assert_eq!(harness.state().game.taken(), []);
+    }
+
+    #[test]
+    fn the_computer_plays_its_turn_after_done() {
+        let mut harness = harness(Opponent::Computer(Difficulty::Medium), 5);
+        // Play the person's turn (the computer may have opened already).
+        for _ in 0..4 {
+            if harness.state().game.phase() == Phase::Rolling {
+                harness.get_by_label("Roll").click();
+                harness.run_steps(2);
+            }
+            let Some(step) = harness.state().game.legal_steps().first().copied() else {
+                break;
+            };
+            click_spot(&mut harness, step.from);
+            click_spot(&mut harness, step.to);
+        }
+        assert!(harness.state().game.turn_complete());
+
+        harness.get_by_label("Done").click();
+        harness.run_steps(2);
+
+        let state = harness.state();
+        assert_eq!(state.game.to_move(), 0, "the computer has played");
+        assert!(state.status().starts_with("The computer rolled"));
+    }
+
+    #[test]
+    fn declining_a_double_concedes_and_scores() {
+        let mut game = BackgammonGame::new(1, Opponent::Human, true);
+        // Finish the opening turn so the next player can double.
+        while let Some(step) = game.game.legal_steps().first().copied() {
+            game.game.step(step).expect("legal");
+        }
+        game.end_turn();
+        let doubler = game.game.to_move();
+
+        game.offer_double();
+        game.answer_double(false);
+
+        assert!(game.is_over());
+        assert_eq!(game.score[usize::from(doubler)], 1);
+        assert!(game.status().contains("wins: 1 point."));
+    }
+}
