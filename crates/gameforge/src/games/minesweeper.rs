@@ -37,6 +37,27 @@ const DIFFICULTIES: [(BoardConfig, &str); 3] = [
     (BoardConfig::EXPERT, "Expert"),
 ];
 
+/// Sizes the player is editing for a custom board.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CustomBoard {
+    width: usize,
+    height: usize,
+    mines: usize,
+    /// Whether the custom-size fields are showing.
+    open: bool,
+}
+
+impl Default for CustomBoard {
+    fn default() -> Self {
+        Self {
+            width: 20,
+            height: 12,
+            mines: 40,
+            open: false,
+        }
+    }
+}
+
 /// The Minesweeper game as hosted by the launcher.
 #[derive(Debug)]
 pub struct MinesweeperGame {
@@ -44,6 +65,7 @@ pub struct MinesweeperGame {
     /// `ui.input().time` when the first cell was revealed.
     started_at: Option<f64>,
     elapsed: f64,
+    custom: CustomBoard,
     layout: Option<GridLayout>,
 }
 
@@ -55,7 +77,58 @@ impl MinesweeperGame {
             game: Minesweeper::new(config, seed),
             started_at: None,
             elapsed: 0.0,
+            custom: CustomBoard::default(),
             layout: None,
+        }
+    }
+
+    /// Start a fresh game on `config`, keeping the custom-board fields.
+    fn restart(&mut self, config: BoardConfig) {
+        self.game = Minesweeper::new(config, random_seed());
+        self.started_at = None;
+        self.elapsed = 0.0;
+    }
+
+    /// The preset buttons, plus Custom with its size fields.
+    fn board_picker(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            let current = self.game.config();
+            for (config, label) in DIFFICULTIES {
+                let selected = current == config && !self.custom.open;
+                if ui.selectable_label(selected, label).clicked() && !selected {
+                    self.custom.open = false;
+                    self.restart(config);
+                }
+            }
+            let is_custom = self.custom.open || DIFFICULTIES.iter().all(|&(c, _)| c != current);
+            if ui.selectable_label(is_custom, "Custom").clicked() {
+                self.custom.open = true;
+            }
+        });
+        if self.custom.open {
+            ui.horizontal(|ui| self.custom_fields(ui));
+        }
+    }
+
+    fn custom_fields(&mut self, ui: &mut Ui) {
+        let custom = &mut self.custom;
+        for (name, value, max) in [
+            ("Width", &mut custom.width, 50),
+            ("Height", &mut custom.height, 50),
+        ] {
+            let label = ui.label(name);
+            ui.add(egui::DragValue::new(value).range(5..=max))
+                .labelled_by(label.id);
+        }
+        // Leave room for the safe 3x3 opening.
+        let max_mines = custom.width * custom.height - 9;
+        let label = ui.label("Mines");
+        ui.add(egui::DragValue::new(&mut custom.mines).range(1..=max_mines))
+            .labelled_by(label.id);
+        if ui.button("Start").clicked()
+            && let Ok(config) = BoardConfig::new(custom.width, custom.height, custom.mines)
+        {
+            self.restart(config);
         }
     }
 
@@ -173,7 +246,7 @@ fn paint_mine(painter: &Painter, center: Pos2, size: f32, ink: Color32) {
 
 impl Game for MinesweeperGame {
     fn new_game(&mut self) {
-        *self = Self::new(random_seed(), self.game.config());
+        self.restart(self.game.config());
     }
 
     fn status(&self) -> Cow<'_, str> {
@@ -195,14 +268,7 @@ impl Game for MinesweeperGame {
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            for (config, label) in DIFFICULTIES {
-                let selected = self.game.config() == config;
-                if ui.selectable_label(selected, label).clicked() && !selected {
-                    *self = Self::new(random_seed(), config);
-                }
-            }
-        });
+        self.board_picker(ui);
         ui.separator();
 
         let area = ui.available_rect_before_wrap();
@@ -220,6 +286,7 @@ impl Game for MinesweeperGame {
 mod tests {
     use egui::{Event, Modifiers, PointerButton};
     use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
 
     use super::*;
 
@@ -275,6 +342,28 @@ mod tests {
         press(&mut harness, pos, PointerButton::Secondary);
 
         assert_eq!(harness.state().game.cell(0, 0), Cell::Hidden);
+    }
+
+    #[test]
+    fn custom_board_starts_with_the_chosen_size() {
+        let mut harness = harness(4);
+        harness.run();
+
+        harness.get_by_label("Custom").click();
+        harness.run();
+        harness.state_mut().custom.width = 12;
+        harness.state_mut().custom.mines = 30;
+        harness.get_by_label("Start").click();
+        harness.run();
+
+        let config = harness.state().game.config();
+        assert_eq!(
+            (config.width(), config.height(), config.mines()),
+            (12, 12, 30)
+        );
+        // New game keeps the custom board.
+        harness.state_mut().new_game();
+        assert_eq!(harness.state().game.config(), config);
     }
 
     #[test]

@@ -8,6 +8,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Minesweeper custom boards: any width and height from 5 to 50 and any mine count that
+  leaves room for the safe opening.
 - Math Sudoku is playable from 4x4 to 9x9: cages with +, -, x and / targets, red labels
   on full cages that miss, pencil marks, hints and undo. Every puzzle has exactly one
   solution; a 9x9 takes about 7 ms to generate on average and under 0.1 s at worst.

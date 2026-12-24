@@ -544,6 +544,7 @@ pub(crate) const MINESWEEPER: HelpContent = HelpContent {
     goal: "Reveal every square that does not hide a mine.",
     setup: &[
         "Beginner is 9x9 with 10 mines, Intermediate 16x16 with 40, and Expert 30x16 with 99.",
+        "Custom boards run from 5x5 to 50x50 with any mine count that leaves 9 squares free.",
         "Your first reveal is never a mine.",
     ],
     how_to_play: &[
@@ -559,6 +560,7 @@ pub(crate) const MINESWEEPER: HelpContent = HelpContent {
         "Right-click a square to place or remove a flag.",
         "Left-click a revealed number to chord.",
         "Pick Beginner, Intermediate or Expert above the board to start a new game at that size.",
+        "Pick Custom to set the width, height and mines, then click Start.",
     ],
     scoring: &["Clear the board in the fastest time for each difficulty."],
     tips: &[
