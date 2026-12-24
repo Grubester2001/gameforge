@@ -20,6 +20,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in every category, every card game, 10 in a row, or all three daily challenges on one
   day. Each is earned once, dated, kept even if stats are reset, and announced with a
   short notice.
+- Five Dice (Board Games): roll five dice up to three times a turn, keeping any between
+  rolls, and score them in one of thirteen rows against a computer opponent; 35 bonus
+  points for 63 in Ones to Sixes. The computer plays its turns step by step.
 - Word Guess (Word Games): find a hidden five-letter word in six guesses. Each letter is
   marked blue with a bar (right spot), orange with a dot (elsewhere in the word) or grey
   (not in it), and the on-screen keyboard keeps the best mark of every letter.

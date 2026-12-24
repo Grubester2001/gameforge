@@ -21,6 +21,7 @@ use crate::games::code_breaker::CodeBreakerGame;
 use crate::games::connect_four::ConnectFourGame;
 use crate::games::crazy_eights::CrazyEightsGame;
 use crate::games::dots_and_boxes::{self, DotsAndBoxesGame};
+use crate::games::five_dice::FiveDiceGame;
 use crate::games::freecell::FreeCellGame;
 use crate::games::go_fish::GoFishGame;
 use crate::games::hangman::HangmanGame;
@@ -137,6 +138,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::TowerOfHanoi => Box::new(HanoiGame::new(Hanoi::MIN_DISKS)),
         GameId::WordSearch => Box::new(WordSearchGame::new(Size::default(), random_seed())),
         GameId::WordGuess => Box::new(WordGuessGame::new(random_seed())),
+        GameId::FiveDice => Box::new(FiveDiceGame::new(random_seed())),
     }
 }
 

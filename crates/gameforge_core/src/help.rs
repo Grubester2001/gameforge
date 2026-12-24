@@ -945,6 +945,43 @@ pub(crate) const HANGMAN: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const FIVE_DICE: HelpContent = HelpContent {
+    goal: "Score more points than the computer by filling all thirteen rows of your \
+           scorecard with the best dice combinations you can roll.",
+    setup: &["You and the computer each have a scorecard. You take the first turn."],
+    how_to_play: &[
+        "On your turn roll the five dice up to three times.",
+        "Between rolls, keep any dice you like; only the others are rolled again.",
+        "After any roll, score the dice in one open row of your scorecard. That ends your \
+         turn.",
+        "Every row is used exactly once, even if it scores 0, so sometimes you must take a \
+         zero in a row you were saving.",
+        "After thirteen turns each, the higher total wins.",
+    ],
+    controls: &[
+        "Press Roll to roll the dice that are not kept.",
+        "Click a die (or move to it with the arrow keys and press Enter) to keep it or let \
+         it go. Kept dice are marked Kept.",
+        "Your open rows show what the dice would score there; click one to score it.",
+    ],
+    scoring: &[
+        "Ones to Sixes: the total of the dice showing that number.",
+        "Bonus: 35 points when Ones to Sixes add up to 63 or more (three of each number).",
+        "Three of a kind and Four of a kind: the total of all five dice, if at least that \
+         many dice match.",
+        "Full house (three of one number and two of another): 25.",
+        "Small straight (four numbers in a row): 30. Large straight (five in a row): 40.",
+        "Five of a kind: 50.",
+        "Chance: the total of all five dice, whatever they show.",
+    ],
+    tips: &[
+        "Aim for three or more of each number in Ones to Sixes to earn the bonus.",
+        "Chance is a safety net for a poor roll late in the game.",
+        "When a turn goes badly, take the zero in a row you are unlikely to fill, such as \
+         Ones or Five of a kind.",
+    ],
+};
+
 pub(crate) const WORD_GUESS: HelpContent = HelpContent {
     goal: "Find the hidden five-letter word in six guesses or fewer.",
     setup: &["The computer picks a common English word of five letters."],

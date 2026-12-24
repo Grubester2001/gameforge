@@ -19,6 +19,7 @@ mod deep_search;
 pub mod dots_and_boxes;
 pub mod draw_poker;
 pub mod entry;
+pub mod five_dice;
 pub mod freecell;
 pub mod go_fish;
 pub mod hangman;
