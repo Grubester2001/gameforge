@@ -11,6 +11,7 @@ use super::computer::Match;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 90.0;
 /// Board columns: a store at each end and six pits between.
@@ -183,6 +184,10 @@ impl MancalaGame {
 }
 
 impl Game for MancalaGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.game.outcome()
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(random_seed(), self.game.opponent());
     }

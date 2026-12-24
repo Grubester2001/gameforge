@@ -22,6 +22,7 @@ use crate::games::Pacer;
 use crate::seat_table::{
     HIGHLIGHT, Holding, SeatLayout, hand_card_at, player_count_picker, seat_name,
 };
+use crate::stats::Outcome;
 
 /// Seconds between computer actions, so you can follow the betting.
 const COMPUTER_DELAY: f64 = 0.9;
@@ -629,6 +630,17 @@ impl<V: Variant> PokerGame<V> {
 }
 
 impl<V: Variant> Game for PokerGame<V> {
+    fn outcome(&self) -> Option<Outcome> {
+        let table = self.game.table();
+        table.is_game_over().then(|| {
+            if table.betting().stack(0) > 0 {
+                Outcome::Won
+            } else {
+                Outcome::Lost
+            }
+        })
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(random_seed(), self.game.table().players());
     }

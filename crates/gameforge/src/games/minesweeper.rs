@@ -11,6 +11,7 @@ use gameforge_core::random_seed;
 
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::stats::Outcome;
 use crate::stopwatch::Stopwatch;
 
 /// Largest cell side in points.
@@ -229,6 +230,14 @@ fn paint_mine(painter: &Painter, center: Pos2, size: f32, ink: Color32) {
 }
 
 impl Game for MinesweeperGame {
+    fn outcome(&self) -> Option<Outcome> {
+        match self.game.status() {
+            Status::Won => Some(Outcome::Won),
+            Status::Lost => Some(Outcome::Lost),
+            Status::Ready | Status::Playing => None,
+        }
+    }
+
     fn new_game(&mut self) {
         self.restart(self.game.config());
     }

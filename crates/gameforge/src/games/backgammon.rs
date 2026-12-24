@@ -13,6 +13,7 @@ use rand::rngs::StdRng;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::stats;
 
 const MAX_CELL: f32 = 46.0;
 /// Board columns: 12 points, the bar between the two halves, and the bear-off tray.
@@ -531,6 +532,17 @@ impl BackgammonGame {
 }
 
 impl Game for BackgammonGame {
+    fn outcome(&self) -> Option<stats::Outcome> {
+        match self.game.phase() {
+            Phase::Over(result) if self.against_computer() => Some(if result.winner == COMPUTER {
+                stats::Outcome::Lost
+            } else {
+                stats::Outcome::Won
+            }),
+            Phase::Over(_) | Phase::Rolling | Phase::DoubleOffered | Phase::Moving => None,
+        }
+    }
+
     fn new_game(&mut self) {
         let score = self.score;
         *self = Self::new(random_seed(), self.opponent, self.game.cube_enabled());

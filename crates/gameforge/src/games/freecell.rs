@@ -12,6 +12,7 @@ use crate::card_painter::{paint_card_face, paint_empty_slot};
 use crate::card_table::{AUTO_COMPLETE_INTERVAL, Drag, TableGrid, fan_column, paint_solved};
 use crate::game::Game;
 use crate::games::Pacer;
+use crate::stats::Outcome;
 
 /// Screen positions of every pile, computed fresh each frame from the available area.
 #[derive(Debug, Clone, PartialEq)]
@@ -232,6 +233,10 @@ impl FreeCellGame {
 }
 
 impl Game for FreeCellGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.game.is_won().then_some(Outcome::Won)
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(Self::random_deal());
     }

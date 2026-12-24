@@ -8,6 +8,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A Stats screen (from the home screen) lists each game's played, won, lost and drawn
+  counts, win rate, current and best win streak, saved between sessions, with a reset per
+  game and a confirmed Reset all. Every game reports how it ended; a result is counted
+  once, so undoing a finished game and finishing it again does not count twice.
 - Word Search is playable: themed puzzles generated in three sizes (10 x 10 with 8 words,
   13 x 13 with 12, 16 x 16 with 16), words running in all eight directions and crossing
   where letters match. Drag across a word or click its two ends; found words keep a

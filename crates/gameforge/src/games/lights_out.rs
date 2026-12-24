@@ -8,6 +8,7 @@ use gameforge_core::random_seed;
 
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 90.0;
 const LIGHT_ON: Color32 = Color32::from_rgb(240, 196, 64);
@@ -31,6 +32,10 @@ impl LightsOutGame {
 }
 
 impl Game for LightsOutGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.game.is_solved().then_some(Outcome::Won)
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(random_seed());
     }

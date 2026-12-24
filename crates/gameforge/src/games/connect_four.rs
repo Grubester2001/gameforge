@@ -11,6 +11,7 @@ use super::computer::Match;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 80.0;
 /// Seconds a disc takes to fall the full height of the board.
@@ -152,6 +153,10 @@ impl ConnectFourGame {
 }
 
 impl Game for ConnectFourGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.game.outcome()
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(random_seed(), self.game.opponent());
     }

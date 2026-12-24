@@ -12,6 +12,7 @@ use gameforge_core::code_breaker::{
 use gameforge_core::random_seed;
 
 use crate::game::Game;
+use crate::stats::Outcome;
 
 /// Peg colors with their names and the letter drawn on each peg, so colors never have to
 /// be told apart by hue alone.
@@ -215,6 +216,14 @@ fn paint_feedback(painter: &Painter, row: Rect, feedback: Feedback, ink: Color32
 }
 
 impl Game for CodeBreakerGame {
+    fn outcome(&self) -> Option<Outcome> {
+        match self.game.status() {
+            Status::Won => Some(Outcome::Won),
+            Status::Lost => Some(Outcome::Lost),
+            Status::Playing => None,
+        }
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(random_seed());
     }

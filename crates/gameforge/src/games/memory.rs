@@ -12,6 +12,7 @@ use gameforge_core::random_seed;
 use crate::card_painter::paint_card_back;
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::stats::Outcome;
 use crate::stopwatch::Stopwatch;
 
 /// Largest card side in points.
@@ -149,6 +150,11 @@ fn two_dots(center: Pos2, radius: f32, color: Color32) -> Vec<Shape> {
 }
 
 impl Game for MemoryGame {
+    fn outcome(&self) -> Option<Outcome> {
+        // Two players at the screen have no single winner to credit.
+        (self.game.players() == 1 && self.game.is_over()).then_some(Outcome::Won)
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(self.game.size(), self.game.players(), random_seed());
     }

@@ -42,6 +42,7 @@ use crate::games::sudoku::SudokuGame;
 use crate::games::tictactoe::TicTacToeGame;
 use crate::games::war::WarGame;
 use crate::games::word_search::WordSearchGame;
+use crate::stats::Outcome;
 
 /// A game the launcher can host inside its game screen.
 ///
@@ -67,6 +68,15 @@ pub trait Game: std::fmt::Debug {
 
     /// Draw the game and handle input inside the screen's central area.
     fn ui(&mut self, ui: &mut egui::Ui);
+
+    /// How the game (or the hand, in games played hand by hand) ended for the player at the
+    /// screen, or `None` while it is still going. Games between two people at the screen
+    /// return `None`, since there is no single player to credit.
+    ///
+    /// The launcher records each result once in the stats.
+    fn outcome(&self) -> Option<Outcome> {
+        None
+    }
 }
 
 /// Create a new game of the given kind.

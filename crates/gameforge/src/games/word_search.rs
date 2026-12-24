@@ -12,6 +12,7 @@ use gameforge_core::word_search::{Cell, Size, WordSearch};
 
 use crate::game::Game;
 use crate::games::convex_shape;
+use crate::stats::Outcome;
 
 /// Translucent colours for found words, used in turn.
 const MARKERS: [Color32; 6] = [
@@ -246,6 +247,10 @@ impl WordSearchGame {
 }
 
 impl Game for WordSearchGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.puzzle.is_solved().then_some(Outcome::Won)
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(self.size, random_seed());
     }

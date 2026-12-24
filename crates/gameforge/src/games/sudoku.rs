@@ -8,6 +8,7 @@ use gameforge_core::sudoku::{Level, Sudoku};
 
 use crate::game::Game;
 use crate::games::entry_board::EntryBoard;
+use crate::stats::Outcome;
 
 /// The Sudoku game as hosted by the launcher.
 #[derive(Debug)]
@@ -28,6 +29,10 @@ impl SudokuGame {
 }
 
 impl Game for SudokuGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.puzzle.grid().is_solved().then_some(Outcome::Won)
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(self.puzzle.level(), random_seed());
     }

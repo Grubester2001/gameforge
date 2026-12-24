@@ -10,6 +10,7 @@ use gameforge_core::spider::{COLUMNS, MoveError, RUNS, Source, Spider, SuitCount
 use crate::card_painter::{paint_card_back, paint_card_face, paint_empty_slot};
 use crate::card_table::{Drag, TableGrid, fan_column, paint_column, paint_solved};
 use crate::game::Game;
+use crate::stats::Outcome;
 
 /// Horizontal offset between the stacked rows left in the stock, as a fraction of card width.
 const STOCK_FAN_STEP: f32 = 0.12;
@@ -191,6 +192,10 @@ impl SpiderGame {
 }
 
 impl Game for SpiderGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.game.is_won().then_some(Outcome::Won)
+    }
+
     fn new_game(&mut self) {
         self.redeal(self.game.suit_count());
     }

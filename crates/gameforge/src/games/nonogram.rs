@@ -8,6 +8,7 @@ use gameforge_core::random_seed;
 
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::stats::Outcome;
 
 /// Largest square side in points.
 const MAX_CELL: f32 = 36.0;
@@ -241,6 +242,10 @@ fn as_f32(line: usize) -> f32 {
 }
 
 impl Game for NonogramGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.puzzle.is_solved().then_some(Outcome::Won)
+    }
+
     fn new_game(&mut self) {
         self.puzzle = self.choice.start();
         self.stroke = None;

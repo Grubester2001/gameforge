@@ -6,6 +6,7 @@ use eframe::egui::{Color32, CornerRadius, Rect, Sense, Ui, pos2, vec2};
 use gameforge_core::hanoi::{Hanoi, PEGS};
 
 use crate::game::Game;
+use crate::stats::Outcome;
 
 /// Tallest a disk may be drawn, in points.
 const MAX_DISK_HEIGHT: f32 = 28.0;
@@ -106,6 +107,10 @@ impl HanoiGame {
 }
 
 impl Game for HanoiGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.game.is_solved().then_some(Outcome::Won)
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(self.game.disks());
     }

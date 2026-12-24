@@ -15,6 +15,7 @@ use gameforge_core::random_seed;
 
 use crate::card_painter::{card_size, paint_card_back, paint_card_face};
 use crate::game::Game;
+use crate::stats;
 
 /// Widest a card may be drawn, in points.
 const MAX_CARD_WIDTH: f32 = 110.0;
@@ -275,6 +276,23 @@ fn paint_outcome(
 }
 
 impl Game for BlackjackGame {
+    fn outcome(&self) -> Option<stats::Outcome> {
+        (self.table.phase() == Phase::Settled).then(|| {
+            // Each hand counts +1 for a win, -1 for a loss; the round goes by the total.
+            let balance = self
+                .table
+                .results()
+                .iter()
+                .map(|result| match result {
+                    Outcome::Blackjack | Outcome::Win => 1,
+                    Outcome::Push => 0,
+                    Outcome::Lose | Outcome::Bust => -1,
+                })
+                .sum();
+            stats::Outcome::from_balance(balance)
+        })
+    }
+
     fn new_game(&mut self) {
         *self = Self {
             show_hints: self.show_hints,

@@ -14,6 +14,7 @@ use crate::games::Pacer;
 use crate::seat_table::{
     Holding, hand_card_at, hand_height, paint_hand, paint_seat_panel, seat_name, seat_panel_height,
 };
+use crate::stats::Outcome;
 
 /// Widest a card may be drawn, in points.
 const MAX_CARD_WIDTH: f32 = 100.0;
@@ -244,6 +245,10 @@ impl HeartsGame {
 }
 
 impl Game for HeartsGame {
+    fn outcome(&self) -> Option<Outcome> {
+        (self.game.phase() == Phase::GameOver).then(|| Outcome::from_leaders(&self.game.leaders()))
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(random_seed());
     }

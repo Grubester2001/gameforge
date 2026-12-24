@@ -12,6 +12,7 @@ use crate::card_table::{
 };
 use crate::game::Game;
 use crate::games::Pacer;
+use crate::stats::Outcome;
 
 /// Horizontal offset between fanned waste cards in Draw 3, as a fraction of card width.
 const WASTE_FAN_STEP: f32 = 0.22;
@@ -249,6 +250,10 @@ fn source_rect(layout: &TableLayout, game: &Klondike, source: Source) -> Option<
 }
 
 impl Game for KlondikeGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.game.is_won().then_some(Outcome::Won)
+    }
+
     fn new_game(&mut self) {
         self.redeal(self.game.draw_mode());
     }

@@ -12,6 +12,7 @@ use crate::card_painter::paint_card_face;
 use crate::game::Game;
 use crate::games::Pacer;
 use crate::seat_table::{SeatLayout, player_count_picker, seat_name};
+use crate::stats::Outcome;
 
 /// Seconds between computer actions, so you can read what happened.
 const COMPUTER_DELAY: f64 = 0.9;
@@ -208,6 +209,21 @@ const fn suit_title(suit: Suit) -> &'static str {
 }
 
 impl Game for CrazyEightsGame {
+    fn outcome(&self) -> Option<Outcome> {
+        if !self.game.is_hand_over() {
+            return None;
+        }
+        self.game
+            .events()
+            .iter()
+            .rev()
+            .find_map(|event| match *event {
+                Event::HandWon { winner: 0, .. } => Some(Outcome::Won),
+                Event::HandWon { .. } => Some(Outcome::Lost),
+                Event::Played { .. } | Event::Drew { .. } | Event::Passed { .. } => None,
+            })
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(random_seed(), self.game.players());
     }

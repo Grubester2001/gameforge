@@ -8,6 +8,7 @@ use gameforge_core::sliding::{Direction, SlidingPuzzle};
 
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 100.0;
 
@@ -46,6 +47,10 @@ impl SlidingGame {
 }
 
 impl Game for SlidingGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.puzzle.is_solved().then_some(Outcome::Won)
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(self.puzzle.size(), random_seed());
     }

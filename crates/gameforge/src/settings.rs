@@ -192,14 +192,14 @@ impl Settings {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::collections::HashMap;
 
     use super::*;
 
-    /// In-memory stand-in for eframe's on-disk storage.
+    /// In-memory stand-in for eframe's on-disk storage, shared with other modules' tests.
     #[derive(Default)]
-    struct MemoryStorage(HashMap<String, String>);
+    pub(crate) struct MemoryStorage(HashMap<String, String>);
 
     impl eframe::Storage for MemoryStorage {
         fn get_string(&self, key: &str) -> Option<String> {

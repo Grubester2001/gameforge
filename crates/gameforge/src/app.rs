@@ -1,10 +1,11 @@
 //! The application: which screen is showing, how screens link together, and settings.
 
 use eframe::egui::{self, Align, Key, Layout, Modifiers, Ui};
-use gameforge_core::{APP_NAME, Category, GameId, GameInfo};
+use gameforge_core::{APP_NAME, CATALOG, Category, GameId, GameInfo};
 
 use crate::game::{Game, create_game};
 use crate::settings::{AppTheme, MAX_ZOOM, MIN_ZOOM, Settings, clamp_zoom};
+use crate::stats::Stats;
 use crate::widgets::{CATEGORY_TILE_SIZE, GAME_TILE_SIZE, tile};
 
 /// Root state of the GameForge window.
@@ -12,6 +13,7 @@ use crate::widgets::{CATEGORY_TILE_SIZE, GAME_TILE_SIZE, tile};
 pub struct GameForgeApp {
     screen: Screen,
     settings: Settings,
+    stats: Stats,
 }
 
 /// The screen currently filling the window.
@@ -21,6 +23,10 @@ enum Screen {
     Category(Category),
     Game(ActiveGame),
     Settings,
+    /// The stats table; `confirm_reset` is set while "Reset all" waits for confirmation.
+    Stats {
+        confirm_reset: bool,
+    },
 }
 
 /// A game that is open, with its launcher-side state.
@@ -29,6 +35,26 @@ struct ActiveGame {
     info: &'static GameInfo,
     game: Box<dyn Game>,
     help_open: bool,
+    /// Whether the current result is already in the stats.
+    recorded: bool,
+}
+
+impl ActiveGame {
+    /// Count the game's result once it has one.
+    ///
+    /// A result is counted once; counting starts again only after the game has no result
+    /// and nothing to undo (a new game or a new hand), so undoing a finished game and
+    /// finishing it again does not count twice.
+    fn record_outcome(&mut self, stats: &mut Stats) {
+        match self.game.outcome() {
+            Some(outcome) if !self.recorded => {
+                stats.record(self.info.id(), outcome);
+                self.recorded = true;
+            }
+            None if self.recorded && !self.game.can_undo() => self.recorded = false,
+            Some(_) | None => {}
+        }
+    }
 }
 
 /// A request from a screen to show a different screen.
@@ -38,6 +64,7 @@ enum Navigation {
     Category(Category),
     Game(GameId),
     Settings,
+    Stats,
 }
 
 impl GameForgeApp {
@@ -53,6 +80,7 @@ impl GameForgeApp {
         Self {
             screen: Screen::Home,
             settings,
+            stats: Stats::load(creation_context.storage),
         }
     }
 
@@ -64,8 +92,12 @@ impl GameForgeApp {
                 info: id.info(),
                 game: create_game(id),
                 help_open: false,
+                recorded: false,
             }),
             Navigation::Settings => Screen::Settings,
+            Navigation::Stats => Screen::Stats {
+                confirm_reset: false,
+            },
         };
     }
 
@@ -92,8 +124,13 @@ impl eframe::App for GameForgeApp {
         let navigation = match &mut self.screen {
             Screen::Home => home_screen(ui),
             Screen::Category(category) => category_screen(ui, *category),
-            Screen::Game(active) => game_screen(ui, active),
+            Screen::Game(active) => {
+                let navigation = game_screen(ui, active);
+                active.record_outcome(&mut self.stats);
+                navigation
+            }
             Screen::Settings => settings_screen(ui, &mut self.settings),
+            Screen::Stats { confirm_reset } => stats_screen(ui, &mut self.stats, confirm_reset),
         };
         if let Some(to) = navigation {
             self.navigate(to);
@@ -102,6 +139,7 @@ impl eframe::App for GameForgeApp {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         self.settings.save(storage);
+        self.stats.save(storage);
     }
 }
 
@@ -140,8 +178,12 @@ fn tile_grid(ui: &mut Ui, add_tiles: impl FnOnce(&mut Ui)) {
 fn home_screen(ui: &mut Ui) -> Option<Navigation> {
     let mut navigation = None;
     top_bar(ui, APP_NAME, false, |ui| {
+        // Right to left: Settings sits at the far right, Stats beside it.
         if ui.button("Settings").clicked() {
             navigation = Some(Navigation::Settings);
+        }
+        if ui.button("Stats").clicked() {
+            navigation = Some(Navigation::Stats);
         }
     });
     tile_grid(ui, |ui| {
@@ -194,6 +236,7 @@ fn game_screen(ui: &mut Ui, active: &mut ActiveGame) -> Option<Navigation> {
         }
         if ui.button("New game").clicked() {
             active.game.new_game();
+            active.recorded = false;
         }
     });
     egui::Panel::bottom("status_bar").show(ui, |ui| {
@@ -286,11 +329,72 @@ fn settings_screen(ui: &mut Ui, settings: &mut Settings) -> Option<Navigation> {
     (back || escape_pressed(ui)).then_some(Navigation::Home)
 }
 
+/// The stats table: one row per game finished at least once, in catalog order.
+fn stats_screen(ui: &mut Ui, stats: &mut Stats, confirm_reset: &mut bool) -> Option<Navigation> {
+    let back = top_bar(ui, "Stats", true, |ui| {
+        if *confirm_reset {
+            if ui.button("No, keep them").clicked() {
+                *confirm_reset = false;
+            }
+            if ui.button("Yes, reset all").clicked() {
+                stats.reset_all();
+                *confirm_reset = false;
+            }
+            ui.label("Reset every game's record?");
+        } else if ui
+            .add_enabled(!stats.is_empty(), egui::Button::new("Reset all"))
+            .clicked()
+        {
+            *confirm_reset = true;
+        }
+    });
+    egui::CentralPanel::default().show(ui, |ui| {
+        if stats.is_empty() {
+            ui.label("No games finished yet. Results appear here as you win, lose or draw.");
+            return;
+        }
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            egui::Grid::new("stats_grid")
+                .num_columns(9)
+                .striped(true)
+                .spacing([20.0, 8.0])
+                .show(ui, |ui| {
+                    for heading in [
+                        "Game", "Played", "Won", "Lost", "Drawn", "Win rate", "Streak", "Best", "",
+                    ] {
+                        ui.strong(heading);
+                    }
+                    ui.end_row();
+                    for info in &CATALOG {
+                        let record = stats.get(info.id());
+                        let Some(rate) = record.win_rate() else {
+                            continue;
+                        };
+                        ui.label(info.name());
+                        for count in [record.played(), record.won(), record.lost(), record.drawn()]
+                        {
+                            ui.label(count.to_string());
+                        }
+                        ui.label(format!("{:.0}%", rate * 100.0));
+                        ui.label(record.streak().to_string());
+                        ui.label(record.best_streak().to_string());
+                        if ui.small_button(format!("Reset {}", info.name())).clicked() {
+                            stats.reset(info.id());
+                        }
+                        ui.end_row();
+                    }
+                });
+        });
+    });
+    (back || escape_pressed(ui)).then_some(Navigation::Home)
+}
+
 #[cfg(test)]
 mod tests {
     use egui_kittest::{Harness, kittest::Queryable};
 
     use super::*;
+    use crate::stats::Outcome;
 
     fn harness() -> Harness<'static, GameForgeApp> {
         Harness::builder()
@@ -388,5 +492,86 @@ mod tests {
         harness.input_mut().events.push(egui::Event::Zoom(100.0));
         harness.run_steps(10);
         assert!((harness.ctx.zoom_factor() - MAX_ZOOM).abs() < f32::EPSILON);
+    }
+
+    /// A game whose result and undo history the test sets directly.
+    #[derive(Debug, Default)]
+    struct Scripted {
+        outcome: Option<Outcome>,
+        can_undo: bool,
+    }
+
+    impl Game for Scripted {
+        fn new_game(&mut self) {}
+
+        fn can_undo(&self) -> bool {
+            self.can_undo
+        }
+
+        fn status(&self) -> std::borrow::Cow<'_, str> {
+            std::borrow::Cow::Borrowed("")
+        }
+
+        fn ui(&mut self, _ui: &mut Ui) {}
+
+        fn outcome(&self) -> Option<Outcome> {
+            self.outcome
+        }
+    }
+
+    #[test]
+    fn results_are_recorded_once_and_again_after_a_fresh_start() {
+        let mut stats = Stats::default();
+        let mut active = ActiveGame {
+            info: GameId::Chess.info(),
+            game: Box::new(Scripted {
+                outcome: Some(Outcome::Won),
+                can_undo: true,
+            }),
+            help_open: false,
+            recorded: false,
+        };
+        let set = |active: &mut ActiveGame, outcome, can_undo| {
+            active.game = Box::new(Scripted { outcome, can_undo });
+        };
+
+        active.record_outcome(&mut stats);
+        active.record_outcome(&mut stats);
+        // Undoing the winning move and replaying it does not count again.
+        set(&mut active, None, true);
+        active.record_outcome(&mut stats);
+        set(&mut active, Some(Outcome::Won), true);
+        active.record_outcome(&mut stats);
+        assert_eq!(stats.get(GameId::Chess).played(), 1);
+        // A new hand (no result, nothing to undo) re-arms the count.
+        set(&mut active, None, false);
+        active.record_outcome(&mut stats);
+        set(&mut active, Some(Outcome::Lost), false);
+        active.record_outcome(&mut stats);
+
+        let record = stats.get(GameId::Chess);
+        assert_eq!((record.won(), record.lost()), (1, 1));
+    }
+
+    #[test]
+    fn stats_screen_lists_records_and_resets_them() {
+        let mut harness = harness();
+        harness
+            .state_mut()
+            .stats
+            .record(GameId::Chess, Outcome::Won);
+        harness.run();
+
+        click(&mut harness, "Stats");
+        harness.get_by_label("Chess");
+        click(&mut harness, "Reset all");
+        click(&mut harness, "No, keep them");
+        assert!(!harness.state().stats.is_empty());
+        click(&mut harness, "Reset all");
+        click(&mut harness, "Yes, reset all");
+
+        assert!(harness.state().stats.is_empty());
+        harness
+            .get_by_label("No games finished yet. Results appear here as you win, lose or draw.");
     }
 }

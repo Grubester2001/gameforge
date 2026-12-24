@@ -9,6 +9,7 @@ use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 
 use super::Opponent;
+use crate::stats::Outcome;
 
 /// A computer move being searched on its own thread.
 ///
@@ -173,6 +174,22 @@ where
         }
     }
 
+    /// How the game ended for the player, or `None` while it goes on or between two people.
+    #[must_use]
+    pub fn outcome(&self) -> Option<Outcome> {
+        if self.opponent == Opponent::Human {
+            return None;
+        }
+        let score = self.position.terminal_score()?;
+        // The score is from the side to move; flip it when that is the computer.
+        let for_player = if self.position.side_to_move() == COMPUTER_SIDE {
+            -score
+        } else {
+            score
+        };
+        Some(Outcome::from_balance(for_player))
+    }
+
     /// Whether there is a move to undo.
     #[must_use]
     pub fn can_undo(&self) -> bool {
@@ -259,5 +276,25 @@ mod tests {
         assert!(!game.play_human(0), "square taken");
         assert!(game.play_human(1), "a second person plays side 1");
         assert!(!game.is_thinking());
+    }
+
+    #[test]
+    fn outcomes_are_from_the_players_side_and_only_against_the_computer() {
+        let finished = |moves: &[usize], opponent| {
+            let position = moves
+                .iter()
+                .fold(TicTacToe::new(), |game, &square| game.play(square));
+            Match::new(position, opponent, 1, TicTacToe::ai_settings).outcome()
+        };
+        let computer = Opponent::Computer(Difficulty::Easy);
+
+        assert_eq!(finished(&[0, 3, 1, 4, 2], computer), Some(Outcome::Won));
+        assert_eq!(finished(&[3, 0, 4, 1, 8, 2], computer), Some(Outcome::Lost));
+        assert_eq!(
+            finished(&[0, 1, 2, 4, 3, 5, 7, 6, 8], computer),
+            Some(Outcome::Drawn)
+        );
+        assert_eq!(finished(&[0, 3, 1, 4, 2], Opponent::Human), None);
+        assert_eq!(finished(&[0, 3], computer), None);
     }
 }

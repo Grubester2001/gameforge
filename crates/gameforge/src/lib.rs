@@ -11,6 +11,7 @@ mod games;
 mod grid;
 mod seat_table;
 mod settings;
+mod stats;
 mod stopwatch;
 mod widgets;
 

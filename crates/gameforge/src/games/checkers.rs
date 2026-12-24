@@ -10,6 +10,7 @@ use super::computer::Match;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 70.0;
 const LIGHT_SQUARE: Color32 = Color32::from_rgb(240, 217, 181);
@@ -149,6 +150,10 @@ fn paint_piece(painter: &Painter, center: Pos2, cell: f32, piece: Piece) {
 }
 
 impl Game for CheckersGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.game.outcome()
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(random_seed(), self.game.opponent());
     }

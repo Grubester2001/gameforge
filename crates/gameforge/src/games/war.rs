@@ -11,6 +11,7 @@ use gameforge_core::war::{Battle, Outcome, Player, War};
 use crate::card_painter::{card_size, paint_card_back, paint_card_face, paint_empty_slot};
 use crate::game::Game;
 use crate::games::Pacer;
+use crate::stats;
 
 /// Widest a card may be drawn, in points.
 const MAX_CARD_WIDTH: f32 = 110.0;
@@ -206,6 +207,14 @@ fn battle_caption(battle: &Battle) -> String {
 }
 
 impl Game for WarGame {
+    fn outcome(&self) -> Option<stats::Outcome> {
+        self.game.outcome().map(|result| match result {
+            Outcome::Won(Player::You) => stats::Outcome::Won,
+            Outcome::Won(Player::Opponent) => stats::Outcome::Lost,
+            Outcome::Draw => stats::Outcome::Drawn,
+        })
+    }
+
     fn new_game(&mut self) {
         let auto_play = self.auto_play;
         let speed = self.speed;

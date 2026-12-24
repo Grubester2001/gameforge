@@ -14,6 +14,9 @@ lives in the "GameForge roadmap" Claude document.
 - Escape goes back one screen, and closes the Help window first when it is open.
 - Zoom with Ctrl + scroll wheel, Ctrl + = and Ctrl + -, or from Settings.
 - Settings also picks the theme: Dark, Light, Dark Blue or Gray. Choices are saved.
+- Stats keeps every game's wins, losses, draws, win rate and win streaks between sessions,
+  with a reset for one game or all of them. Hand-by-hand games such as Blackjack and
+  Crazy Eights count each hand; games between two people at one screen are not counted.
 
 ## Requirements
 

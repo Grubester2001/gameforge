@@ -10,6 +10,7 @@ use super::computer::Match;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 70.0;
 const BOARD_COLOR: Color32 = Color32::from_rgb(34, 120, 70);
@@ -103,6 +104,10 @@ impl ReversiGame {
 }
 
 impl Game for ReversiGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.game.outcome()
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(random_seed(), self.game.opponent());
     }

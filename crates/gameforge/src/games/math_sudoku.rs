@@ -10,6 +10,7 @@ use gameforge_core::random_seed;
 use crate::game::Game;
 use crate::games::entry_board::EntryBoard;
 use crate::grid::GridLayout;
+use crate::stats::Outcome;
 
 /// Label color for a full cage that misses its target.
 const MISSED_COLOR: Color32 = Color32::from_rgb(229, 57, 53);
@@ -66,6 +67,10 @@ impl MathSudokuGame {
 }
 
 impl Game for MathSudokuGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.puzzle.grid().is_solved().then_some(Outcome::Won)
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(self.puzzle.grid().size(), random_seed());
     }

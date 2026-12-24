@@ -14,6 +14,7 @@ use super::computer::Match;
 use super::{Opponent, convex_shape, numbered_moves, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::stats;
 
 const MAX_CELL: f32 = 80.0;
 /// Width of the move list beside the board.
@@ -357,6 +358,10 @@ impl ChessGame {
 }
 
 impl Game for ChessGame {
+    fn outcome(&self) -> Option<stats::Outcome> {
+        self.game.outcome()
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(random_seed(), self.game.opponent());
     }

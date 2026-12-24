@@ -13,6 +13,7 @@ use gameforge_core::hangman::{
 use gameforge_core::random_seed;
 
 use crate::game::Game;
+use crate::stats::Outcome;
 
 /// The on-screen keyboard, in the familiar typewriter rows.
 const KEY_ROWS: [&str; 3] = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
@@ -305,6 +306,14 @@ fn paint_gallows(painter: &Painter, area: Rect, misses: u8, ink: Color32) {
 }
 
 impl Game for HangmanGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.game.as_ref().and_then(|game| match game.status() {
+            Status::Won => Some(Outcome::Won),
+            Status::Lost => Some(Outcome::Lost),
+            Status::Playing => None,
+        })
+    }
+
     fn new_game(&mut self) {
         self.restart();
     }

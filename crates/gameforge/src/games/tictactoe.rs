@@ -10,6 +10,7 @@ use super::computer::Match;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 140.0;
 const X_COLOR: Color32 = Color32::from_rgb(66, 135, 245);
@@ -77,6 +78,10 @@ impl TicTacToeGame {
 }
 
 impl Game for TicTacToeGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.game.outcome()
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(random_seed(), self.game.opponent());
     }

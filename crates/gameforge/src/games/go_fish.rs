@@ -11,6 +11,7 @@ use gameforge_core::random_seed;
 use crate::game::Game;
 use crate::games::Pacer;
 use crate::seat_table::{SeatLayout, player_count_picker, seat_name, seat_object};
+use crate::stats::Outcome;
 
 /// Seconds between computer asks, so you can read what happened.
 const COMPUTER_DELAY: f64 = 1.2;
@@ -165,6 +166,12 @@ impl GoFishGame {
 }
 
 impl Game for GoFishGame {
+    fn outcome(&self) -> Option<Outcome> {
+        self.game
+            .is_over()
+            .then(|| Outcome::from_leaders(&self.game.leaders()))
+    }
+
     fn new_game(&mut self) {
         *self = Self::new(random_seed(), self.game.players());
     }
