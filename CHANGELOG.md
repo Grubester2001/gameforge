@@ -8,6 +8,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Mancala (Kalah rules) is playable against the computer (Easy, Medium, Hard) or a second
+  player: extra turns, captures, the end-of-game sweep, seeds drawn in each pit with their
+  counts, a marker where the last seed landed, and undo. Hard searches 16 moves ahead in
+  under 0.2 s.
 - Checkers is playable against the computer (Easy, Medium, Hard) or a second player:
   forced captures with movable pieces ringed, multi-jumps, kings, the 40-move draw rule,
   last-move path and undo. Hard searches 10 moves ahead in under 0.4 s.
@@ -16,7 +20,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on bitboards and matches the published move counts to depth 7; Hard searches 8 moves
   ahead in under 0.3 s.
 - Shared turn manager for two-player games: undo history, the computer's turn and its
-  background search, used by Tic-Tac-Toe, Connect Four and Reversi.
+  background search, used by every two-player board game.
 - Connect Four is playable against the computer (Easy, Medium, Hard) or a second player,
   with falling-disc animation, a preview disc, the winning line ringed, and undo. The
   board is a pair of bitboards; Hard searches 12 moves ahead in under 0.6 s.

@@ -510,12 +510,19 @@ pub(crate) const MANCALA: HelpContent = HelpContent {
         "Pick up every seed from one of your pits and sow them one at a time counterclockwise, \
          including your own store but skipping your opponent's.",
         "If the last seed lands in your store, take another turn.",
-        "If the last seed lands in an empty pit on your side, capture it and every seed in the \
-         opposite pit into your store.",
+        "If the last seed lands in an empty pit on your side and the opposite pit holds seeds, \
+         capture it and every seed in the opposite pit into your store.",
         "When one player's pits are all empty, the other player stores the seeds left on their \
          side and the game ends.",
     ],
-    controls: &[],
+    controls: &[
+        "Click one of your pits to sow it. Pits you can sow are outlined in gold.",
+        "You play South: the bottom row, with your store on the right. Against a second \
+         player, North clicks the top row.",
+        "Each hole shows its seed count; a red dot marks where the last seed landed.",
+        "The status bar announces captures and extra turns. Undo takes back your move and the \
+         computer's reply.",
+    ],
     scoring: &["The player with more seeds in their store wins."],
     tips: &[
         "Look for moves that end in your store for a free turn.",

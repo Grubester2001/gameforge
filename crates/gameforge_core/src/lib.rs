@@ -15,6 +15,7 @@ pub mod hanoi;
 mod help;
 pub mod klondike;
 pub mod lights_out;
+pub mod mancala;
 pub mod math_sudoku;
 pub mod memory;
 pub mod minesweeper;
