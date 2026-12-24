@@ -672,7 +672,10 @@ pub(crate) const LIGHTS_OUT: HelpContent = HelpContent {
         "Pressing a light toggles it and the lights directly above, below, left and right of it.",
         "The puzzle is solved when every light is off.",
     ],
-    controls: &[],
+    controls: &[
+        "Click a light to press it.",
+        "Undo takes back your last press; New game deals a fresh puzzle.",
+    ],
     scoring: &["Solve it in as few presses as possible."],
     tips: &[
         "Pressing a light twice undoes it, and the order of presses does not matter.",
@@ -690,7 +693,11 @@ pub(crate) const FIFTEEN_PUZZLE: HelpContent = HelpContent {
         "The puzzle is solved when the tiles read in order and the space is in the bottom-right \
          corner.",
     ],
-    controls: &[],
+    controls: &[
+        "Click a tile next to the empty space to slide it.",
+        "Or use the arrow keys: each one slides a tile into the space in that direction.",
+        "Pick 3x3, 4x4 or 5x5 above the board for a new puzzle of that size.",
+    ],
     scoring: &["Solve it in as few moves as possible."],
     tips: &[
         "Solve the top row, then the next row, and leave the last two rows for last.",
@@ -706,7 +713,11 @@ pub(crate) const TOWER_OF_HANOI: HelpContent = HelpContent {
         "Move one disk at a time, always the top disk of a peg.",
         "Never place a disk on top of a smaller disk.",
     ],
-    controls: &[],
+    controls: &[
+        "Click a peg to pick up its top disk, then click another peg to drop it there.",
+        "Click the same peg again to put the disk back.",
+        "Pick 3 to 8 disks above the pegs to start over with that many.",
+    ],
     scoring: &["The fewest possible moves for n disks is 2^n - 1, such as 7 moves for 3 disks."],
     tips: &[
         "Move the smallest disk on every other turn, always around the pegs in the same \

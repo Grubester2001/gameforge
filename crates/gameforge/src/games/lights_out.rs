@@ -1,0 +1,115 @@
+//! Lights Out board: a 5x5 grid of lights toggled by clicking.
+
+use std::borrow::Cow;
+
+use eframe::egui::{Color32, CornerRadius, Sense, Stroke, StrokeKind, Ui};
+use gameforge_core::lights_out::{LightsOut, SIZE};
+use gameforge_core::random_seed;
+
+use crate::game::Game;
+use crate::grid::GridLayout;
+
+const MAX_CELL: f32 = 90.0;
+const LIGHT_ON: Color32 = Color32::from_rgb(240, 196, 64);
+
+/// The Lights Out game as hosted by the launcher.
+#[derive(Debug)]
+pub struct LightsOutGame {
+    game: LightsOut,
+    layout: Option<GridLayout>,
+}
+
+impl LightsOutGame {
+    /// Start the puzzle chosen by `seed`.
+    #[must_use]
+    pub fn new(seed: u64) -> Self {
+        Self {
+            game: LightsOut::new(seed),
+            layout: None,
+        }
+    }
+}
+
+impl Game for LightsOutGame {
+    fn new_game(&mut self) {
+        *self = Self::new(random_seed());
+    }
+
+    fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+
+    fn undo(&mut self) {
+        self.game.undo();
+    }
+
+    fn status(&self) -> Cow<'_, str> {
+        Cow::Owned(if self.game.is_solved() {
+            format!("Solved in {} presses", self.game.presses())
+        } else {
+            format!("Presses: {}", self.game.presses())
+        })
+    }
+
+    fn ui(&mut self, ui: &mut Ui) {
+        let layout = GridLayout::fit(ui.available_rect_before_wrap(), SIZE, SIZE, MAX_CELL);
+        let response = ui.allocate_rect(layout.rect(), Sense::click());
+        if response.clicked()
+            && let Some((x, y)) = response
+                .interact_pointer_pos()
+                .and_then(|p| layout.cell_at(p))
+        {
+            self.game.press(x, y);
+        }
+
+        let painter = ui.painter();
+        let off = ui.visuals().extreme_bg_color;
+        let edge = Stroke::new(1.0, ui.visuals().weak_text_color());
+        for y in 0..SIZE {
+            for x in 0..SIZE {
+                let rect = layout.cell_rect(x, y);
+                let fill = if self.game.is_on(x, y) { LIGHT_ON } else { off };
+                let light = rect.shrink(rect.width() * 0.08);
+                painter.rect(light, CornerRadius::same(8), fill, edge, StrokeKind::Inside);
+            }
+        }
+        self.layout = Some(layout);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui_kittest::Harness;
+
+    use super::*;
+
+    #[test]
+    fn clicking_a_light_presses_it_and_undo_reverts() {
+        let mut harness = Harness::builder().with_size([600.0, 500.0]).build_ui_state(
+            |ui, game: &mut LightsOutGame| game.ui(ui),
+            LightsOutGame::new(2),
+        );
+        harness.run();
+        let before: Vec<bool> = (0..SIZE)
+            .map(|x| harness.state().game.is_on(x, 0))
+            .collect();
+        let pos = harness
+            .state()
+            .layout
+            .expect("laid out")
+            .cell_rect(1, 0)
+            .center();
+
+        harness.hover_at(pos);
+        harness.drag_at(pos);
+        harness.run();
+        harness.drop_at(pos);
+        harness.run();
+
+        let game = &harness.state().game;
+        assert_eq!(game.presses(), 1);
+        assert_ne!(game.is_on(1, 0), before[1]);
+        harness.state_mut().undo();
+        assert_eq!(harness.state().game.presses(), 0);
+    }
+}

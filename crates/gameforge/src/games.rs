@@ -1,7 +1,10 @@
 //! User interfaces of the playable games, one module per game, plus controls they share.
 
+pub mod hanoi;
 pub mod klondike;
+pub mod lights_out;
 pub mod minesweeper;
+pub mod sliding;
 pub mod tictactoe;
 
 use eframe::egui::Ui;

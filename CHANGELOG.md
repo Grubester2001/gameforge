@@ -8,6 +8,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Logic puzzles are playable: Lights Out (5x5, always solvable), the 15 Puzzle (3x3, 4x4
+  or 5x5; click or arrow keys; always solvable) and Tower of Hanoi (3 to 8 disks, with the
+  fewest possible moves shown). All three support unlimited undo.
 - Tic-Tac-Toe is playable against the computer (Easy, Medium, Hard) or a second player,
   with undo. Hard plays perfectly and never loses.
 - Shared AI engine: minimax with alpha-beta pruning, root moves searched in parallel with

@@ -7,10 +7,13 @@
 pub mod ai;
 pub mod cards;
 mod catalog;
+pub mod hanoi;
 mod help;
 pub mod klondike;
+pub mod lights_out;
 pub mod minesweeper;
 pub mod poker;
+pub mod sliding;
 pub mod tictactoe;
 
 // `pub use` re-exports these so callers write `gameforge_core::GameId`
