@@ -1413,7 +1413,7 @@ dependencies = [
 
 [[package]]
 name = "gameforge"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "criterion",
@@ -1427,7 +1427,7 @@ dependencies = [
 
 [[package]]
 name = "gameforge_core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "rand",

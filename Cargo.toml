@@ -4,7 +4,7 @@ members = ["crates/*"]
 
 # Shared metadata: member crates opt in with `field.workspace = true`.
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.95"
 authors = ["Brandon Graeber"]

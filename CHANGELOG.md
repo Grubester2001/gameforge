@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
+First release: 30 classic card, board, brain, logic and word games, each with Help for
+new players, keyboard play, stats, themes and zoom. Downloads: a zip for Windows x86-64,
+and a tar.gz and an AppImage for Linux x86-64 and ARM64.
+
 ### Added
 
 - Full keyboard play: in every game, arrow keys move a blue highlight between the squares,
