@@ -1,4 +1,4 @@
-//! User settings: color theme and zoom, saved between runs.
+//! User settings: color theme, zoom and animations, saved between runs.
 //!
 //! eframe's `persistence` feature stores them as RON text in the operating system's app data
 //! folder (for example `%APPDATA%\GameForge` on Windows, `~/.local/share/gameforge` on Linux).
@@ -126,6 +126,7 @@ fn tinted_dark(palette: &Palette) -> Visuals {
 pub struct Settings {
     theme: AppTheme,
     zoom: f32,
+    animations: bool,
 }
 
 impl Default for Settings {
@@ -133,6 +134,7 @@ impl Default for Settings {
         Self {
             theme: AppTheme::default(),
             zoom: 1.0,
+            animations: true,
         }
     }
 }
@@ -162,10 +164,33 @@ impl Settings {
         eframe::set_value(storage, STORAGE_KEY, &self);
     }
 
-    /// Apply the theme and zoom to `ctx`.
+    /// Apply the theme, zoom and animation setting to `ctx`.
     pub fn apply(self, ctx: &egui::Context) {
         self.theme.apply(ctx);
         ctx.set_zoom_factor(self.zoom);
+        self.apply_animations(ctx);
+    }
+
+    /// Turn animations on or off in `ctx`: egui's own (fades, scrolling) and, because games
+    /// read the same style value through [`crate::games::animation_seconds`], theirs too.
+    pub fn apply_animations(self, ctx: &egui::Context) {
+        let time = if self.animations {
+            egui::Style::default().animation_time
+        } else {
+            0.0
+        };
+        ctx.all_styles_mut(|style| style.animation_time = time);
+    }
+
+    /// Whether animations such as falling discs and turning pieces play.
+    #[must_use]
+    pub const fn animations(self) -> bool {
+        self.animations
+    }
+
+    /// Turn animations on or off. Call [`Self::apply_animations`] to take effect.
+    pub fn set_animations(&mut self, on: bool) {
+        self.animations = on;
     }
 
     /// The selected color theme.
@@ -223,6 +248,7 @@ pub(crate) mod tests {
         let mut settings = Settings::default();
         settings.set_theme(AppTheme::DarkBlue);
         settings.set_zoom(1.5);
+        settings.set_animations(false);
 
         settings.save(&mut storage);
         let loaded = Settings::load(Some(&storage));
@@ -252,6 +278,20 @@ pub(crate) mod tests {
 
         assert_eq!(loaded.theme(), AppTheme::Gray);
         assert!((loaded.zoom() - MAX_ZOOM).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn turning_animations_off_zeroes_the_animation_time() {
+        let ctx = egui::Context::default();
+        let mut settings = Settings::default();
+
+        settings.set_animations(false);
+        settings.apply_animations(&ctx);
+        assert!(ctx.global_style().animation_time.abs() < f32::EPSILON);
+        settings.set_animations(true);
+        settings.apply_animations(&ctx);
+
+        assert!(ctx.global_style().animation_time > 0.0);
     }
 
     #[test]

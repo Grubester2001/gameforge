@@ -2,12 +2,12 @@
 
 use std::borrow::Cow;
 
-use eframe::egui::{Color32, CornerRadius, Sense, Stroke, Ui};
+use eframe::egui::{Color32, CornerRadius, Painter, Rect, Sense, Shape, Stroke, Ui, vec2};
 use gameforge_core::random_seed;
 use gameforge_core::reversi::{PASS, Reversi, SIZE};
 
 use super::computer::Match;
-use super::{Opponent, opponent_picker};
+use super::{Opponent, Tween, animation_seconds, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -22,6 +22,23 @@ const DISC_COLORS: [Color32; 2] = [
 ];
 const PLAYER_NAMES: [&str; 2] = ["Dark", "Light"];
 const LAST_MOVE_COLOR: Color32 = Color32::from_rgb(229, 57, 53);
+/// Seconds a captured disc takes to turn over.
+const FLIP_SECONDS: f64 = 0.3;
+
+/// The discs the last move captured, turning over.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Flip {
+    /// Bit `square` is set for each captured disc.
+    squares: u64,
+    tween: Tween,
+}
+
+/// Bit `square` set for each of `player`'s discs.
+fn discs_of(board: &Reversi, player: u8) -> u64 {
+    (0..64u8)
+        .filter(|&square| board.disc(square) == Some(player))
+        .fold(0, |mask, square| mask | 1 << square)
+}
 
 /// The Reversi game as hosted by the launcher. The player is Dark and moves first.
 #[derive(Debug)]
@@ -30,6 +47,10 @@ pub struct ReversiGame {
     cursor: KeyCursor,
     game: Match<Reversi>,
     last_move: Option<u8>,
+    /// Discs captured by the last move, while they turn over.
+    flip: Option<Flip>,
+    /// How long a disc takes to turn over: zero with animations turned off.
+    flip_seconds: f64,
     /// Who passed most recently, shown until the next placement.
     passed: Option<u8>,
     layout: Option<GridLayout>,
@@ -43,6 +64,8 @@ impl ReversiGame {
             cursor: KeyCursor::default(),
             game: Match::new(Reversi::new(), opponent, seed, Reversi::ai_settings),
             last_move: None,
+            flip: None,
+            flip_seconds: FLIP_SECONDS,
             passed: None,
             layout: None,
         }
@@ -52,13 +75,16 @@ impl ReversiGame {
         self.game.position()
     }
 
-    /// Note a move just made by `player`.
-    fn record(&mut self, player: u8, mv: u8) {
+    /// Note a move just made by `player`, given the opponent's discs before it (`before`)
+    /// and the time (`now`), so the captured discs can turn over.
+    fn record(&mut self, player: u8, mv: u8, before: u64, now: f64) {
         if mv == PASS {
             self.passed = Some(player);
         } else {
             self.passed = None;
             self.last_move = Some(mv);
+            let squares = before & discs_of(self.board(), player);
+            self.flip = Tween::new(now, self.flip_seconds).map(|tween| Flip { squares, tween });
         }
     }
 
@@ -67,19 +93,41 @@ impl ReversiGame {
         if self.game.awaiting_human() && self.board().must_pass() {
             let player = self.board().to_move();
             if self.game.play_human(PASS) {
-                self.record(player, PASS);
+                self.record(player, PASS, 0, 0.0);
             }
         }
     }
 
-    fn place(&mut self, square: u8) {
+    fn place(&mut self, square: u8, now: f64) {
         let player = self.board().to_move();
+        let before = discs_of(self.board(), 1 - player);
         if self.game.play_human(square) {
-            self.record(player, square);
+            self.record(player, square, before, now);
         }
     }
 
-    fn paint(&self, ui: &Ui, layout: &GridLayout) {
+    /// Paint `player`'s disc in `rect`, or one still turning over to `player` at `now`.
+    fn paint_disc(&self, painter: &Painter, rect: Rect, square: u8, player: u8, now: f64) {
+        let radius = rect.width() * 0.4;
+        // Turning over: the disc narrows to an edge, then widens showing its new side.
+        let progress = self
+            .flip
+            .filter(|flip| flip.squares & (1 << square) != 0)
+            .map_or(1.0, |flip| flip.tween.progress(now));
+        let shown = if progress < 0.5 { 1 - player } else { player };
+        #[allow(clippy::cast_possible_truncation)] // a cosine, from -1.0 to 1.0
+        let width = (progress * std::f64::consts::PI).cos().abs() as f32;
+        let size = vec2(radius * width.max(0.05), radius);
+        let outline = Stroke::new(1.0, DISC_COLORS[usize::from(1 - shown)]);
+        painter.add(Shape::ellipse_filled(
+            rect.center(),
+            size,
+            DISC_COLORS[usize::from(shown)],
+        ));
+        painter.add(Shape::ellipse_stroke(rect.center(), size, outline));
+    }
+
+    fn paint(&self, ui: &Ui, layout: &GridLayout, now: f64) {
         let painter = ui.painter();
         let cell = layout.cell_rect(0, 0).width();
         painter.rect_filled(layout.rect(), CornerRadius::same(4), BOARD_COLOR);
@@ -93,9 +141,7 @@ impl ReversiGame {
             let rect = layout.cell_rect(usize::from(square) % SIZE, usize::from(square) / SIZE);
             painter.rect_stroke(rect, 0.0, line, eframe::egui::StrokeKind::Inside);
             if let Some(player) = self.board().disc(square) {
-                let color = DISC_COLORS[usize::from(player)];
-                let outline = Stroke::new(1.0, DISC_COLORS[usize::from(1 - player)]);
-                painter.circle(rect.center(), cell * 0.4, color, outline);
+                self.paint_disc(painter, rect, square, player, now);
             } else if hints & (1 << square) != 0 {
                 let hint = DISC_COLORS[usize::from(self.board().to_move())].gamma_multiply(0.45);
                 painter.circle_filled(rect.center(), cell * 0.12, hint);
@@ -123,6 +169,7 @@ impl Game for ReversiGame {
     fn undo(&mut self) {
         self.game.undo();
         self.last_move = None;
+        self.flip = None;
         self.passed = None;
     }
 
@@ -163,12 +210,16 @@ impl Game for ReversiGame {
         }
         ui.separator();
 
+        let now = ui.input(|input| input.time);
+        self.flip_seconds = animation_seconds(ui, FLIP_SECONDS);
+        let before = discs_of(self.board(), 0);
         if let Some(mv) = self.game.poll_computer() {
             // The computer plays side 1.
-            self.record(1, mv);
+            self.record(1, mv, before, now);
         }
         self.auto_pass();
-        if self.game.is_thinking() {
+        let flipping = self.flip.is_some_and(|flip| flip.tween.is_running(now));
+        if self.game.is_thinking() || flipping {
             ui.ctx().request_repaint();
         }
 
@@ -181,9 +232,9 @@ impl Game for ReversiGame {
             .and_then(|pos| layout.cell_at(pos))
             && let Ok(square) = u8::try_from(y * SIZE + x)
         {
-            self.place(square);
+            self.place(square, now);
         }
-        self.paint(ui, &layout);
+        self.paint(ui, &layout, now);
         self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
@@ -265,8 +316,23 @@ mod tests {
     fn passes_are_reported() {
         let mut game = ReversiGame::new(1, Opponent::Human);
 
-        game.record(1, PASS);
+        game.record(1, PASS, 0, 0.0);
 
         assert!(game.status().starts_with("Light had no move and passed."));
+    }
+
+    #[test]
+    fn a_move_turns_over_the_captured_discs_unless_animations_are_off() {
+        let mut game = ReversiGame::new(1, Opponent::Human);
+        // Dark at 19 captures the Light disc at 27.
+        game.place(19, 5.0);
+
+        let flip = game.flip.expect("discs turning over");
+        assert_eq!(flip.squares, 1 << 27);
+        assert!(flip.tween.is_running(5.1) && !flip.tween.is_running(6.0));
+
+        game.flip_seconds = 0.0;
+        game.place(18, 7.0);
+        assert_eq!(game.flip, None);
     }
 }

@@ -37,6 +37,48 @@ use std::time::Duration;
 use eframe::egui::{Color32, Pos2, ScrollArea, Shape, Stroke, Ui};
 use gameforge_core::ai::Difficulty;
 
+/// How long an animation of `seconds` should run: zero when animations are turned off in
+/// Settings, which sets egui's own animation time to zero.
+#[must_use]
+pub fn animation_seconds(ui: &Ui, seconds: f64) -> f64 {
+    if ui.style().animation_time > 0.0 {
+        seconds
+    } else {
+        0.0
+    }
+}
+
+/// A short animation that started at a moment of UI time (`ui.input(|i| i.time)`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tween {
+    started: f64,
+    seconds: f64,
+}
+
+impl Tween {
+    /// An animation starting at `now` that lasts `seconds`, or `None` for no animation
+    /// (when `seconds` is zero, such as with animations turned off).
+    #[must_use]
+    pub fn new(now: f64, seconds: f64) -> Option<Self> {
+        (seconds > 0.0).then_some(Self {
+            started: now,
+            seconds,
+        })
+    }
+
+    /// How far along it is at `now`, from 0.0 at the start to 1.0 once finished.
+    #[must_use]
+    pub fn progress(self, now: f64) -> f64 {
+        ((now - self.started) / self.seconds).clamp(0.0, 1.0)
+    }
+
+    /// Whether it is still playing at `now`.
+    #[must_use]
+    pub fn is_running(self, now: f64) -> bool {
+        now - self.started < self.seconds
+    }
+}
+
 /// Spaces out automatic actions, such as auto-complete, auto-play and computer turns, so a
 /// person can follow them.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]

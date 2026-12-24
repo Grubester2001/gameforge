@@ -8,7 +8,7 @@ use gameforge_core::connect_four::{COLUMNS, ConnectFour, ROWS};
 use gameforge_core::random_seed;
 
 use super::computer::Match;
-use super::{Opponent, opponent_picker};
+use super::{Opponent, Tween, animation_seconds, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -26,6 +26,8 @@ const PLAYER_NAMES: [&str; 2] = ["Red", "Yellow"];
 /// The inner ring on Yellow discs, so the two sides differ by more than colour.
 const DISC_MARK: Color32 = Color32::from_rgb(150, 110, 20);
 
+const WIN_COLOR: Color32 = Color32::WHITE;
+
 /// Paint `player`'s disc at `center`, faded by `opacity` (1.0 is solid). Yellow discs carry
 /// an inner ring so colourblind players can tell them from Red ones.
 fn paint_disc(painter: &Painter, center: Pos2, radius: f32, player: u8, opacity: f32) {
@@ -36,15 +38,13 @@ fn paint_disc(painter: &Painter, center: Pos2, radius: f32, player: u8, opacity:
         painter.circle_stroke(center, radius * 0.45, ring);
     }
 }
-const WIN_COLOR: Color32 = Color32::WHITE;
 
 /// The most recent disc, drawn falling into place.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Falling {
     column: usize,
     row: usize,
-    /// `ui.input().time` when it was dropped.
-    started: f64,
+    tween: Tween,
 }
 
 /// The Connect Four game as hosted by the launcher. The player is Red and moves first.
@@ -54,6 +54,8 @@ pub struct ConnectFourGame {
     cursor: KeyCursor,
     game: Match<ConnectFour>,
     falling: Option<Falling>,
+    /// How long a disc takes to fall: zero with animations turned off.
+    fall_seconds: f64,
     layout: Option<GridLayout>,
 }
 
@@ -65,6 +67,7 @@ impl ConnectFourGame {
             cursor: KeyCursor::default(),
             game: Match::new(ConnectFour::new(), opponent, seed, ConnectFour::ai_settings),
             falling: None,
+            fall_seconds: FALL_SECONDS,
             layout: None,
         }
     }
@@ -76,16 +79,12 @@ impl ConnectFourGame {
     /// Start the newest disc in `column` falling from above the board.
     fn start_fall(&mut self, column: usize, now: f64) {
         // The new disc is the top one in its column.
-        if let Some(row) = (0..ROWS)
+        let row = (0..ROWS)
             .rev()
-            .find(|&row| self.board().disc(column, row).is_some())
-        {
-            self.falling = Some(Falling {
-                column,
-                row,
-                started: now,
-            });
-        }
+            .find(|&row| self.board().disc(column, row).is_some());
+        self.falling = row
+            .zip(Tween::new(now, self.fall_seconds))
+            .map(|(row, tween)| Falling { column, row, tween });
     }
 
     /// The player drops a disc; against the computer, its reply starts searching.
@@ -105,8 +104,7 @@ impl ConnectFourGame {
     }
 
     fn is_falling(&self, now: f64) -> bool {
-        self.falling
-            .is_some_and(|disc| now - disc.started < FALL_SECONDS)
+        self.falling.is_some_and(|disc| disc.tween.is_running(now))
     }
 
     /// Where the disc at `column`, `row` is drawn now; the falling disc drops with
@@ -116,7 +114,7 @@ impl ConnectFourGame {
         let resting = layout.cell_rect(column, ROWS - row).center();
         match self.falling {
             Some(disc) if disc.column == column && disc.row == row => {
-                let progress = ((now - disc.started) / FALL_SECONDS).clamp(0.0, 1.0);
+                let progress = disc.tween.progress(now);
                 // Accelerating fall: distance grows with the square of time.
                 #[allow(clippy::cast_possible_truncation)] // 0.0 to 1.0
                 let eased = (progress * progress) as f32;
@@ -209,6 +207,7 @@ impl Game for ConnectFourGame {
         ui.separator();
 
         let now = ui.input(|input| input.time);
+        self.fall_seconds = animation_seconds(ui, FALL_SECONDS);
         self.collect_reply(now);
         // One strip above the board for the preview disc, then the six rows.
         let layout = GridLayout::fit(ui.available_rect_before_wrap(), COLUMNS, ROWS + 1, MAX_CELL);
@@ -323,5 +322,15 @@ mod tests {
         assert_eq!(start, layout.cell_rect(2, 0).center());
         assert_eq!(landed, layout.cell_rect(2, ROWS).center());
         assert!(game.is_falling(10.1) && !game.is_falling(11.0));
+    }
+
+    #[test]
+    fn with_animations_off_a_disc_lands_at_once() {
+        let mut game = ConnectFourGame::new(1, Opponent::Human);
+        game.fall_seconds = 0.0;
+
+        game.player_drop(2, 10.0);
+
+        assert!(!game.is_falling(10.0));
     }
 }

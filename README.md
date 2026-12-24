@@ -16,7 +16,8 @@ lives in the "GameForge roadmap" Claude document.
   cards or piles, Enter or Space acts on it like a click, and F does a right-click's job
   (flag a mine, mark a square empty). Tab reaches the buttons. Each Help window lists these.
 - Zoom with Ctrl + scroll wheel, Ctrl + = and Ctrl + -, or from Settings.
-- Settings also picks the theme: Dark, Light, Dark Blue or Gray. Choices are saved.
+- Settings also picks the theme (Dark, Light, Dark Blue or Gray) and can turn animations
+  off. Choices are saved.
 - Stats keeps every game's wins, losses, draws, win rate and win streaks between sessions,
   with a reset for one game or all of them. Hand-by-hand games such as Blackjack and
   Crazy Eights count each hand; games between two people at one screen are not counted.

@@ -336,6 +336,14 @@ fn settings_screen(ui: &mut Ui, settings: &mut Settings) -> Option<Navigation> {
                     }
                 });
                 ui.end_row();
+
+                ui.label("Animations");
+                let mut animations = settings.animations();
+                if ui.checkbox(&mut animations, "Play animations").changed() {
+                    settings.set_animations(animations);
+                    settings.apply_animations(ui.ctx());
+                }
+                ui.end_row();
             });
         ui.add_space(12.0);
         ui.weak("Ctrl + scroll wheel, Ctrl + = and Ctrl + - also change the zoom.");

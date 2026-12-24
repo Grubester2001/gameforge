@@ -12,6 +12,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   cards, piles or pits you can click, Enter or Space acts on it, and F does a right-click's
   job (flag a mine, mark a nonogram square empty). A mouse click hides the
   highlight again. Each Help window now ends with a Keyboard section.
+- Animations, with a "Play animations" switch in Settings (saved): captured Reversi discs
+  turn over, Connect Four discs fall into place, and egui's own fades and scrolling follow
+  the same switch.
 
 ### Changed
 
