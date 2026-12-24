@@ -997,7 +997,7 @@ impl SearchGame for Shogi {
         evaluate(&self.position)
     }
 
-    /// Iterative deepening alpha-beta with quiescence; see [`crate::deep_search`].
+    /// Iterative deepening alpha-beta with quiescence, as in the shared deep search.
     fn choose_move<R: Rng + ?Sized>(
         &self,
         depth: u32,
