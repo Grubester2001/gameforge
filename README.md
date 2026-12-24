@@ -11,6 +11,8 @@ lives in the "GameForge roadmap" Claude document.
 ## Using the launcher
 
 - Click a category, then a game. Tab moves between tiles, and Enter or Space opens one.
+- The first time a game opens, a short welcome shows its goal and an Open Help button.
+  Settings can show these again.
 - Escape goes back one screen, and closes the Help window first when it is open.
 - Every game plays from the keyboard: arrow keys move a blue highlight between squares,
   cards or piles, Enter or Space acts on it like a click, and F does a right-click's job

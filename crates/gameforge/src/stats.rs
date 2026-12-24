@@ -125,8 +125,8 @@ pub struct Stats {
     records: BTreeMap<String, Record>,
 }
 
-/// The saved key for `id`, such as "Chess".
-fn key(id: GameId) -> String {
+/// The saved key for `id`, such as "Chess", shared by everything saved per game.
+pub(crate) fn key(id: GameId) -> String {
     format!("{id:?}")
 }
 

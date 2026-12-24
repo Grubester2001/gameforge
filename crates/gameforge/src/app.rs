@@ -6,6 +6,7 @@ use gameforge_core::{APP_NAME, CATALOG, Category, GameId, GameInfo};
 use crate::game::{Game, create_game};
 use crate::settings::{AppTheme, MAX_ZOOM, MIN_ZOOM, Settings, clamp_zoom};
 use crate::stats::Stats;
+use crate::tutorial::{self, Tutorials};
 use crate::widgets::{CATEGORY_TILE_SIZE, GAME_TILE_SIZE, tile};
 
 /// Root state of the GameForge window.
@@ -14,6 +15,7 @@ pub struct GameForgeApp {
     screen: Screen,
     settings: Settings,
     stats: Stats,
+    tutorials: Tutorials,
 }
 
 /// The screen currently filling the window.
@@ -35,6 +37,8 @@ struct ActiveGame {
     info: &'static GameInfo,
     game: Box<dyn Game>,
     help_open: bool,
+    /// Whether the first-launch welcome is showing.
+    tutorial_open: bool,
     /// Whether the current result is already in the stats.
     recorded: bool,
 }
@@ -81,6 +85,7 @@ impl GameForgeApp {
             screen: Screen::Home,
             settings,
             stats: Stats::load(creation_context.storage),
+            tutorials: Tutorials::load(creation_context.storage),
         }
     }
 
@@ -92,6 +97,7 @@ impl GameForgeApp {
                 info: id.info(),
                 game: create_game(id),
                 help_open: false,
+                tutorial_open: self.tutorials.first_visit(id),
                 recorded: false,
             }),
             Navigation::Settings => Screen::Settings,
@@ -129,7 +135,7 @@ impl eframe::App for GameForgeApp {
                 active.record_outcome(&mut self.stats);
                 navigation
             }
-            Screen::Settings => settings_screen(ui, &mut self.settings),
+            Screen::Settings => settings_screen(ui, &mut self.settings, &mut self.tutorials),
             Screen::Stats { confirm_reset } => stats_screen(ui, &mut self.stats, confirm_reset),
         };
         if let Some(to) = navigation {
@@ -140,6 +146,7 @@ impl eframe::App for GameForgeApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         self.settings.save(storage);
         self.stats.save(storage);
+        self.tutorials.save(storage);
     }
 }
 
@@ -244,10 +251,17 @@ fn game_screen(ui: &mut Ui, active: &mut ActiveGame) -> Option<Navigation> {
     });
     egui::CentralPanel::default().show(ui, |ui| active.game.ui(ui));
     help_window(ui.ctx(), active.info, &mut active.help_open);
+    if active.tutorial_open
+        && let Some(choice) = tutorial::show(ui.ctx(), active.info)
+    {
+        active.tutorial_open = false;
+        active.help_open = choice == tutorial::Choice::Help;
+    }
 
-    // Escape closes Help first; a second press leaves the game.
+    // Escape closes the welcome or Help first; another press leaves the game.
     if escape_pressed(ui) {
-        if active.help_open {
+        if active.tutorial_open || active.help_open {
+            active.tutorial_open = false;
             active.help_open = false;
         } else {
             return Some(back_to_category);
@@ -297,7 +311,11 @@ fn help_window(ctx: &egui::Context, info: &GameInfo, open: &mut bool) {
         });
 }
 
-fn settings_screen(ui: &mut Ui, settings: &mut Settings) -> Option<Navigation> {
+fn settings_screen(
+    ui: &mut Ui,
+    settings: &mut Settings,
+    tutorials: &mut Tutorials,
+) -> Option<Navigation> {
     let back = top_bar(ui, "Settings", true, |_| {});
     egui::CentralPanel::default().show(ui, |ui| {
         egui::Grid::new("settings_grid")
@@ -342,6 +360,18 @@ fn settings_screen(ui: &mut Ui, settings: &mut Settings) -> Option<Navigation> {
                 if ui.checkbox(&mut animations, "Play animations").changed() {
                     settings.set_animations(animations);
                     settings.apply_animations(ui.ctx());
+                }
+                ui.end_row();
+
+                ui.label("Tutorials");
+                if ui
+                    .add_enabled(
+                        !tutorials.is_empty(),
+                        egui::Button::new("Show tutorials again"),
+                    )
+                    .clicked()
+                {
+                    tutorials.reset();
                 }
                 ui.end_row();
             });
@@ -449,6 +479,7 @@ mod tests {
 
         click(&mut harness, "Card Games");
         click(&mut harness, "Texas Hold 'em");
+        click(&mut harness, "Start playing");
         click(&mut harness, "Help");
         harness.get_by_label("Goal");
         press_escape(&mut harness);
@@ -472,6 +503,7 @@ mod tests {
             click(&mut harness, category.name());
             for game in category.games() {
                 click(&mut harness, game.name());
+                click(&mut harness, "Start playing");
                 click(&mut harness, "Help");
                 harness.get_by_label(game.help().goal());
                 press_escape(&mut harness);
@@ -551,6 +583,7 @@ mod tests {
                 can_undo: true,
             }),
             help_open: false,
+            tutorial_open: false,
             recorded: false,
         };
         let set = |active: &mut ActiveGame, outcome, can_undo| {
@@ -595,5 +628,22 @@ mod tests {
         assert!(harness.state().stats.is_empty());
         harness
             .get_by_label("No games finished yet. Results appear here as you win, lose or draw.");
+    }
+
+    #[test]
+    fn welcome_shows_on_first_launch_only_and_opens_help() {
+        let mut harness = harness();
+        click(&mut harness, "Brain Games");
+
+        click(&mut harness, "Minesweeper");
+        harness.get_by_label("Welcome to Minesweeper");
+        click(&mut harness, "Open Help");
+        harness.get_by_label("How to play: Minesweeper");
+        press_escape(&mut harness);
+        press_escape(&mut harness);
+        click(&mut harness, "Minesweeper");
+
+        assert!(harness.query_by_label("Welcome to Minesweeper").is_none());
+        assert!(!harness.state().tutorials.is_empty());
     }
 }

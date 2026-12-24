@@ -14,6 +14,7 @@ mod seat_table;
 mod settings;
 mod stats;
 mod stopwatch;
+mod tutorial;
 mod widgets;
 
 use anyhow::Context as _;
