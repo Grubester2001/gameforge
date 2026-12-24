@@ -421,7 +421,13 @@ pub(crate) const REVERSI: HelpContent = HelpContent {
         "A move must flip at least one disc. If you have no such move, you pass.",
         "The game ends when neither player can move.",
     ],
-    controls: &[],
+    controls: &[
+        "Click a square to place a disc. Small dots mark the squares where you may move.",
+        "You play Dark and move first. Pick Easy, Medium or Hard for a computer opponent, or \
+         2 players to take turns at one computer.",
+        "When a player has no move, the pass happens automatically and the status bar says so.",
+        "A red dot marks the last disc placed. Undo takes back your move and the reply.",
+    ],
     scoring: &["The player with more discs at the end wins."],
     tips: &[
         "Corners can never be flipped: take them when you can.",

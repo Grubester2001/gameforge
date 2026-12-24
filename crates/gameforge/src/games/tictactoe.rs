@@ -3,12 +3,10 @@
 use std::borrow::Cow;
 
 use eframe::egui::{Color32, Sense, Stroke, Ui, pos2};
-use gameforge_core::ai::best_move;
 use gameforge_core::random_seed;
 use gameforge_core::tictactoe::{Mark, TicTacToe};
-use rand::SeedableRng;
-use rand::rngs::StdRng;
 
+use super::computer::Match;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
@@ -21,11 +19,7 @@ const WIN_COLOR: Color32 = Color32::from_rgb(240, 196, 64);
 /// The Tic-Tac-Toe game as hosted by the launcher. The player is X and moves first.
 #[derive(Debug)]
 pub struct TicTacToeGame {
-    board: TicTacToe,
-    /// Positions before each of the player's turns, for undo.
-    history: Vec<TicTacToe>,
-    opponent: Opponent,
-    rng: StdRng,
+    game: Match<TicTacToe>,
     layout: Option<GridLayout>,
 }
 
@@ -34,27 +28,13 @@ impl TicTacToeGame {
     #[must_use]
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
-            board: TicTacToe::new(),
-            history: Vec::new(),
-            opponent,
-            rng: StdRng::seed_from_u64(seed),
+            game: Match::new(TicTacToe::new(), opponent, seed, TicTacToe::ai_settings),
             layout: None,
         }
     }
 
-    fn play_square(&mut self, square: usize) {
-        let before = self.board;
-        if self.board.place(square).is_err() {
-            return;
-        }
-        self.history.push(before);
-        if let Opponent::Computer(difficulty) = self.opponent {
-            let (depth, random_chance) = TicTacToe::ai_settings(difficulty);
-            if let Some(reply) = best_move(&self.board, depth, random_chance, &mut self.rng) {
-                // `best_move` only returns legal squares.
-                let _ = self.board.place(reply);
-            }
-        }
+    fn board(&self) -> &TicTacToe {
+        self.game.position()
     }
 
     fn paint(&self, ui: &Ui, layout: &GridLayout) {
@@ -70,7 +50,7 @@ impl TicTacToeGame {
         }
 
         let mark_stroke = cell * 0.09;
-        for (square, mark) in self.board.squares().iter().enumerate() {
+        for (square, mark) in self.board().squares().iter().enumerate() {
             let rect = layout.cell_rect(square % 3, square / 3).shrink(cell * 0.22);
             match mark {
                 Some(Mark::X) => {
@@ -86,7 +66,7 @@ impl TicTacToeGame {
             }
         }
 
-        if let Some([first, _, last]) = self.board.winning_line() {
+        if let Some([first, _, last]) = self.board().winning_line() {
             let center = |square: usize| layout.cell_rect(square % 3, square / 3).center();
             painter.line_segment(
                 [center(first), center(last)],
@@ -98,29 +78,29 @@ impl TicTacToeGame {
 
 impl Game for TicTacToeGame {
     fn new_game(&mut self) {
-        *self = Self::new(random_seed(), self.opponent);
+        *self = Self::new(random_seed(), self.game.opponent());
     }
 
     fn can_undo(&self) -> bool {
-        !self.history.is_empty()
+        self.game.can_undo()
     }
 
     fn undo(&mut self) {
-        if let Some(previous) = self.history.pop() {
-            self.board = previous;
-        }
+        self.game.undo();
     }
 
     fn status(&self) -> Cow<'_, str> {
-        let against_computer = matches!(self.opponent, Opponent::Computer(_));
-        Cow::Borrowed(match (self.board.winner(), self.board.is_over()) {
+        let against_computer = matches!(self.game.opponent(), Opponent::Computer(_));
+        let board = self.board();
+        Cow::Borrowed(match (board.winner(), board.is_over()) {
             (Some(Mark::X), _) if against_computer => "You win!",
             (Some(Mark::O), _) if against_computer => "The computer wins",
             (Some(Mark::X), _) => "X wins!",
             (Some(Mark::O), _) => "O wins!",
             (None, true) => "Draw",
+            (None, false) if self.game.is_thinking() => "The computer is thinking...",
             (None, false) if against_computer => "Your turn (X)",
-            (None, false) => match self.board.to_move() {
+            (None, false) => match board.to_move() {
                 Mark::X => "X to move",
                 Mark::O => "O to move",
             },
@@ -128,10 +108,14 @@ impl Game for TicTacToeGame {
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        if let Some(opponent) = opponent_picker(ui, self.opponent) {
+        if let Some(opponent) = opponent_picker(ui, self.game.opponent()) {
             *self = Self::new(random_seed(), opponent);
         }
         ui.separator();
+        self.game.poll_computer();
+        if self.game.is_thinking() {
+            ui.ctx().request_repaint();
+        }
 
         let area = ui.available_rect_before_wrap();
         let layout = GridLayout::fit(area, 3, 3, MAX_CELL);
@@ -141,7 +125,7 @@ impl Game for TicTacToeGame {
                 .interact_pointer_pos()
                 .and_then(|p| layout.cell_at(p))
         {
-            self.play_square(y * 3 + x);
+            self.game.play_human(y * 3 + x);
         }
         self.paint(ui, &layout);
         self.layout = Some(layout);
@@ -171,9 +155,10 @@ mod tests {
             .center();
         harness.hover_at(pos);
         harness.drag_at(pos);
-        harness.run();
+        harness.run_steps(2);
         harness.drop_at(pos);
-        harness.run();
+        // Fixed steps: the window keeps repainting while the computer thinks.
+        harness.run_steps(2);
     }
 
     #[test]
@@ -182,8 +167,16 @@ mod tests {
         harness.run();
 
         click_square(&mut harness, 4);
+        // The reply is searched on another thread; draw frames until it arrives.
+        for _ in 0..1000 {
+            if !harness.state().game.is_thinking() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            harness.step();
+        }
 
-        let marks = harness.state().board.squares().iter().flatten().count();
+        let marks = harness.state().board().squares().iter().flatten().count();
         assert_eq!(marks, 2);
         assert_eq!(harness.state().status(), "Your turn (X)");
     }
@@ -195,21 +188,21 @@ mod tests {
 
         click_square(&mut harness, 0);
         click_square(&mut harness, 4);
-        assert_eq!(harness.state().board.squares()[4], Some(Mark::O));
+        assert_eq!(harness.state().board().squares()[4], Some(Mark::O));
         harness.state_mut().undo();
 
-        assert_eq!(harness.state().board.squares()[4], None);
+        assert_eq!(harness.state().board().squares()[4], None);
         assert_eq!(harness.state().status(), "O to move");
     }
 
     #[test]
     fn undo_against_the_computer_restores_the_players_turn() {
         let mut game = TicTacToeGame::new(1, Opponent::Computer(Difficulty::Easy));
-        game.play_square(0);
+        game.game.play_human(0);
 
         game.undo();
 
-        assert_eq!(game.board, TicTacToe::new());
+        assert_eq!(*game.board(), TicTacToe::new());
         assert!(!game.can_undo());
     }
 }

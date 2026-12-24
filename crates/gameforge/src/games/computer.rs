@@ -1,11 +1,14 @@
-//! Computer opponents that think on a background thread, so the window keeps drawing
-//! (and animating) while a deep search runs.
+//! Turn management for two-player games: undo history, and computer opponents that
+//! think on a background thread so the window keeps drawing (and animating) while a deep
+//! search runs.
 
 use std::thread::JoinHandle;
 
-use gameforge_core::ai::{SearchGame, best_move};
-use rand::SeedableRng;
+use gameforge_core::ai::{Difficulty, SearchGame, best_move};
 use rand::rngs::StdRng;
+use rand::{RngExt, SeedableRng};
+
+use super::Opponent;
 
 /// A computer move being searched on its own thread.
 ///
@@ -51,6 +54,141 @@ impl<M: Send + 'static> Thinking<M> {
     }
 }
 
+/// Search settings (depth, random-move chance) for each difficulty, as a game's
+/// `ai_settings` function provides them.
+pub type AiSettings = fn(Difficulty) -> (u32, f64);
+
+/// A game between the player and either the computer or a second player.
+///
+/// It holds the position, the positions before each human move (for undo), and the
+/// computer's search while it runs. The computer, when there is one, plays side 1.
+#[derive(Debug)]
+pub struct Match<G: SearchGame> {
+    position: G,
+    history: Vec<G>,
+    opponent: Opponent,
+    rng: StdRng,
+    thinking: Option<Thinking<G::Move>>,
+    ai_settings: AiSettings,
+}
+
+/// The side the computer plays; the player always has side 0 and moves first.
+const COMPUTER_SIDE: u8 = 1;
+
+impl<G> Match<G>
+where
+    G: SearchGame + 'static,
+    G::Move: PartialEq + 'static,
+{
+    /// Start from `position` against `opponent`.
+    ///
+    /// # Arguments
+    ///
+    /// * `position` - The starting position; side 0 moves first.
+    /// * `opponent` - The computer at a difficulty, or a second player.
+    /// * `seed` - Seeds the computer's random choices.
+    /// * `ai_settings` - The game's search settings per difficulty.
+    #[must_use]
+    pub fn new(position: G, opponent: Opponent, seed: u64, ai_settings: AiSettings) -> Self {
+        Self {
+            position,
+            history: Vec::new(),
+            opponent,
+            rng: StdRng::seed_from_u64(seed),
+            thinking: None,
+            ai_settings,
+        }
+    }
+
+    /// The current position.
+    #[must_use]
+    pub fn position(&self) -> &G {
+        &self.position
+    }
+
+    /// Who the player faces.
+    #[must_use]
+    pub fn opponent(&self) -> Opponent {
+        self.opponent
+    }
+
+    /// Whether the computer is searching for its move.
+    #[must_use]
+    pub fn is_thinking(&self) -> bool {
+        self.thinking.is_some()
+    }
+
+    /// Whether a person may move now: the game goes on, and it is not the computer's turn.
+    #[must_use]
+    pub fn awaiting_human(&self) -> bool {
+        self.thinking.is_none()
+            && !self.position.legal_moves().is_empty()
+            && (self.opponent == Opponent::Human || self.position.side_to_move() != COMPUTER_SIDE)
+    }
+
+    /// Play `mv` for the person to move, then let the computer reply if it is its turn.
+    ///
+    /// # Returns
+    ///
+    /// Whether the move was played; `false` if it is not legal or not a person's turn.
+    pub fn play_human(&mut self, mv: G::Move) -> bool {
+        if !self.awaiting_human() || !self.position.legal_moves().contains(&mv) {
+            return false;
+        }
+        self.history.push(self.position.clone());
+        self.position = self.position.play(mv);
+        self.start_computer();
+        true
+    }
+
+    fn start_computer(&mut self) {
+        if let Opponent::Computer(difficulty) = self.opponent
+            && self.position.side_to_move() == COMPUTER_SIDE
+            && !self.position.legal_moves().is_empty()
+        {
+            let settings = (self.ai_settings)(difficulty);
+            let seed = self.rng.random();
+            self.thinking = Some(Thinking::start(self.position.clone(), settings, seed));
+        }
+    }
+
+    /// Play the computer's move if its search has finished.
+    ///
+    /// # Returns
+    ///
+    /// The move played, or `None` while it is still thinking (or not its turn).
+    pub fn poll_computer(&mut self) -> Option<G::Move> {
+        match self.thinking.take()?.try_finish() {
+            Ok(Some(mv)) => {
+                self.position = self.position.play(mv);
+                // Games with extra turns may hand the computer another move.
+                self.start_computer();
+                Some(mv)
+            }
+            Ok(None) => None,
+            Err(still_running) => {
+                self.thinking = Some(still_running);
+                None
+            }
+        }
+    }
+
+    /// Whether there is a move to undo.
+    #[must_use]
+    pub fn can_undo(&self) -> bool {
+        !self.history.is_empty()
+    }
+
+    /// Return to the position before the person's last move, dropping the computer's
+    /// reply to it (or its search).
+    pub fn undo(&mut self) {
+        if let Some(previous) = self.history.pop() {
+            self.position = previous;
+            self.thinking = None;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use gameforge_core::tictactoe::TicTacToe;
@@ -76,5 +214,50 @@ mod tests {
         };
 
         assert_eq!(reply, Some(2));
+    }
+
+    /// Poll until the computer has moved.
+    fn wait_for_reply<G>(game: &mut Match<G>) -> G::Move
+    where
+        G: SearchGame + 'static,
+        G::Move: PartialEq + 'static,
+    {
+        loop {
+            if let Some(mv) = game.poll_computer() {
+                return mv;
+            }
+            assert!(game.is_thinking(), "the computer stopped without a move");
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn computer_replies_to_the_player_and_undo_drops_both() {
+        let mut game = Match::new(
+            TicTacToe::new(),
+            Opponent::Computer(Difficulty::Hard),
+            1,
+            TicTacToe::ai_settings,
+        );
+
+        assert!(game.play_human(4));
+        assert!(!game.awaiting_human());
+        let reply = wait_for_reply(&mut game);
+
+        assert_ne!(reply, 4);
+        assert!(game.awaiting_human());
+        game.undo();
+        assert_eq!(*game.position(), TicTacToe::new());
+        assert!(!game.can_undo());
+    }
+
+    #[test]
+    fn illegal_moves_and_wrong_turns_are_refused() {
+        let mut game = Match::new(TicTacToe::new(), Opponent::Human, 1, TicTacToe::ai_settings);
+
+        assert!(game.play_human(0));
+        assert!(!game.play_human(0), "square taken");
+        assert!(game.play_human(1), "a second person plays side 1");
+        assert!(!game.is_thinking());
     }
 }

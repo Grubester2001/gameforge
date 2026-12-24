@@ -20,6 +20,7 @@ use crate::games::math_sudoku::MathSudokuGame;
 use crate::games::memory::MemoryGame;
 use crate::games::minesweeper::MinesweeperGame;
 use crate::games::nonogram::NonogramGame;
+use crate::games::reversi::ReversiGame;
 use crate::games::sliding::SlidingGame;
 use crate::games::sudoku::SudokuGame;
 use crate::games::tictactoe::TicTacToeGame;
@@ -71,6 +72,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::CodeBreaker => Box::new(CodeBreakerGame::new(random_seed())),
         GameId::Nonograms => Box::new(NonogramGame::new(0)),
         GameId::ConnectFour => Box::new(ConnectFourGame::new(random_seed(), Opponent::default())),
+        GameId::Reversi => Box::new(ReversiGame::new(random_seed(), Opponent::default())),
         GameId::LightsOut => Box::new(LightsOutGame::new(random_seed())),
         GameId::FifteenPuzzle => Box::new(SlidingGame::new(4, random_seed())),
         GameId::TowerOfHanoi => Box::new(HanoiGame::new(Hanoi::MIN_DISKS)),

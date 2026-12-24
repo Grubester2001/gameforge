@@ -8,6 +8,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Reversi is playable against the computer (Easy, Medium, Hard) or a second player, with
+  legal-move hints, a last-move marker, automatic passes and undo. Move generation runs
+  on bitboards and matches the published move counts to depth 7; Hard searches 8 moves
+  ahead in under 0.3 s.
+- Shared turn manager for two-player games: undo history, the computer's turn and its
+  background search, used by Tic-Tac-Toe, Connect Four and Reversi.
 - Connect Four is playable against the computer (Easy, Medium, Hard) or a second player,
   with falling-disc animation, a preview disc, the winning line ringed, and undo. The
   board is a pair of bitboards; Hard searches 12 moves ahead in under 0.6 s.

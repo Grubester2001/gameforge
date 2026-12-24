@@ -6,10 +6,8 @@ use std::borrow::Cow;
 use eframe::egui::{Color32, CornerRadius, Pos2, Sense, Stroke, Ui, pos2};
 use gameforge_core::connect_four::{COLUMNS, ConnectFour, ROWS};
 use gameforge_core::random_seed;
-use rand::rngs::StdRng;
-use rand::{RngExt, SeedableRng};
 
-use super::computer::Thinking;
+use super::computer::Match;
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
@@ -37,12 +35,7 @@ struct Falling {
 /// The Connect Four game as hosted by the launcher. The player is Red and moves first.
 #[derive(Debug)]
 pub struct ConnectFourGame {
-    board: ConnectFour,
-    /// Positions before each of the player's drops, for undo.
-    history: Vec<ConnectFour>,
-    opponent: Opponent,
-    rng: StdRng,
-    thinking: Option<Thinking<usize>>,
+    game: Match<ConnectFour>,
     falling: Option<Falling>,
     layout: Option<GridLayout>,
 }
@@ -52,59 +45,44 @@ impl ConnectFourGame {
     #[must_use]
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
-            board: ConnectFour::new(),
-            history: Vec::new(),
-            opponent,
-            rng: StdRng::seed_from_u64(seed),
-            thinking: None,
+            game: Match::new(ConnectFour::new(), opponent, seed, ConnectFour::ai_settings),
             falling: None,
             layout: None,
         }
     }
 
-    fn drop_in(&mut self, column: usize, now: f64) -> bool {
-        let Ok(row) = self.board.drop_disc(column) else {
-            return false;
-        };
-        self.falling = Some(Falling {
-            column,
-            row,
-            started: now,
-        });
-        true
+    fn board(&self) -> &ConnectFour {
+        self.game.position()
+    }
+
+    /// Start the newest disc in `column` falling from above the board.
+    fn start_fall(&mut self, column: usize, now: f64) {
+        // The new disc is the top one in its column.
+        if let Some(row) = (0..ROWS)
+            .rev()
+            .find(|&row| self.board().disc(column, row).is_some())
+        {
+            self.falling = Some(Falling {
+                column,
+                row,
+                started: now,
+            });
+        }
     }
 
     /// The player drops a disc; against the computer, its reply starts searching.
     fn player_drop(&mut self, column: usize, now: f64) {
-        if self.thinking.is_some() {
-            return;
-        }
-        let before = self.board;
-        if !self.drop_in(column, now) {
-            return;
-        }
-        self.history.push(before);
-        if let Opponent::Computer(difficulty) = self.opponent
-            && !self.board.is_over()
-        {
-            let settings = ConnectFour::ai_settings(difficulty);
-            self.thinking = Some(Thinking::start(self.board, settings, self.rng.random()));
+        if self.game.play_human(column) {
+            self.start_fall(column, now);
         }
     }
 
     /// Play the computer's move once its search is done and the last disc has landed.
     fn collect_reply(&mut self, now: f64) {
-        if self.is_falling(now) {
-            return;
-        }
-        if let Some(thinking) = self.thinking.take() {
-            match thinking.try_finish() {
-                Ok(Some(column)) => {
-                    self.drop_in(column, now);
-                }
-                Ok(None) => {}
-                Err(still_running) => self.thinking = Some(still_running),
-            }
+        if !self.is_falling(now)
+            && let Some(column) = self.game.poll_computer()
+        {
+            self.start_fall(column, now);
         }
     }
 
@@ -139,9 +117,9 @@ impl ConnectFourGame {
 
         // Preview disc above the column under the cursor.
         if let Some(column) = hover_column
-            && self.awaiting_player()
+            && self.game.awaiting_human()
         {
-            let color = DISC_COLORS[usize::from(self.board.to_move())].gamma_multiply(0.6);
+            let color = DISC_COLORS[usize::from(self.board().to_move())].gamma_multiply(0.6);
             painter.circle_filled(layout.cell_rect(column, 0).center(), radius, color);
         }
         // The board, then its empty holes, then the discs on top.
@@ -155,13 +133,13 @@ impl ConnectFourGame {
         }
         for column in 0..COLUMNS {
             for row in 0..ROWS {
-                if let Some(player) = self.board.disc(column, row) {
+                if let Some(player) = self.board().disc(column, row) {
                     let center = self.disc_center(layout, column, row, now);
                     painter.circle_filled(center, radius, DISC_COLORS[usize::from(player)]);
                 }
             }
         }
-        if let Some(line) = self.board.winning_line()
+        if let Some(line) = self.board().winning_line()
             && !self.is_falling(now)
         {
             let ring = Stroke::new(cell * 0.06, WIN_COLOR);
@@ -171,54 +149,39 @@ impl ConnectFourGame {
             }
         }
     }
-
-    /// Whether the player may drop a disc now.
-    fn awaiting_player(&self) -> bool {
-        !self.board.is_over()
-            && self.thinking.is_none()
-            && match self.opponent {
-                Opponent::Computer(_) => self.board.to_move() == 0,
-                Opponent::Human => true,
-            }
-    }
 }
 
 impl Game for ConnectFourGame {
     fn new_game(&mut self) {
-        *self = Self::new(random_seed(), self.opponent);
+        *self = Self::new(random_seed(), self.game.opponent());
     }
 
     fn can_undo(&self) -> bool {
-        !self.history.is_empty()
+        self.game.can_undo()
     }
 
     /// Take back the player's last drop, and the computer's reply to it.
     fn undo(&mut self) {
-        if let Some(previous) = self.history.pop() {
-            self.board = previous;
-            self.thinking = None;
-            self.falling = None;
-        }
+        self.game.undo();
+        self.falling = None;
     }
 
     fn status(&self) -> Cow<'_, str> {
-        let against_computer = matches!(self.opponent, Opponent::Computer(_));
-        Cow::Owned(match (self.board.winner(), self.board.is_over()) {
+        let against_computer = matches!(self.game.opponent(), Opponent::Computer(_));
+        let board = self.board();
+        Cow::Owned(match (board.winner(), board.is_over()) {
             (Some(0), _) if against_computer => "You win!".to_owned(),
             (Some(_), _) if against_computer => "The computer wins".to_owned(),
             (Some(player), _) => format!("{} wins!", PLAYER_NAMES[usize::from(player)]),
             (None, true) => "Draw: the board is full".to_owned(),
-            (None, false) if self.thinking.is_some() => "The computer is thinking...".to_owned(),
+            (None, false) if self.game.is_thinking() => "The computer is thinking...".to_owned(),
             (None, false) if against_computer => "Your turn (Red)".to_owned(),
-            (None, false) => format!(
-                "{} to move",
-                PLAYER_NAMES[usize::from(self.board.to_move())]
-            ),
+            (None, false) => format!("{} to move", PLAYER_NAMES[usize::from(board.to_move())]),
         })
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        if let Some(opponent) = opponent_picker(ui, self.opponent) {
+        if let Some(opponent) = opponent_picker(ui, self.game.opponent()) {
             *self = Self::new(random_seed(), opponent);
         }
         ui.separator();
@@ -233,14 +196,13 @@ impl Game for ConnectFourGame {
             .and_then(|pos| layout.cell_at(pos))
             .map(|(column, _)| column);
         if response.clicked()
-            && self.awaiting_player()
             && let Some((column, _)) = response
                 .interact_pointer_pos()
                 .and_then(|pos| layout.cell_at(pos))
         {
             self.player_drop(column, now);
         }
-        if self.thinking.is_some() || self.is_falling(now) {
+        if self.game.is_thinking() || self.is_falling(now) {
             ui.ctx().request_repaint();
         }
         self.paint(ui, &layout, hover_column, now);
@@ -282,7 +244,7 @@ mod tests {
     fn settle(harness: &mut Harness<'_, ConnectFourGame>) {
         for _ in 0..600 {
             harness.step();
-            if harness.state().thinking.is_none() && harness.state().falling.is_some() {
+            if !harness.state().game.is_thinking() && harness.state().falling.is_some() {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(1));
@@ -297,7 +259,7 @@ mod tests {
         click_column(&mut harness, 3);
         click_column(&mut harness, 3);
 
-        let board = harness.state().board;
+        let board = *harness.state().board();
         assert_eq!(board.disc(3, 0), Some(0));
         assert_eq!(board.disc(3, 1), Some(1));
         assert_eq!(harness.state().status(), "Red to move");
@@ -312,12 +274,12 @@ mod tests {
 
         let discs = (0..COLUMNS)
             .flat_map(|column| (0..ROWS).map(move |row| (column, row)))
-            .filter(|&(column, row)| harness.state().board.disc(column, row).is_some())
+            .filter(|&(column, row)| harness.state().board().disc(column, row).is_some())
             .count();
         assert_eq!(discs, 2);
         assert_eq!(harness.state().status(), "Your turn (Red)");
         harness.state_mut().undo();
-        assert_eq!(harness.state().board, ConnectFour::new());
+        assert_eq!(*harness.state().board(), ConnectFour::new());
     }
 
     #[test]

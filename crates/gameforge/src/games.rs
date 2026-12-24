@@ -11,6 +11,7 @@ pub mod math_sudoku;
 pub mod memory;
 pub mod minesweeper;
 pub mod nonogram;
+pub mod reversi;
 pub mod sliding;
 pub mod sudoku;
 pub mod tictactoe;
