@@ -1,0 +1,293 @@
+//! Minesweeper board: difficulty picker, timer, painting and mouse input.
+
+use std::borrow::Cow;
+use std::time::Duration;
+
+use eframe::egui::{
+    self, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui,
+    vec2,
+};
+use gameforge_core::minesweeper::{BoardConfig, Cell, Minesweeper, Status};
+use gameforge_core::random_seed;
+
+use crate::game::Game;
+use crate::grid::GridLayout;
+
+/// Largest cell side in points.
+const MAX_CELL: f32 = 40.0;
+
+/// Classic number colors for 1 to 8 neighboring mines.
+const NUMBER_COLORS: [Color32; 8] = [
+    Color32::from_rgb(66, 135, 245),
+    Color32::from_rgb(67, 160, 71),
+    Color32::from_rgb(229, 57, 53),
+    Color32::from_rgb(142, 68, 173),
+    Color32::from_rgb(255, 143, 0),
+    Color32::from_rgb(0, 151, 167),
+    Color32::from_rgb(200, 200, 200),
+    Color32::from_rgb(140, 140, 140),
+];
+const FLAG_COLOR: Color32 = Color32::from_rgb(229, 57, 53);
+const EXPLODED_INK: Color32 = Color32::from_rgb(25, 25, 30);
+const EXPLODED_BACKGROUND: Color32 = Color32::from_rgb(200, 40, 40);
+
+const DIFFICULTIES: [(BoardConfig, &str); 3] = [
+    (BoardConfig::BEGINNER, "Beginner"),
+    (BoardConfig::INTERMEDIATE, "Intermediate"),
+    (BoardConfig::EXPERT, "Expert"),
+];
+
+/// The Minesweeper game as hosted by the launcher.
+#[derive(Debug)]
+pub struct MinesweeperGame {
+    game: Minesweeper,
+    /// `ui.input().time` when the first cell was revealed.
+    started_at: Option<f64>,
+    elapsed: f64,
+    layout: Option<GridLayout>,
+}
+
+impl MinesweeperGame {
+    /// Start a game on a board of `config`, with mines chosen by `seed`.
+    #[must_use]
+    pub fn new(seed: u64, config: BoardConfig) -> Self {
+        Self {
+            game: Minesweeper::new(config, seed),
+            started_at: None,
+            elapsed: 0.0,
+            layout: None,
+        }
+    }
+
+    fn update_timer(&mut self, ui: &Ui) {
+        let now = ui.input(|input| input.time);
+        match self.game.status() {
+            Status::Playing => {
+                let started = *self.started_at.get_or_insert(now);
+                self.elapsed = now - started;
+                ui.ctx().request_repaint_after(Duration::from_millis(250));
+            }
+            Status::Ready | Status::Won | Status::Lost => {}
+        }
+    }
+
+    fn handle_input(&mut self, response: &egui::Response, layout: &GridLayout) {
+        let Some((x, y)) = response
+            .interact_pointer_pos()
+            .and_then(|pos| layout.cell_at(pos))
+        else {
+            return;
+        };
+        if response.secondary_clicked() {
+            self.game.toggle_flag(x, y);
+        } else if response.clicked() {
+            match self.game.cell(x, y) {
+                Cell::Revealed(_) => self.game.chord(x, y),
+                Cell::Hidden => self.game.reveal(x, y),
+                Cell::Flagged | Cell::Mine | Cell::Exploded | Cell::WrongFlag => {}
+            }
+        }
+    }
+
+    fn paint(&self, ui: &Ui, layout: &GridLayout) {
+        let painter = ui.painter();
+        let visuals = ui.visuals();
+        let hidden_fill = visuals.widgets.inactive.weak_bg_fill;
+        let open_fill = visuals.extreme_bg_color;
+        let grid_line = Stroke::new(1.0, visuals.window_stroke.color);
+        let config = self.game.config();
+
+        for y in 0..config.height() {
+            for x in 0..config.width() {
+                let rect = layout.cell_rect(x, y).shrink(0.5);
+                let cell = self.game.cell(x, y);
+                let fill = match cell {
+                    Cell::Hidden | Cell::Flagged | Cell::WrongFlag => hidden_fill,
+                    Cell::Revealed(_) | Cell::Mine => open_fill,
+                    Cell::Exploded => EXPLODED_BACKGROUND,
+                };
+                painter.rect(
+                    rect,
+                    CornerRadius::same(2),
+                    fill,
+                    grid_line,
+                    egui::StrokeKind::Inside,
+                );
+                paint_cell_symbol(painter, rect, cell, visuals.strong_text_color());
+            }
+        }
+    }
+}
+
+/// Draw the number, flag or mine inside a cell; `ink` is the theme's strong text color.
+fn paint_cell_symbol(painter: &Painter, rect: Rect, cell: Cell, ink: Color32) {
+    let size = rect.width();
+    match cell {
+        Cell::Hidden | Cell::Revealed(0) => {}
+        Cell::Revealed(count) => {
+            let color = NUMBER_COLORS[usize::from(count - 1).min(NUMBER_COLORS.len() - 1)];
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                count.to_string(),
+                FontId::monospace(size * 0.6),
+                color,
+            );
+        }
+        Cell::Flagged => paint_flag(painter, rect, ink),
+        Cell::WrongFlag => {
+            paint_flag(painter, rect, ink);
+            let cross = Stroke::new(size * 0.08, ink);
+            let inner = rect.shrink(size * 0.2);
+            painter.line_segment([inner.left_top(), inner.right_bottom()], cross);
+            painter.line_segment([inner.right_top(), inner.left_bottom()], cross);
+        }
+        Cell::Mine => paint_mine(painter, rect.center(), size, ink),
+        // The exploded cell has a red background, where dark ink reads best.
+        Cell::Exploded => paint_mine(painter, rect.center(), size, EXPLODED_INK),
+    }
+}
+
+fn paint_flag(painter: &Painter, rect: Rect, ink: Color32) {
+    let size = rect.width();
+    let at = |x: f32, y: f32| rect.left_top() + vec2(x, y) * size;
+    let pole = Stroke::new(size * 0.06, ink);
+    painter.line_segment([at(0.42, 0.2), at(0.42, 0.8)], pole);
+    painter.add(Shape::convex_polygon(
+        vec![at(0.42, 0.2), at(0.78, 0.36), at(0.42, 0.52)],
+        FLAG_COLOR,
+        Stroke::NONE,
+    ));
+    painter.line_segment([at(0.28, 0.8), at(0.6, 0.8)], pole);
+}
+
+fn paint_mine(painter: &Painter, center: Pos2, size: f32, ink: Color32) {
+    let spike = Stroke::new(size * 0.06, ink);
+    let reach = size * 0.33;
+    for (dx, dy) in [(1.0, 0.0), (0.0, 1.0), (0.7, 0.7), (0.7, -0.7)] {
+        let offset = vec2(dx, dy) * reach;
+        painter.line_segment([center - offset, center + offset], spike);
+    }
+    painter.circle_filled(center, size * 0.22, ink);
+}
+
+impl Game for MinesweeperGame {
+    fn new_game(&mut self) {
+        *self = Self::new(random_seed(), self.game.config());
+    }
+
+    fn status(&self) -> Cow<'_, str> {
+        // Whole seconds are what a player reads off a game timer.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let seconds = self.elapsed as u64;
+        Cow::Owned(match self.game.status() {
+            Status::Ready => format!(
+                "Mines: {}    Click any square to start",
+                self.game.mines_left()
+            ),
+            Status::Playing => format!(
+                "Mines left: {}    Time: {seconds} s",
+                self.game.mines_left()
+            ),
+            Status::Won => format!("Field cleared in {seconds} s"),
+            Status::Lost => "Boom! Click New game to try again".to_owned(),
+        })
+    }
+
+    fn ui(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            for (config, label) in DIFFICULTIES {
+                let selected = self.game.config() == config;
+                if ui.selectable_label(selected, label).clicked() && !selected {
+                    *self = Self::new(random_seed(), config);
+                }
+            }
+        });
+        ui.separator();
+
+        let area = ui.available_rect_before_wrap();
+        let config = self.game.config();
+        let layout = GridLayout::fit(area, config.width(), config.height(), MAX_CELL);
+        let response = ui.allocate_rect(layout.rect(), Sense::click());
+        self.handle_input(&response, &layout);
+        self.update_timer(ui);
+        self.paint(ui, &layout);
+        self.layout = Some(layout);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{Event, Modifiers, PointerButton};
+    use egui_kittest::Harness;
+
+    use super::*;
+
+    fn harness(seed: u64) -> Harness<'static, MinesweeperGame> {
+        Harness::builder().with_size([700.0, 600.0]).build_ui_state(
+            |ui, game: &mut MinesweeperGame| game.ui(ui),
+            MinesweeperGame::new(seed, BoardConfig::BEGINNER),
+        )
+    }
+
+    fn center_of(harness: &Harness<'_, MinesweeperGame>, x: usize, y: usize) -> Pos2 {
+        harness
+            .state()
+            .layout
+            .expect("laid out")
+            .cell_rect(x, y)
+            .center()
+    }
+
+    fn press(harness: &mut Harness<'_, MinesweeperGame>, pos: Pos2, button: PointerButton) {
+        harness.hover_at(pos);
+        for pressed in [true, false] {
+            harness.event(Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+            harness.run();
+        }
+    }
+
+    #[test]
+    fn left_click_reveals_and_starts_the_game() {
+        let mut harness = harness(2);
+        harness.run();
+        let pos = center_of(&harness, 4, 4);
+
+        press(&mut harness, pos, PointerButton::Primary);
+
+        assert_eq!(harness.state().game.status(), Status::Playing);
+        assert_eq!(harness.state().game.cell(4, 4), Cell::Revealed(0));
+    }
+
+    #[test]
+    fn right_click_toggles_a_flag() {
+        let mut harness = harness(2);
+        harness.run();
+        let pos = center_of(&harness, 0, 0);
+
+        press(&mut harness, pos, PointerButton::Secondary);
+        assert_eq!(harness.state().game.cell(0, 0), Cell::Flagged);
+        press(&mut harness, pos, PointerButton::Secondary);
+
+        assert_eq!(harness.state().game.cell(0, 0), Cell::Hidden);
+    }
+
+    #[test]
+    fn new_game_keeps_the_difficulty_and_resets_the_timer() {
+        let mut game = MinesweeperGame::new(1, BoardConfig::EXPERT);
+        game.game.reveal(3, 3);
+        game.elapsed = 12.0;
+
+        game.new_game();
+
+        assert_eq!(game.game.config(), BoardConfig::EXPERT);
+        assert_eq!(game.game.status(), Status::Ready);
+        assert!(game.elapsed.abs() < f64::EPSILON);
+        assert!(game.status().contains("Click any square"));
+    }
+}

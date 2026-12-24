@@ -550,7 +550,12 @@ pub(crate) const MINESWEEPER: HelpContent = HelpContent {
         "Chording: on a number whose surrounding flags match it, reveal all its other neighbors \
          at once.",
     ],
-    controls: &[],
+    controls: &[
+        "Left-click a square to reveal it.",
+        "Right-click a square to place or remove a flag.",
+        "Left-click a revealed number to chord.",
+        "Pick Beginner, Intermediate or Expert above the board to start a new game at that size.",
+    ],
     scoring: &["Clear the board in the fastest time for each difficulty."],
     tips: &[
         "A 1 touching exactly one hidden square means that square is a mine.",

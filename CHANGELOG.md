@@ -8,6 +8,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Minesweeper is playable: Beginner, Intermediate and Expert boards, a safe first click
+  that always opens an area, flags, chording, a mine counter and a timer.
+- Shared square-grid layout for grid games, scaled to fit and centered in the window.
 - Solitaire (Klondike) is playable: Draw 1 and Draw 3, drag-and-drop and click-to-move,
   unlimited undo, automatic finish once every card is face up, and seeded deals.
 - Card engine: suits, ranks, cards and decks with reproducible seeded shuffles.

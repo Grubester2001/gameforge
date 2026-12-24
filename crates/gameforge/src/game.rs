@@ -4,9 +4,11 @@ use std::borrow::Cow;
 
 use eframe::egui;
 use gameforge_core::klondike::DrawMode;
+use gameforge_core::minesweeper::BoardConfig;
 use gameforge_core::{GameId, GameInfo, random_seed};
 
 use crate::games::klondike::KlondikeGame;
+use crate::games::minesweeper::MinesweeperGame;
 
 /// A game the launcher can host inside its game screen.
 ///
@@ -47,6 +49,7 @@ pub trait Game: std::fmt::Debug {
 pub fn create_game(id: GameId) -> Box<dyn Game> {
     match id {
         GameId::Klondike => Box::new(KlondikeGame::new(random_seed(), DrawMode::One)),
+        GameId::Minesweeper => Box::new(MinesweeperGame::new(random_seed(), BoardConfig::BEGINNER)),
         // Every other game shows a placeholder until it is built.
         _ => Box::new(ComingSoon { info: id.info() }),
     }

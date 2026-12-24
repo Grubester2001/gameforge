@@ -8,6 +8,7 @@ pub mod cards;
 mod catalog;
 mod help;
 pub mod klondike;
+pub mod minesweeper;
 pub mod poker;
 
 // `pub use` re-exports these so callers write `gameforge_core::GameId`

@@ -7,6 +7,7 @@ mod app;
 mod card_painter;
 mod game;
 mod games;
+mod grid;
 mod settings;
 mod widgets;
 
