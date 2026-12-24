@@ -3,7 +3,10 @@
 use std::borrow::Cow;
 
 use eframe::egui;
-use gameforge_core::{GameId, GameInfo};
+use gameforge_core::klondike::DrawMode;
+use gameforge_core::{GameId, GameInfo, random_seed};
+
+use crate::games::klondike::KlondikeGame;
 
 /// A game the launcher can host inside its game screen.
 ///
@@ -42,7 +45,11 @@ pub trait Game: std::fmt::Debug {
 /// The game, ready to play. Games that are not built yet return a placeholder.
 #[must_use]
 pub fn create_game(id: GameId) -> Box<dyn Game> {
-    Box::new(ComingSoon { info: id.info() })
+    match id {
+        GameId::Klondike => Box::new(KlondikeGame::new(random_seed(), DrawMode::One)),
+        // Every other game shows a placeholder until it is built.
+        _ => Box::new(ComingSoon { info: id.info() }),
+    }
 }
 
 /// Placeholder for a game whose rules are not implemented yet.
@@ -82,7 +89,11 @@ mod tests {
             game.new_game();
             game.undo();
 
-            assert!(!game.can_undo());
+            assert!(
+                !game.can_undo(),
+                "{} starts with nothing to undo",
+                info.name()
+            );
             assert!(!game.status().is_empty());
         }
     }

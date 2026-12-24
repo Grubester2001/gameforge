@@ -4,8 +4,8 @@ GameForge is a desktop command center for classic games. The home screen groups 
 into categories (Card, Board, Brain, Logic Puzzles and Word Games). Each game has a Help menu
 for new players.
 
-Status: Phase 1 (launcher shell). Every category, game and Help window can be browsed;
-the games themselves show a "Coming soon" placeholder until they are built. The roadmap
+Status: Phase 2 (shared engines). Every category, game and Help window can be browsed.
+Solitaire is playable; other games show a "Coming soon" placeholder until they are built. The roadmap
 lives in the "GameForge roadmap" Claude document.
 
 ## Using the launcher
@@ -39,6 +39,7 @@ The release binary is written to `target/release/gameforge` (`gameforge.exe` on 
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo bench -p gameforge_core
 ```
 
 CI runs these checks on Windows x86-64, Linux x86-64 and Linux ARM64 for every push and pull request.

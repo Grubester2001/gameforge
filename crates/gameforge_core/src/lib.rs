@@ -1,11 +1,14 @@
 //! Shared engines for GameForge.
 //!
 //! This crate holds everything that is independent of the user interface: the game catalog,
-//! help text, and later the card decks, boards, puzzle grids and AI search. Keeping it free
+//! help text, card decks, poker hand evaluation and the rules of each game. Keeping it free
 //! of GUI code lets the game rules be unit-tested and benchmarked on their own.
 
+pub mod cards;
 mod catalog;
 mod help;
+pub mod klondike;
+pub mod poker;
 
 // `pub use` re-exports these so callers write `gameforge_core::GameId`
 // instead of `gameforge_core::catalog::GameId`.
@@ -19,3 +22,13 @@ pub const APP_NAME: &str = "GameForge";
 ///
 /// `env!` is a compile-time macro (no runtime lookup), so this is a plain `&'static str`.
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// A fresh random seed for dealing a new game, from the operating system's entropy.
+///
+/// Games take a seed instead of creating their own random generator, so tests and numbered
+/// deals can pass a fixed seed and always get the same layout.
+#[must_use]
+pub fn random_seed() -> u64 {
+    // `RngExt` adds `.random()` to any generator, like `random.getrandbits(64)` in Python.
+    rand::RngExt::random(&mut rand::rng())
+}

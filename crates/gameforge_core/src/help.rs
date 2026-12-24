@@ -96,7 +96,13 @@ pub(crate) const KLONDIKE: HelpContent = HelpContent {
         "Draw from the stock to the waste pile (1 or 3 cards at a time) and play its top card.",
         "Move Aces to the foundations as they appear, then build each foundation up by suit.",
     ],
-    controls: &[],
+    controls: &[
+        "Click the stock to draw. When it is empty, click it again to turn the waste over.",
+        "Drag a card or a face-up run onto another pile to move it.",
+        "Click a face-up card to send it to the best legal spot, a foundation first.",
+        "Choose Draw 1 or Draw 3 above the table; changing it deals a new game.",
+        "Once every card is face up and the stock is empty, the game finishes itself.",
+    ],
     scoring: &["You win when all four foundations reach King."],
     tips: &[
         "Uncover face-down cards early, starting with the longest columns.",

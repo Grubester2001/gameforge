@@ -4,7 +4,9 @@
 //! can be exercised by `egui_kittest` tests without opening a real window.
 
 mod app;
+mod card_painter;
 mod game;
+mod games;
 mod settings;
 mod widgets;
 

@@ -1,0 +1,632 @@
+//! Klondike solitaire rules: dealing, legal moves, drawing, undo and auto-complete.
+//!
+//! The state lives in [`Klondike`]; the user interface only reads it and calls its methods,
+//! so every rule is unit-tested here without a window.
+
+use rand::SeedableRng;
+use rand::rngs::StdRng;
+use thiserror::Error;
+
+use crate::cards::{Card, Deck, Rank};
+
+/// Number of tableau columns.
+pub const COLUMNS: usize = 7;
+
+/// Number of foundations, one per suit.
+pub const FOUNDATIONS: usize = 4;
+
+/// How many cards one click on the stock turns over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DrawMode {
+    /// Turn one card at a time (easier).
+    #[default]
+    One,
+    /// Turn three cards at a time (harder); only the top one can be played.
+    Three,
+}
+
+impl DrawMode {
+    const fn count(self) -> usize {
+        match self {
+            Self::One => 1,
+            Self::Three => 3,
+        }
+    }
+}
+
+/// Where a moved card or run comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Source {
+    /// The top card of the waste pile.
+    Waste,
+    /// The top card of a foundation.
+    Foundation(usize),
+    /// The card at `index` in tableau `column` and every card on top of it.
+    Tableau {
+        /// Column number, 0 to 6.
+        column: usize,
+        /// Position in the column, 0 at the bottom.
+        index: usize,
+    },
+}
+
+/// Where a moved card or run goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Target {
+    /// A foundation, 0 to 3. Only single cards may go there.
+    Foundation(usize),
+    /// A tableau column, 0 to 6.
+    Tableau(usize),
+}
+
+/// Why a move was refused. The game state is unchanged after any error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum MoveError {
+    /// The source has no card at that position, or the card is face down.
+    #[error("there is no face-up card there to move")]
+    NoCard,
+    /// The cards do not fit on the target under the rules.
+    #[error("that move is not allowed")]
+    NotAllowed,
+    /// Both the stock and the waste are empty.
+    #[error("the stock and waste are both empty")]
+    NothingToDraw,
+    /// There is no earlier position to return to.
+    #[error("there is nothing to undo")]
+    NothingToUndo,
+}
+
+/// One tableau column: cards bottom first, of which the first `face_down` are hidden.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Column {
+    cards: Vec<Card>,
+    face_down: usize,
+}
+
+impl Column {
+    /// All cards, bottom first.
+    #[must_use]
+    pub fn cards(&self) -> &[Card] {
+        &self.cards
+    }
+
+    /// How many cards at the bottom are face down.
+    #[must_use]
+    pub const fn face_down(&self) -> usize {
+        self.face_down
+    }
+
+    /// Turn the top card face up when the face-up cards above it have all left.
+    fn reveal_top(&mut self) {
+        self.face_down = self.face_down.min(self.cards.len().saturating_sub(1));
+    }
+}
+
+/// Everything that changes during play, kept separate so undo can snapshot it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Table {
+    stock: Vec<Card>,
+    waste: Vec<Card>,
+    foundations: [Vec<Card>; FOUNDATIONS],
+    tableau: [Column; COLUMNS],
+    moves: u32,
+}
+
+/// A game of Klondike solitaire.
+#[derive(Debug, Clone)]
+pub struct Klondike {
+    table: Table,
+    draw_mode: DrawMode,
+    history: Vec<Table>,
+}
+
+impl Klondike {
+    /// Deal a new game.
+    ///
+    /// # Arguments
+    ///
+    /// * `seed` - Selects the deal; the same seed always gives the same deal.
+    /// * `draw_mode` - Whether the stock turns over one or three cards at a time.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use gameforge_core::klondike::{DrawMode, Klondike};
+    ///
+    /// let game = Klondike::new(1, DrawMode::One);
+    /// assert_eq!(game.stock().len(), 24);
+    /// assert_eq!(game.tableau()[6].cards().len(), 7);
+    /// ```
+    #[must_use]
+    pub fn new(seed: u64, draw_mode: DrawMode) -> Self {
+        let mut deck = Deck::standard();
+        deck.shuffle(&mut StdRng::seed_from_u64(seed));
+        // `std::array::from_fn` builds the 7 columns; column i gets i + 1 cards, i face down.
+        let tableau = std::array::from_fn(|column| Column {
+            cards: deck.deal(column + 1),
+            face_down: column,
+        });
+        Self {
+            table: Table {
+                stock: deck.deal(deck.len()),
+                waste: Vec::new(),
+                foundations: Default::default(),
+                tableau,
+                moves: 0,
+            },
+            draw_mode,
+            history: Vec::new(),
+        }
+    }
+
+    /// Face-down cards left to draw, bottom first.
+    #[must_use]
+    pub fn stock(&self) -> &[Card] {
+        &self.table.stock
+    }
+
+    /// Drawn cards, bottom first; only the last one can be played.
+    #[must_use]
+    pub fn waste(&self) -> &[Card] {
+        &self.table.waste
+    }
+
+    /// The four foundations, each bottom (Ace) first.
+    #[must_use]
+    pub fn foundations(&self) -> &[Vec<Card>; FOUNDATIONS] {
+        &self.table.foundations
+    }
+
+    /// The seven tableau columns.
+    #[must_use]
+    pub fn tableau(&self) -> &[Column; COLUMNS] {
+        &self.table.tableau
+    }
+
+    /// The draw mode chosen for this game.
+    #[must_use]
+    pub const fn draw_mode(&self) -> DrawMode {
+        self.draw_mode
+    }
+
+    /// Number of moves made so far (draws included, undone moves excluded).
+    #[must_use]
+    pub const fn moves(&self) -> u32 {
+        self.table.moves
+    }
+
+    /// Whether every card is on a foundation.
+    #[must_use]
+    pub fn is_won(&self) -> bool {
+        self.table
+            .foundations
+            .iter()
+            .all(|foundation| foundation.len() == Rank::ALL.len())
+    }
+
+    /// Whether [`Self::undo`] would succeed.
+    #[must_use]
+    pub fn can_undo(&self) -> bool {
+        !self.history.is_empty()
+    }
+
+    /// Take back the last move or draw.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoveError::NothingToUndo`] at the start of the game.
+    pub fn undo(&mut self) -> Result<(), MoveError> {
+        self.table = self.history.pop().ok_or(MoveError::NothingToUndo)?;
+        Ok(())
+    }
+
+    /// Turn cards from the stock onto the waste, or recycle the waste when the stock is empty.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoveError::NothingToDraw`] when both piles are empty.
+    pub fn draw(&mut self) -> Result<(), MoveError> {
+        if self.table.stock.is_empty() && self.table.waste.is_empty() {
+            return Err(MoveError::NothingToDraw);
+        }
+        self.history.push(self.table.clone());
+        let table = &mut self.table;
+        if table.stock.is_empty() {
+            // Turning the waste over puts its bottom card back on top of the stock.
+            table.stock.extend(table.waste.drain(..).rev());
+        } else {
+            let take = self.draw_mode.count().min(table.stock.len());
+            let split = table.stock.len() - take;
+            table.waste.extend(table.stock.drain(split..).rev());
+        }
+        table.moves += 1;
+        Ok(())
+    }
+
+    /// The cards that would move from `source`, bottom card first.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoveError::NoCard`] if there is no face-up card at `source`.
+    pub fn cards_at(&self, source: Source) -> Result<&[Card], MoveError> {
+        let table = &self.table;
+        let cards: &[Card] = match source {
+            Source::Waste => last_one(&table.waste),
+            Source::Foundation(index) => {
+                last_one(table.foundations.get(index).ok_or(MoveError::NoCard)?)
+            }
+            Source::Tableau { column, index } => {
+                let column = table.tableau.get(column).ok_or(MoveError::NoCard)?;
+                if index < column.face_down {
+                    return Err(MoveError::NoCard);
+                }
+                column.cards.get(index..).unwrap_or_default()
+            }
+        };
+        if cards.is_empty() {
+            return Err(MoveError::NoCard);
+        }
+        Ok(cards)
+    }
+
+    /// Whether moving from `source` to `target` is legal.
+    #[must_use]
+    pub fn can_move(&self, source: Source, target: Target) -> bool {
+        self.cards_at(source)
+            .is_ok_and(|cards| self.accepts(target, cards) && !same_pile(source, target))
+    }
+
+    /// Move a card or run from `source` to `target`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoveError::NoCard`] if there is nothing to move, or
+    /// [`MoveError::NotAllowed`] if the target does not accept the cards.
+    pub fn move_cards(&mut self, source: Source, target: Target) -> Result<(), MoveError> {
+        let count = self.cards_at(source)?.len();
+        if !self.can_move(source, target) {
+            return Err(MoveError::NotAllowed);
+        }
+        self.history.push(self.table.clone());
+        let table = &mut self.table;
+        let moved: Vec<Card> = match source {
+            Source::Waste => table.waste.split_off(table.waste.len() - count),
+            Source::Foundation(index) => {
+                let foundation = &mut table.foundations[index];
+                foundation.split_off(foundation.len() - count)
+            }
+            Source::Tableau { column, index } => {
+                let column = &mut table.tableau[column];
+                let moved = column.cards.split_off(index);
+                column.reveal_top();
+                moved
+            }
+        };
+        match target {
+            Target::Foundation(index) => table.foundations[index].extend(moved),
+            Target::Tableau(column) => table.tableau[column].cards.extend(moved),
+        }
+        table.moves += 1;
+        Ok(())
+    }
+
+    /// The best place to send the cards at `source` with a single click: a foundation for a
+    /// single card if one accepts it, otherwise the first tableau column that does.
+    #[must_use]
+    pub fn best_target(&self, source: Source) -> Option<Target> {
+        let foundations = (0..FOUNDATIONS).map(Target::Foundation);
+        let columns = (0..COLUMNS).map(Target::Tableau);
+        foundations
+            .chain(columns)
+            .find(|&target| self.can_move(source, target))
+    }
+
+    /// Whether the game can finish itself: every card is face up and the stock and waste are
+    /// empty, so only foundation moves remain.
+    #[must_use]
+    pub fn can_auto_complete(&self) -> bool {
+        !self.is_won()
+            && self.table.stock.is_empty()
+            && self.table.waste.is_empty()
+            && self
+                .table
+                .tableau
+                .iter()
+                .all(|column| column.face_down == 0)
+    }
+
+    /// Move one card to a foundation as part of auto-complete.
+    ///
+    /// # Returns
+    ///
+    /// `true` if a card moved, `false` if none could.
+    pub fn auto_complete_step(&mut self) -> bool {
+        let sources = (0..COLUMNS).filter_map(|column| {
+            let index = self.table.tableau[column].cards.len().checked_sub(1)?;
+            Some(Source::Tableau { column, index })
+        });
+        let step = sources
+            .flat_map(|source| {
+                (0..FOUNDATIONS).map(move |index| (source, Target::Foundation(index)))
+            })
+            .find(|&(source, target)| self.can_move(source, target));
+        step.is_some_and(|(source, target)| self.move_cards(source, target).is_ok())
+    }
+
+    /// Whether `target` accepts `cards` (bottom card first) under Klondike rules.
+    fn accepts(&self, target: Target, cards: &[Card]) -> bool {
+        let Some(&bottom) = cards.first() else {
+            return false;
+        };
+        match target {
+            Target::Foundation(index) => {
+                let Some(foundation) = self.table.foundations.get(index) else {
+                    return false;
+                };
+                cards.len() == 1
+                    && match foundation.last() {
+                        None => bottom.rank() == Rank::Ace,
+                        Some(&top) => {
+                            top.suit() == bottom.suit() && top.rank().next() == Some(bottom.rank())
+                        }
+                    }
+            }
+            Target::Tableau(column) => {
+                let Some(column) = self.table.tableau.get(column) else {
+                    return false;
+                };
+                match column.cards.last() {
+                    None => bottom.rank() == Rank::King,
+                    Some(&top) => {
+                        top.suit().color() != bottom.suit().color()
+                            && bottom.rank().next() == Some(top.rank())
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The last card of `pile` as a one-card slice, or an empty slice.
+fn last_one(pile: &[Card]) -> &[Card] {
+    &pile[pile.len().saturating_sub(1)..]
+}
+
+/// Whether moving from `source` to `target` would leave the cards where they are.
+const fn same_pile(source: Source, target: Target) -> bool {
+    match (source, target) {
+        (Source::Foundation(from), Target::Foundation(to)) => from == to,
+        (Source::Tableau { column, .. }, Target::Tableau(to)) => column == to,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+    use crate::cards::Suit;
+
+    fn card(rank: Rank, suit: Suit) -> Card {
+        Card::new(rank, suit)
+    }
+
+    /// A game whose table is replaced by a hand-built position.
+    fn with_table(table: Table) -> Klondike {
+        Klondike {
+            table,
+            draw_mode: DrawMode::One,
+            history: Vec::new(),
+        }
+    }
+
+    fn empty_table() -> Table {
+        Table {
+            stock: Vec::new(),
+            waste: Vec::new(),
+            foundations: Default::default(),
+            tableau: Default::default(),
+            moves: 0,
+        }
+    }
+
+    fn face_up(cards: &[Card]) -> Column {
+        Column {
+            cards: cards.to_vec(),
+            face_down: 0,
+        }
+    }
+
+    fn all_cards(game: &Klondike) -> HashSet<Card> {
+        let table = &game.table;
+        table
+            .stock
+            .iter()
+            .chain(&table.waste)
+            .chain(table.foundations.iter().flatten())
+            .chain(table.tableau.iter().flat_map(|column| &column.cards))
+            .copied()
+            .collect()
+    }
+
+    #[test]
+    fn deal_places_every_card_once_with_one_face_up_per_column() {
+        let game = Klondike::new(42, DrawMode::One);
+
+        assert_eq!(all_cards(&game).len(), 52);
+        assert_eq!(game.stock().len(), 24);
+        for (index, column) in game.tableau().iter().enumerate() {
+            assert_eq!(column.cards().len(), index + 1);
+            assert_eq!(column.face_down(), index);
+        }
+    }
+
+    #[test]
+    fn same_seed_gives_same_deal() {
+        let first = Klondike::new(9, DrawMode::One);
+        let second = Klondike::new(9, DrawMode::Three);
+
+        assert_eq!(first.table, second.table);
+    }
+
+    #[test]
+    fn draw_turns_one_or_three_cards_then_recycles() {
+        let mut one = Klondike::new(3, DrawMode::One);
+        let mut three = Klondike::new(3, DrawMode::Three);
+        let top_of_stock = *one.stock().last().expect("stock has cards");
+
+        one.draw().expect("draw");
+        three.draw().expect("draw");
+
+        assert_eq!(one.waste(), [top_of_stock]);
+        assert_eq!(three.waste().len(), 3);
+        assert_eq!(three.waste()[0], top_of_stock);
+
+        for _ in 0..7 {
+            three.draw().expect("draw");
+        }
+        assert_eq!(three.stock(), []);
+        three.draw().expect("recycle");
+        assert_eq!(three.stock().len(), 24);
+        assert_eq!(*three.stock().last().expect("stock"), top_of_stock);
+    }
+
+    #[test]
+    fn drawing_from_two_empty_piles_fails() {
+        let mut game = with_table(empty_table());
+
+        assert_eq!(game.draw(), Err(MoveError::NothingToDraw));
+    }
+
+    #[test]
+    fn foundations_build_up_by_suit_from_ace() {
+        let mut table = empty_table();
+        table.waste = vec![card(Rank::Two, Suit::Hearts), card(Rank::Ace, Suit::Hearts)];
+        let mut game = with_table(table);
+
+        assert!(!game.can_move(Source::Waste, Target::Tableau(0)));
+        game.move_cards(Source::Waste, Target::Foundation(2))
+            .expect("ace");
+        game.move_cards(Source::Waste, Target::Foundation(2))
+            .expect("two");
+
+        assert_eq!(game.foundations()[2].len(), 2);
+        assert_eq!(game.waste(), []);
+    }
+
+    #[test]
+    fn tableau_builds_down_in_alternating_colors_and_kings_fill_gaps() {
+        let mut table = empty_table();
+        table.tableau[0] = face_up(&[card(Rank::Ten, Suit::Spades)]);
+        table.waste = vec![
+            card(Rank::King, Suit::Clubs),
+            card(Rank::Nine, Suit::Clubs),
+            card(Rank::Nine, Suit::Hearts),
+        ];
+        let mut game = with_table(table);
+
+        assert!(game.can_move(Source::Waste, Target::Tableau(0)));
+        assert!(
+            !game.can_move(Source::Waste, Target::Tableau(1)),
+            "only Kings on empty"
+        );
+        game.move_cards(Source::Waste, Target::Tableau(0))
+            .expect("red 9 on black 10");
+        assert_eq!(
+            game.move_cards(Source::Waste, Target::Tableau(0)),
+            Err(MoveError::NotAllowed),
+            "black 9 cannot follow red 9"
+        );
+        game.undo().expect("undo");
+        game.undo().expect_err("only one move was made");
+        game.move_cards(Source::Waste, Target::Tableau(0))
+            .expect("9 again");
+        game.move_cards(Source::Waste, Target::Tableau(1))
+            .expect_err("9 of clubs on empty");
+    }
+
+    #[test]
+    fn moving_a_run_reveals_the_card_beneath() {
+        let mut table = empty_table();
+        table.tableau[0] = Column {
+            cards: vec![
+                card(Rank::Two, Suit::Clubs),
+                card(Rank::Queen, Suit::Hearts),
+                card(Rank::Jack, Suit::Spades),
+            ],
+            face_down: 1,
+        };
+        table.tableau[1] = face_up(&[card(Rank::King, Suit::Spades)]);
+        let mut game = with_table(table);
+
+        let run = Source::Tableau {
+            column: 0,
+            index: 1,
+        };
+        game.move_cards(run, Target::Tableau(1))
+            .expect("Q-J onto black K");
+
+        assert_eq!(game.tableau()[1].cards().len(), 3);
+        assert_eq!(game.tableau()[0].face_down(), 0);
+        assert_eq!(game.moves(), 1);
+        assert!(
+            game.cards_at(Source::Tableau {
+                column: 0,
+                index: 0
+            })
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn face_down_cards_and_runs_onto_foundations_are_refused() {
+        let game = Klondike::new(5, DrawMode::One);
+
+        let hidden = Source::Tableau {
+            column: 6,
+            index: 0,
+        };
+        let run = Source::Tableau {
+            column: 1,
+            index: 0,
+        };
+
+        assert_eq!(game.cards_at(hidden), Err(MoveError::NoCard));
+        assert!(!game.can_move(run, Target::Foundation(0)));
+    }
+
+    #[test]
+    fn best_target_prefers_a_foundation() {
+        let mut table = empty_table();
+        table.waste = vec![card(Rank::Ace, Suit::Diamonds)];
+        let game = with_table(table);
+
+        assert_eq!(game.best_target(Source::Waste), Some(Target::Foundation(0)));
+    }
+
+    #[test]
+    fn auto_complete_finishes_an_open_position() {
+        let mut table = empty_table();
+        for (index, suit) in Suit::ALL.into_iter().enumerate() {
+            table.tableau[index] = face_up(
+                &Rank::ALL
+                    .iter()
+                    .rev()
+                    .map(|&rank| card(rank, suit))
+                    .collect::<Vec<_>>(),
+            );
+        }
+        let mut game = with_table(table);
+
+        assert!(game.can_auto_complete());
+        let mut steps = 0;
+        while game.auto_complete_step() {
+            steps += 1;
+        }
+
+        assert_eq!(steps, 52);
+        assert!(game.is_won());
+        assert!(!game.can_auto_complete());
+    }
+}

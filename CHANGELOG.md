@@ -8,6 +8,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Solitaire (Klondike) is playable: Draw 1 and Draw 3, drag-and-drop and click-to-move,
+  unlimited undo, automatic finish once every card is face up, and seeded deals.
+- Card engine: suits, ranks, cards and decks with reproducible seeded shuffles.
+- Poker hand evaluator for 5 to 7 cards, verified against all 2,598,960 five-card hands
+  and benchmarked with criterion (about 20 ns per seven-card hand).
+- Card faces and backs drawn as vector shapes, sharp at every zoom level.
 - Launcher shell: home screen with five category tiles, category screens with game tiles,
   and a game screen with Back, New game, Undo, Help and a status bar.
 - Game catalog of 30 games (including Shogi), each with a Help window covering the goal,

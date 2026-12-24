@@ -9,6 +9,15 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+rand = "0.10.5"
+thiserror = "2.0.24"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+criterion = "0.8.2"
+
+[[bench]]
+name = "cards"
+harness = false
