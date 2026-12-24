@@ -8,6 +8,13 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Chess is playable against the computer (Easy, Medium, Hard) or a second player, with
+  every rule: castling, en passant, promotion with a piece choice, check, checkmate,
+  stalemate, threefold repetition, the 50-move rule and insufficient material. The move
+  generator runs on bitboards and matches the published perft counts for five standard
+  test positions. Moves are listed in standard notation and Copy PGN puts the game on
+  the clipboard. The computer searches with iterative deepening, alpha-beta, capture
+  ordering and quiescence on every core; Hard thinks for up to 1.5 s a move.
 - Backgammon is playable against the computer (Easy, Medium, Hard) or a second player:
   opening roll, hitting and the bar, bearing off, the use-both-dice and larger-die rules,
   step-by-step moves with undo until Done, gammons and backgammons, an optional doubling

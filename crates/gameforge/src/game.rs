@@ -13,6 +13,7 @@ use gameforge_core::{GameId, GameInfo, random_seed};
 use crate::games::Opponent;
 use crate::games::backgammon::BackgammonGame;
 use crate::games::checkers::CheckersGame;
+use crate::games::chess::ChessGame;
 use crate::games::code_breaker::CodeBreakerGame;
 use crate::games::connect_four::ConnectFourGame;
 use crate::games::dots_and_boxes::{self, DotsAndBoxesGame};
@@ -77,6 +78,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::Nonograms => Box::new(NonogramGame::new(0)),
         GameId::ConnectFour => Box::new(ConnectFourGame::new(random_seed(), Opponent::default())),
         GameId::Reversi => Box::new(ReversiGame::new(random_seed(), Opponent::default())),
+        GameId::Chess => Box::new(ChessGame::new(random_seed(), Opponent::default())),
         GameId::Checkers => Box::new(CheckersGame::new(random_seed(), Opponent::default())),
         GameId::Backgammon => Box::new(BackgammonGame::new(
             random_seed(),

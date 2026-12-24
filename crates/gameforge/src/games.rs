@@ -2,6 +2,7 @@
 
 pub mod backgammon;
 pub mod checkers;
+pub mod chess;
 pub mod code_breaker;
 pub mod computer;
 pub mod connect_four;

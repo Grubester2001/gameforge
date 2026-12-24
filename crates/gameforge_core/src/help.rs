@@ -337,7 +337,15 @@ pub(crate) const CHESS: HelpContent = HelpContent {
         "Promotion: a pawn reaching the far rank becomes a queen, rook, bishop or knight.",
         "You may never leave your own king in check.",
     ],
-    controls: &[],
+    controls: &[
+        "Click one of your pieces, then click a marked square to move it there. Dots mark \
+         empty squares and rings mark captures; the last move is tinted.",
+        "To castle, move the king two squares toward the rook. When a pawn reaches the last \
+         rank, pick the new piece from the buttons above the board.",
+        "You play White. Undo takes back your move and the computer's reply.",
+        "The move list shows the game in standard notation; Copy PGN copies it in the format \
+         other chess programs open.",
+    ],
     scoring: &[
         "Checkmate wins. A player with no legal move who is not in check is stalemated, and the \
          game is a draw.",

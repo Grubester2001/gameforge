@@ -3,7 +3,9 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
+use gameforge_core::backgammon::Board;
 use gameforge_core::cards::{Card, Deck};
+use gameforge_core::chess::Position;
 use gameforge_core::math_sudoku::MathSudoku;
 use gameforge_core::poker::evaluate;
 use gameforge_core::sudoku::{self, Level};
@@ -54,6 +56,18 @@ fn benchmarks(criterion: &mut Criterion) {
             seed += 1;
             black_box(MathSudoku::new(9, black_box(seed)))
         });
+    });
+
+    let kiwipete =
+        Position::from_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")
+            .expect("valid FEN");
+    criterion.bench_function("chess perft 3 (kiwipete)", |bencher| {
+        bencher.iter(|| black_box(black_box(&kiwipete).perft(3)));
+    });
+
+    let start = Board::default();
+    criterion.bench_function("backgammon plays for 3-3 from the start", |bencher| {
+        bencher.iter(|| black_box(black_box(&start).plays(0, [3, 3])));
     });
 }
 
