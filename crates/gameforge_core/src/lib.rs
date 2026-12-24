@@ -8,6 +8,7 @@ pub mod ai;
 pub mod cards;
 mod catalog;
 pub mod code_breaker;
+pub mod connect_four;
 pub mod entry;
 pub mod hanoi;
 mod help;

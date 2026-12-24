@@ -1,6 +1,8 @@
 //! User interfaces of the playable games, one module per game, plus controls they share.
 
 pub mod code_breaker;
+pub mod computer;
+pub mod connect_four;
 pub mod entry_board;
 pub mod hanoi;
 pub mod klondike;

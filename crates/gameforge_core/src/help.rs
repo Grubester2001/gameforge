@@ -439,7 +439,13 @@ pub(crate) const CONNECT_FOUR: HelpContent = HelpContent {
         "Four in a row horizontally, vertically or diagonally wins.",
         "If the board fills with no winner, the game is a draw.",
     ],
-    controls: &[],
+    controls: &[
+        "Click anywhere in a column to drop a disc there. A faint disc above the board shows \
+         where it will go.",
+        "You play Red and move first. Pick Easy, Medium or Hard for a computer opponent, or \
+         2 players to take turns at one computer.",
+        "Undo takes back your last disc and the computer's reply.",
+    ],
     scoring: &[],
     tips: &[
         "The center column takes part in the most possible lines.",

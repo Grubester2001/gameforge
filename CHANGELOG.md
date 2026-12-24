@@ -8,6 +8,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Connect Four is playable against the computer (Easy, Medium, Hard) or a second player,
+  with falling-disc animation, a preview disc, the winning line ringed, and undo. The
+  board is a pair of bitboards; Hard searches 12 moves ahead in under 0.6 s.
+- Computer opponents think on a background thread, so the window keeps drawing and
+  animating during long searches.
 - Nonograms are playable: 8 built-in pictures from 5x5 to 20x20 plus random puzzles at
   5x5, 10x10, 15x15 and 20x20. Every puzzle is checked to be solvable line by line (so
   its solution is unique). Click or drag to fill or mark, faded clues for finished
