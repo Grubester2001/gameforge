@@ -1,7 +1,6 @@
 //! War table: both piles, the cards of the last round, and an auto-play switch.
 
 use std::borrow::Cow;
-use std::time::Duration;
 
 use eframe::egui::{
     self, Align2, Color32, FontId, Painter, Pos2, Rect, Sense, Slider, Ui, Vec2, pos2, vec2,
@@ -11,6 +10,7 @@ use gameforge_core::war::{Battle, Outcome, Player, War};
 
 use crate::card_painter::{card_size, paint_card_back, paint_card_face, paint_empty_slot};
 use crate::game::Game;
+use crate::games::Pacer;
 
 /// Widest a card may be drawn, in points.
 const MAX_CARD_WIDTH: f32 = 110.0;
@@ -75,8 +75,7 @@ pub struct WarGame {
     auto_play: bool,
     /// Auto-play speed in rounds per second.
     speed: f32,
-    /// When auto-play last played a round, in seconds of UI time.
-    last_round: f64,
+    auto_pace: Pacer,
     layout: Option<TableLayout>,
 }
 
@@ -88,7 +87,7 @@ impl WarGame {
             game: War::new(seed),
             auto_play: false,
             speed: DEFAULT_SPEED,
-            last_round: 0.0,
+            auto_pace: Pacer::default(),
             layout: None,
         }
     }
@@ -122,14 +121,9 @@ impl WarGame {
         if !self.auto_play || self.game.outcome().is_some() {
             return;
         }
-        let interval = 1.0 / f64::from(self.speed);
-        let now = ui.input(|input| input.time);
-        if now - self.last_round >= interval {
+        if self.auto_pace.ready(ui, 1.0 / f64::from(self.speed)) {
             self.play_round();
-            self.last_round = now;
         }
-        ui.ctx()
-            .request_repaint_after(Duration::from_secs_f64(interval));
     }
 
     fn paint(&self, ui: &Ui, layout: &TableLayout) {
@@ -253,6 +247,8 @@ impl Game for WarGame {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
 

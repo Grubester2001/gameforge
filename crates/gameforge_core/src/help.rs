@@ -150,7 +150,13 @@ pub(crate) const GO_FISH: HelpContent = HelpContent {
         "If your hand runs out, draw one card from the pond.",
         "The game ends when all 13 books are made.",
     ],
-    controls: &[],
+    controls: &[
+        "Choose 2, 3 or 4 players above the table; changing it deals a new game.",
+        "Click a card in your hand to choose its rank. With one opponent that asks at once; \
+         with more, click the computer you want to ask.",
+        "The middle of the table tells the story of each turn, newest line first.",
+        "Computer players take their turns by themselves, about one ask a second.",
+    ],
     scoring: &["The player with the most books wins."],
     tips: &[
         "Remember which ranks other players ask for: they hold at least one.",

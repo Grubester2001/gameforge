@@ -8,6 +8,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Go Fish is playable with 2 to 4 players (you and up to three computers): asking by
+  rank, fishing from the pond with another turn for a lucky catch, books of four,
+  refilling an empty hand, and a running commentary that hides other players' draws.
+  The computer remembers which ranks each player has asked for. Automatic actions
+  (auto-complete, War's auto-play and computer turns) share one pacing helper.
 - War is playable against the computer: wars with three cards face down (fewer when a
   pile runs short), the face-down cards fanned under each new flip, a caption naming who
   took how many cards, and auto-play at 1 to 30 rounds a second. Won cards go to the

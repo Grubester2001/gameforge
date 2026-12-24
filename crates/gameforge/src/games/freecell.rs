@@ -9,8 +9,9 @@ use gameforge_core::freecell::{
 use gameforge_core::random_seed;
 
 use crate::card_painter::{paint_card_face, paint_empty_slot};
-use crate::card_table::{Drag, TableGrid, fan_column, pace_auto_complete, paint_solved};
+use crate::card_table::{AUTO_COMPLETE_INTERVAL, Drag, TableGrid, fan_column, paint_solved};
 use crate::game::Game;
+use crate::games::Pacer;
 
 /// Screen positions of every pile, computed fresh each frame from the available area.
 #[derive(Debug, Clone, PartialEq)]
@@ -94,7 +95,7 @@ pub struct FreeCellGame {
     /// Why the last move was refused, shown in the status bar until the next move.
     refusal: Option<MoveError>,
     drag: Option<Drag<Source>>,
-    last_auto_step: f64,
+    auto_complete: Pacer,
     layout: Option<TableLayout>,
 }
 
@@ -107,7 +108,7 @@ impl FreeCellGame {
             chosen_deal: deal,
             refusal: None,
             drag: None,
-            last_auto_step: 0.0,
+            auto_complete: Pacer::default(),
             layout: None,
         }
     }
@@ -262,10 +263,11 @@ impl Game for FreeCellGame {
         let response = ui.allocate_rect(area, Sense::click_and_drag());
         let pointer = ui.input(|input| input.pointer.latest_pos());
         self.handle_input(&response, &layout, pointer);
-        if self.drag.is_none() && self.game.can_auto_complete() {
-            pace_auto_complete(ui, &mut self.last_auto_step, || {
-                self.game.auto_complete_step();
-            });
+        if self.drag.is_none()
+            && self.game.can_auto_complete()
+            && self.auto_complete.ready(ui, AUTO_COMPLETE_INTERVAL)
+        {
+            self.game.auto_complete_step();
         }
         self.paint(ui, &layout, pointer);
         self.layout = Some(layout);

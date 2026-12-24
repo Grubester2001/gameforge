@@ -9,6 +9,7 @@ pub mod connect_four;
 pub mod dots_and_boxes;
 pub mod entry_board;
 pub mod freecell;
+pub mod go_fish;
 pub mod hanoi;
 pub mod klondike;
 pub mod lights_out;
@@ -25,8 +26,39 @@ pub mod sudoku;
 pub mod tictactoe;
 pub mod war;
 
+use std::time::Duration;
+
 use eframe::egui::{Color32, Pos2, ScrollArea, Shape, Stroke, Ui};
 use gameforge_core::ai::Difficulty;
+
+/// Spaces out automatic actions, such as auto-complete, auto-play and computer turns, so a
+/// person can follow them.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Pacer {
+    /// When the last action ran, in seconds of UI time.
+    last: f64,
+}
+
+impl Pacer {
+    /// Whether `interval` seconds have passed since the last action. When they have, the
+    /// caller should act now and the clock restarts. Either way the screen keeps repainting
+    /// until the next action is due.
+    ///
+    /// # Arguments
+    ///
+    /// * `ui` - Supplies the clock and schedules the repaint.
+    /// * `interval` - Seconds between actions.
+    pub fn ready(&mut self, ui: &Ui, interval: f64) -> bool {
+        ui.ctx()
+            .request_repaint_after(Duration::from_secs_f64(interval));
+        let now = ui.input(|input| input.time);
+        if now - self.last < interval {
+            return false;
+        }
+        self.last = now;
+        true
+    }
+}
 
 /// Who the player faces in a two-player game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

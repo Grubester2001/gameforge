@@ -136,6 +136,26 @@ impl Rank {
             Self::King => "K",
         }
     }
+
+    /// Plural name for sentences such as "asked for Sixes".
+    #[must_use]
+    pub const fn plural(self) -> &'static str {
+        match self {
+            Self::Ace => "Aces",
+            Self::Two => "Twos",
+            Self::Three => "Threes",
+            Self::Four => "Fours",
+            Self::Five => "Fives",
+            Self::Six => "Sixes",
+            Self::Seven => "Sevens",
+            Self::Eight => "Eights",
+            Self::Nine => "Nines",
+            Self::Ten => "Tens",
+            Self::Jack => "Jacks",
+            Self::Queen => "Queens",
+            Self::King => "Kings",
+        }
+    }
 }
 
 /// A playing card. It is two bytes and `Copy`, so it is passed by value like an integer.
@@ -367,6 +387,7 @@ mod tests {
         assert_eq!(Rank::Ten.next(), Some(Rank::Jack));
         assert_eq!(Rank::King.next(), None);
         assert_eq!(Rank::Ten.label(), "10");
+        assert_eq!(Rank::Six.plural(), "Sixes");
         assert!(
             Rank::ALL
                 .iter()

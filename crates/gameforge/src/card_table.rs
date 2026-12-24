@@ -1,7 +1,5 @@
 //! Shared pieces of the solitaire tables: the column grid, fanned columns and dragging cards.
 
-use std::time::Duration;
-
 use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Response, Ui, Vec2, pos2, vec2};
 use gameforge_core::cards::{Card, Column};
 
@@ -17,7 +15,7 @@ const FACE_UP_STEP: f32 = 0.28;
 /// The tightest face-up cards may squeeze, as a fraction of card height.
 const MIN_FACE_UP_STEP: f32 = 0.1;
 /// Seconds between cards during auto-complete, so the player can follow it.
-const AUTO_COMPLETE_INTERVAL: f64 = 0.06;
+pub const AUTO_COMPLETE_INTERVAL: f64 = 0.06;
 
 /// Equal-width columns across a table, with one card per column and a gap between them.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -126,23 +124,6 @@ pub fn paint_column(ui: &Ui, base: Rect, rects: &[Rect], column: &Column, lifted
             paint_card_face(painter, *rect, *card);
         }
     }
-}
-
-/// Run one auto-complete `step` per interval, keeping the screen repainting meanwhile.
-///
-/// # Arguments
-///
-/// * `ui` - Supplies the clock and schedules the next repaint.
-/// * `last_step` - When the previous step ran; updated when `step` runs.
-/// * `step` - Moves one card.
-pub fn pace_auto_complete(ui: &Ui, last_step: &mut f64, step: impl FnOnce()) {
-    let now = ui.input(|input| input.time);
-    if now - *last_step >= AUTO_COMPLETE_INTERVAL {
-        step();
-        *last_step = now;
-    }
-    ui.ctx()
-        .request_repaint_after(Duration::from_secs_f64(AUTO_COMPLETE_INTERVAL));
 }
 
 /// Write "Solved!" across the middle of `area`, sized to the cards.

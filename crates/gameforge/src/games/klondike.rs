@@ -8,9 +8,10 @@ use gameforge_core::random_seed;
 
 use crate::card_painter::{paint_card_back, paint_card_face, paint_empty_slot};
 use crate::card_table::{
-    Drag, TableGrid, fan_column, pace_auto_complete, paint_column, paint_solved,
+    AUTO_COMPLETE_INTERVAL, Drag, TableGrid, fan_column, paint_column, paint_solved,
 };
 use crate::game::Game;
+use crate::games::Pacer;
 
 /// Horizontal offset between fanned waste cards in Draw 3, as a fraction of card width.
 const WASTE_FAN_STEP: f32 = 0.22;
@@ -116,7 +117,7 @@ impl TableLayout {
 pub struct KlondikeGame {
     game: Klondike,
     drag: Option<Drag<Source>>,
-    last_auto_step: f64,
+    auto_complete: Pacer,
     layout: Option<TableLayout>,
 }
 
@@ -127,7 +128,7 @@ impl KlondikeGame {
         Self {
             game: Klondike::new(seed, draw_mode),
             drag: None,
-            last_auto_step: 0.0,
+            auto_complete: Pacer::default(),
             layout: None,
         }
     }
@@ -171,9 +172,9 @@ impl KlondikeGame {
         if self.drag.is_some() || !self.game.can_auto_complete() {
             return;
         }
-        pace_auto_complete(ui, &mut self.last_auto_step, || {
+        if self.auto_complete.ready(ui, AUTO_COMPLETE_INTERVAL) {
             self.game.auto_complete_step();
-        });
+        }
     }
 
     fn paint(&self, ui: &Ui, layout: &TableLayout, cursor: Option<Pos2>) {
