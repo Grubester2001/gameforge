@@ -251,8 +251,18 @@ pub(crate) const SPIDER: HelpContent = HelpContent {
         "Click the stock to deal one card onto every column. Every column must hold at least \
          one card first.",
     ],
-    controls: &[],
-    scoring: &["You win when all eight runs are removed."],
+    controls: &[
+        "Choose 1, 2 or 4 suits above the table; changing it deals a new game.",
+        "Drag a card or a one-suit run onto another column.",
+        "Click a card to move its run to the best column: one topped by the same suit first.",
+        "Click the stock in the top-left corner to deal a new row.",
+        "The status bar explains why a move or deal was refused.",
+    ],
+    scoring: &[
+        "You win when all eight runs are removed.",
+        "The score starts at 500, drops by 1 for every move or deal and rises by 100 for \
+         every run removed.",
+    ],
     tips: &[
         "Build in the same suit whenever you have the choice.",
         "Empty columns are your most valuable resource.",

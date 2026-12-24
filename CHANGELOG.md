@@ -8,6 +8,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Spider Solitaire is playable with 1, 2 or 4 suits: same-suit runs move together,
+  finished King-to-Ace runs leave the table, rows are dealt from the stock once every
+  column holds a card, and the score starts at 500, losing 1 per move and gaining 100
+  per run. Undo covers moves and deals. Klondike and Spider share the tableau column
+  type and its painting.
 - FreeCell is playable with numbered deals (replay any deal by its number), supermoves
   limited by the empty free cells and columns, a status message explaining why a run is
   too long, undo and auto-complete once every column is in order. Klondike and FreeCell

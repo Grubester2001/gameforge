@@ -7,7 +7,9 @@ use gameforge_core::klondike::{COLUMNS, Column, DrawMode, FOUNDATIONS, Klondike,
 use gameforge_core::random_seed;
 
 use crate::card_painter::{paint_card_back, paint_card_face, paint_empty_slot};
-use crate::card_table::{Drag, TableGrid, fan_column, pace_auto_complete, paint_solved};
+use crate::card_table::{
+    Drag, TableGrid, fan_column, pace_auto_complete, paint_column, paint_solved,
+};
 use crate::game::Game;
 
 /// Horizontal offset between fanned waste cards in Draw 3, as a fraction of card width.
@@ -204,27 +206,20 @@ impl KlondikeGame {
         }
 
         for (column, cards) in self.game.tableau().iter().enumerate() {
-            let rects = layout.column_cards(column, cards);
-            if rects.is_empty() {
-                paint_empty_slot(painter, layout.columns[column], slot_color);
-            }
             let lifted_from = match dragged {
                 Some(Source::Tableau {
                     column: from,
                     index,
                 }) if from == column => index,
-                _ => rects.len(),
+                _ => cards.cards().len(),
             };
-            for (position, (rect, card)) in rects.iter().zip(cards.cards()).enumerate() {
-                if position >= lifted_from {
-                    break;
-                }
-                if position < cards.face_down() {
-                    paint_card_back(painter, *rect);
-                } else {
-                    paint_card_face(painter, *rect, *card);
-                }
-            }
+            paint_column(
+                ui,
+                layout.columns[column],
+                &layout.column_cards(column, cards),
+                cards,
+                lifted_from,
+            );
         }
 
         // Dragged cards last, so they float above everything else.

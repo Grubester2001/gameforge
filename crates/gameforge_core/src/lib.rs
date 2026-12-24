@@ -29,6 +29,7 @@ pub mod poker;
 pub mod reversi;
 pub mod shogi;
 pub mod sliding;
+pub mod spider;
 pub mod sudoku;
 pub mod tictactoe;
 

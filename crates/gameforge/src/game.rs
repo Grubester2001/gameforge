@@ -7,6 +7,7 @@ use gameforge_core::hanoi::Hanoi;
 use gameforge_core::klondike::DrawMode;
 use gameforge_core::memory::BoardSize;
 use gameforge_core::minesweeper::BoardConfig;
+use gameforge_core::spider::SuitCount;
 use gameforge_core::sudoku::Level;
 use gameforge_core::{GameId, GameInfo, random_seed};
 
@@ -29,6 +30,7 @@ use crate::games::nonogram::NonogramGame;
 use crate::games::reversi::ReversiGame;
 use crate::games::shogi::ShogiGame;
 use crate::games::sliding::SlidingGame;
+use crate::games::spider::SpiderGame;
 use crate::games::sudoku::SudokuGame;
 use crate::games::tictactoe::TicTacToeGame;
 
@@ -72,6 +74,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
     match id {
         GameId::Klondike => Box::new(KlondikeGame::new(random_seed(), DrawMode::One)),
         GameId::FreeCell => Box::new(FreeCellGame::new(FreeCellGame::random_deal())),
+        GameId::Spider => Box::new(SpiderGame::new(random_seed(), SuitCount::default())),
         GameId::Minesweeper => Box::new(MinesweeperGame::new(random_seed(), BoardConfig::BEGINNER)),
         GameId::TicTacToe => Box::new(TicTacToeGame::new(random_seed(), Opponent::default())),
         GameId::Sudoku => Box::new(SudokuGame::new(Level::Easy, random_seed())),

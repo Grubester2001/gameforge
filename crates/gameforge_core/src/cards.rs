@@ -172,6 +172,38 @@ impl fmt::Display for Card {
     }
 }
 
+/// A solitaire tableau column: cards bottom first, of which the first `face_down` are hidden.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Column {
+    pub(crate) cards: Vec<Card>,
+    pub(crate) face_down: usize,
+}
+
+impl Column {
+    /// All cards, bottom first.
+    #[must_use]
+    pub fn cards(&self) -> &[Card] {
+        &self.cards
+    }
+
+    /// How many cards at the bottom are face down.
+    #[must_use]
+    pub const fn face_down(&self) -> usize {
+        self.face_down
+    }
+
+    /// The face-up cards, bottom first.
+    #[must_use]
+    pub fn face_up(&self) -> &[Card] {
+        self.cards.get(self.face_down..).unwrap_or_default()
+    }
+
+    /// Turn the top card face up when the face-up cards above it have all left.
+    pub(crate) fn reveal_top(&mut self) {
+        self.face_down = self.face_down.min(self.cards.len().saturating_sub(1));
+    }
+}
+
 /// An ordered pile of cards; the top of the deck is the end of the vector.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Deck {
@@ -185,25 +217,28 @@ impl Deck {
     /// A standard 52-card deck in suit-then-rank order, unshuffled.
     #[must_use]
     pub fn standard() -> Self {
-        let cards = Suit::ALL
+        Self::from_suits(&Suit::ALL)
+    }
+
+    /// One full set of 13 ranks for each entry of `suits`, in order, unshuffled.
+    ///
+    /// Repeating suits builds multi-deck games: Spider Solitaire with one suit uses eight
+    /// sets of spades.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use gameforge_core::cards::{Deck, Suit};
+    ///
+    /// let two_decks = Deck::from_suits(&[Suit::ALL, Suit::ALL].concat());
+    /// assert_eq!(two_decks.len(), 104);
+    /// ```
+    #[must_use]
+    pub fn from_suits(suits: &[Suit]) -> Self {
+        let cards = suits
             .iter()
             .flat_map(|&suit| Rank::ALL.iter().map(move |&rank| Card::new(rank, suit)))
             .collect();
-        Self { cards }
-    }
-
-    /// Several standard decks combined, such as two for Spider Solitaire.
-    ///
-    /// # Arguments
-    ///
-    /// * `count` - How many 52-card decks to combine.
-    #[must_use]
-    pub fn standard_decks(count: usize) -> Self {
-        let one = Self::standard().cards;
-        let mut cards = Vec::with_capacity(one.len() * count);
-        for _ in 0..count {
-            cards.extend_from_slice(&one);
-        }
         Self { cards }
     }
 
@@ -311,7 +346,7 @@ mod tests {
 
     #[test]
     fn two_decks_hold_104_cards_with_each_card_twice() {
-        let deck = Deck::standard_decks(2);
+        let deck = Deck::from_suits(&[Suit::ALL, Suit::ALL].concat());
 
         let ace_of_spades = Card::new(Rank::Ace, Suit::Spades);
         let copies = deck

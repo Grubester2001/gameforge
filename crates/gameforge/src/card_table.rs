@@ -3,9 +3,9 @@
 use std::time::Duration;
 
 use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Response, Ui, Vec2, pos2, vec2};
-use gameforge_core::cards::Card;
+use gameforge_core::cards::{Card, Column};
 
-use crate::card_painter::{card_size, paint_card_face};
+use crate::card_painter::{card_size, paint_card_back, paint_card_face, paint_empty_slot};
 
 /// Widest a card may be drawn, in points, however large the window.
 const MAX_CARD_WIDTH: f32 = 110.0;
@@ -101,6 +101,31 @@ pub fn fan_column(base: Rect, count: usize, face_down: usize, bottom: f32) -> Ve
             rect
         })
         .collect()
+}
+
+/// Paint a solitaire column: an empty outline when it has no cards, else its cards face down
+/// or face up, leaving out the cards from `lifted_from` up while they are being dragged.
+///
+/// # Arguments
+///
+/// * `ui` - Where to draw; its visuals color the empty outline.
+/// * `base` - Where the bottom card sits, outlined when the column is empty.
+/// * `rects` - Each card's rectangle, from [`fan_column`].
+/// * `column` - The cards to paint.
+/// * `lifted_from` - Index of the first dragged card, or the column length when none is.
+pub fn paint_column(ui: &Ui, base: Rect, rects: &[Rect], column: &Column, lifted_from: usize) {
+    let painter = ui.painter();
+    if column.cards().is_empty() {
+        paint_empty_slot(painter, base, ui.visuals().weak_text_color());
+    }
+    let shown = rects.iter().zip(column.cards()).take(lifted_from);
+    for (position, (rect, card)) in shown.enumerate() {
+        if position < column.face_down() {
+            paint_card_back(painter, *rect);
+        } else {
+            paint_card_face(painter, *rect, *card);
+        }
+    }
 }
 
 /// Run one auto-complete `step` per interval, keeping the screen repainting meanwhile.

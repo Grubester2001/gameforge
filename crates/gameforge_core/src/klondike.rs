@@ -7,6 +7,7 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 use thiserror::Error;
 
+pub use crate::cards::Column;
 use crate::cards::{Card, Deck, Rank};
 
 /// Number of tableau columns.
@@ -74,32 +75,6 @@ pub enum MoveError {
     /// There is no earlier position to return to.
     #[error("there is nothing to undo")]
     NothingToUndo,
-}
-
-/// One tableau column: cards bottom first, of which the first `face_down` are hidden.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Column {
-    cards: Vec<Card>,
-    face_down: usize,
-}
-
-impl Column {
-    /// All cards, bottom first.
-    #[must_use]
-    pub fn cards(&self) -> &[Card] {
-        &self.cards
-    }
-
-    /// How many cards at the bottom are face down.
-    #[must_use]
-    pub const fn face_down(&self) -> usize {
-        self.face_down
-    }
-
-    /// Turn the top card face up when the face-up cards above it have all left.
-    fn reveal_top(&mut self) {
-        self.face_down = self.face_down.min(self.cards.len().saturating_sub(1));
-    }
 }
 
 /// Everything that changes during play, kept separate so undo can snapshot it.
