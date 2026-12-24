@@ -19,6 +19,7 @@ use gameforge_core::poker::{Spot, equity, evaluate};
 use gameforge_core::reversi::Reversi;
 use gameforge_core::shogi::Shogi;
 use gameforge_core::sudoku::{self, Level};
+use gameforge_core::tile_pairs::TilePairs;
 use gameforge_core::word_search::{Size, WordSearch};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
@@ -44,6 +45,14 @@ fn benchmarks(criterion: &mut Criterion) {
     criterion.bench_function("shuffle 52-card deck", |bencher| {
         let mut deck = Deck::standard();
         bencher.iter(|| deck.shuffle(black_box(&mut rng)));
+    });
+
+    let mut seed = 0;
+    criterion.bench_function("deal a solvable tile pairs layout", |bencher| {
+        bencher.iter(|| {
+            seed += 1;
+            black_box(TilePairs::new(seed))
+        });
     });
 
     let hands = seven_card_hands();

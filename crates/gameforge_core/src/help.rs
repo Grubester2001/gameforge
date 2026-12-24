@@ -1010,6 +1010,35 @@ pub(crate) const GO: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const TILE_PAIRS: HelpContent = HelpContent {
+    goal: "Clear the table by removing every tile in matching pairs.",
+    setup: &[
+        "84 tiles are stacked in four layers. There are 21 different faces: three suits (blue \
+         circles, orange squares and green diamonds) with 1 to 7 pips, four tiles of each.",
+        "Every deal can be cleared.",
+    ],
+    how_to_play: &[
+        "Pick two free tiles with the same face to remove them.",
+        "A tile is free when no tile lies on top of it and its left or right side is open. \
+         Tiles that are not free are drawn darker.",
+        "The tiles above and beside a tile must go before it can be taken.",
+        "If no free pair matches, shuffle: the tiles left are rearranged so that they can \
+         still be cleared whenever the layout allows.",
+    ],
+    controls: &[
+        "Click a free tile to select it, then click its match. Click it again to let it go.",
+        "Or move between free tiles with the arrow keys and press Enter.",
+        "Hint outlines a matching pair. Shuffle rearranges the tiles left. Undo puts the last \
+         pair back.",
+    ],
+    scoring: &["Clearing the table wins. Fewer shuffles is better."],
+    tips: &[
+        "Take tiles from the top layers and the long rows first: they free the most tiles.",
+        "When three or four tiles of a face are free, think about which pair to take: the \
+         wrong one can leave a tile buried under its own match.",
+    ],
+};
+
 pub(crate) const FIVE_DICE: HelpContent = HelpContent {
     goal: "Score more points than the computer by filling all thirteen rows of your \
            scorecard with the best dice combinations you can roll.",

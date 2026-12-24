@@ -20,6 +20,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in every category, every card game, 10 in a row, or all three daily challenges on one
   day. Each is earned once, dated, kept even if stats are reset, and announced with a
   short notice.
+- Tile Pairs (Logic Puzzles): a tile-matching solitaire. Clear 84 tiles stacked in four
+  layers by removing matching pairs of free tiles. Every deal can be cleared, and Shuffle
+  rearranges the tiles left so they still can. Faces are original: blue circles, orange
+  squares and green diamonds with 1 to 7 pips.
 - Go (Board Games): 9 x 9 Go with captures, the ko rule, area scoring and 7.5 komi,
   against a second player or a computer that searches with thousands of random games
   (Monte Carlo tree search) spread over every CPU core.

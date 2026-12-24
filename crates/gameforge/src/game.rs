@@ -43,6 +43,7 @@ use crate::games::sliding::SlidingGame;
 use crate::games::spider::SpiderGame;
 use crate::games::sudoku::SudokuGame;
 use crate::games::tictactoe::TicTacToeGame;
+use crate::games::tile_pairs::TilePairsGame;
 use crate::games::war::WarGame;
 use crate::games::word_guess::WordGuessGame;
 use crate::games::word_search::WordSearchGame;
@@ -143,6 +144,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::FiveDice => Box::new(FiveDiceGame::new(random_seed())),
         GameId::SeaBattle => Box::new(SeaBattleGame::new(random_seed())),
         GameId::Go => Box::new(GoGame::new(random_seed(), Opponent::default())),
+        GameId::TilePairs => Box::new(TilePairsGame::new(random_seed())),
     }
 }
 

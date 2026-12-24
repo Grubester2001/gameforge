@@ -108,6 +108,7 @@ pub enum GameId {
     FiveDice,
     SeaBattle,
     Go,
+    TilePairs,
 }
 
 impl GameId {
@@ -192,7 +193,7 @@ const SOLO: &str = "1 player";
 const VERSUS: &str = "1 vs computer, or 2 players";
 
 /// Every game, ordered by [`GameId`] discriminant.
-pub static CATALOG: [GameInfo; 34] = {
+pub static CATALOG: [GameInfo; 35] = {
     use Category::{Board, Brain, Card, LogicPuzzles, Word};
     use GameId as G;
     [
@@ -468,6 +469,14 @@ pub static CATALOG: [GameInfo; 34] = {
             "Surround territory on a 9 x 9 board",
             &help::GO,
         ),
+        game(
+            G::TilePairs,
+            "Tile Pairs",
+            LogicPuzzles,
+            SOLO,
+            "Clear the stacked tiles in matching pairs",
+            &help::TILE_PAIRS,
+        ),
     ]
 };
 
@@ -490,7 +499,7 @@ mod tests {
     fn every_category_has_games_and_every_game_has_a_category_in_all() {
         let counts: Vec<usize> = Category::ALL.iter().map(|c| c.games().count()).collect();
 
-        assert_eq!(counts, [10, 12, 5, 4, 3]);
+        assert_eq!(counts, [10, 12, 5, 5, 3]);
         assert_eq!(counts.iter().sum::<usize>(), CATALOG.len());
     }
 

@@ -32,6 +32,7 @@ pub mod sliding;
 pub mod spider;
 pub mod sudoku;
 pub mod tictactoe;
+pub mod tile_pairs;
 pub mod war;
 pub mod word_guess;
 pub mod word_search;
