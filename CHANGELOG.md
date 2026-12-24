@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
+New: LAN play for nine two-player board games, a daily challenge, achievements, card backs
+and board themes, and five more games (Word Guess, Five Dice, Sea Battle, Go 9 x 9 and Tile
+Pairs), for 35 in all.
+
 ### Changed
 
 - Hangman's Help now names the blue and orange key colours it uses.
