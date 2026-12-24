@@ -13,6 +13,7 @@ use crate::games::Opponent;
 use crate::games::hanoi::HanoiGame;
 use crate::games::klondike::KlondikeGame;
 use crate::games::lights_out::LightsOutGame;
+use crate::games::math_sudoku::MathSudokuGame;
 use crate::games::minesweeper::MinesweeperGame;
 use crate::games::sliding::SlidingGame;
 use crate::games::sudoku::SudokuGame;
@@ -60,6 +61,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::Minesweeper => Box::new(MinesweeperGame::new(random_seed(), BoardConfig::BEGINNER)),
         GameId::TicTacToe => Box::new(TicTacToeGame::new(random_seed(), Opponent::default())),
         GameId::Sudoku => Box::new(SudokuGame::new(Level::Easy, random_seed())),
+        GameId::MathSudoku => Box::new(MathSudokuGame::new(6, random_seed())),
         GameId::LightsOut => Box::new(LightsOutGame::new(random_seed())),
         GameId::FifteenPuzzle => Box::new(SlidingGame::new(4, random_seed())),
         GameId::TowerOfHanoi => Box::new(HanoiGame::new(Hanoi::MIN_DISKS)),

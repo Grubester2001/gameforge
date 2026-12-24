@@ -12,6 +12,7 @@ pub mod hanoi;
 mod help;
 pub mod klondike;
 pub mod lights_out;
+pub mod math_sudoku;
 pub mod minesweeper;
 pub mod poker;
 pub mod sliding;

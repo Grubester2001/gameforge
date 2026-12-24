@@ -2,9 +2,9 @@
 
 use std::borrow::Cow;
 
-use eframe::egui::{self, Ui};
+use eframe::egui::Ui;
 use gameforge_core::random_seed;
-use gameforge_core::sudoku::{Level, SQUARES, Sudoku};
+use gameforge_core::sudoku::{Level, Sudoku};
 
 use crate::game::Game;
 use crate::games::entry_board::EntryBoard;
@@ -14,8 +14,6 @@ use crate::games::entry_board::EntryBoard;
 pub struct SudokuGame {
     puzzle: Sudoku,
     board: EntryBoard,
-    /// Hints used on this puzzle.
-    hints: u32,
 }
 
 impl SudokuGame {
@@ -25,7 +23,6 @@ impl SudokuGame {
         Self {
             puzzle: Sudoku::new(level, seed),
             board: EntryBoard::default(),
-            hints: 0,
         }
     }
 }
@@ -44,21 +41,8 @@ impl Game for SudokuGame {
     }
 
     fn status(&self) -> Cow<'_, str> {
-        let grid = self.puzzle.grid();
-        let level = self.puzzle.level().name();
-        let hints = match self.hints {
-            0 => String::new(),
-            1 => ", 1 hint".to_owned(),
-            count => format!(", {count} hints"),
-        };
-        Cow::Owned(if grid.is_solved() {
-            format!("{level} puzzle solved{hints}!")
-        } else {
-            format!(
-                "{level}: {} of {SQUARES} squares filled{hints}",
-                grid.filled()
-            )
-        })
+        let name = format!("{} puzzle", self.puzzle.level().name());
+        Cow::Owned(self.board.status(self.puzzle.grid(), &name))
     }
 
     fn ui(&mut self, ui: &mut Ui) {
@@ -70,17 +54,7 @@ impl Game for SudokuGame {
                 }
             }
             ui.separator();
-            let solved = self.puzzle.grid().is_solved();
-            let hint = ui.add_enabled(!solved, egui::Button::new("Hint"));
-            if hint
-                .on_hover_text("Fill the selected square, or the next one, with its answer")
-                .clicked()
-            {
-                let selected = self.board.selected();
-                if self.puzzle.grid_mut().hint(selected).is_some() {
-                    self.hints += 1;
-                }
-            }
+            self.board.hint_button(ui, self.puzzle.grid_mut());
         });
         let solved = self.puzzle.grid().is_solved();
         self.board.show(ui, self.puzzle.grid_mut(), solved);
@@ -92,6 +66,7 @@ mod tests {
     use eframe::egui::{Key, Modifiers};
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
+    use gameforge_core::sudoku::SQUARES;
 
     use super::*;
 
@@ -186,8 +161,7 @@ mod tests {
         let state = harness.state();
         let grid = state.puzzle.grid();
         assert_eq!(grid.value(index), Some(grid.solution(index)));
-        assert_eq!(state.hints, 1);
-        assert!(state.status().ends_with("1 hint"));
+        assert!(state.status().ends_with("1 hint"), "{}", state.status());
     }
 
     #[test]

@@ -4,6 +4,7 @@ pub mod entry_board;
 pub mod hanoi;
 pub mod klondike;
 pub mod lights_out;
+pub mod math_sudoku;
 pub mod minesweeper;
 pub mod sliding;
 pub mod sudoku;

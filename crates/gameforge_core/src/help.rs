@@ -615,7 +615,16 @@ pub(crate) const MATH_SUDOKU: HelpContent = HelpContent {
         "A single-square cage shows its answer directly.",
         "Digits may repeat inside a cage, as long as they are not in the same row or column.",
     ],
-    controls: &[],
+    controls: &[
+        "Click a square to select it, or move the selection with the arrow keys.",
+        "Type a digit, or click the digit buttons, to enter it. Delete, Backspace or 0 erases.",
+        "Turn on Pencil marks (or press P) to enter notes instead. Hold Shift while typing to \
+         switch for one digit.",
+        "A digit repeated in its row or column turns red, and so does the label of a full cage \
+         that misses its target.",
+        "Hint fills the selected square with its answer, or the next empty or wrong square.",
+        "Pick a size from 4x4 to 9x9 above the board for a new puzzle of that size.",
+    ],
     scoring: &["The puzzle is solved when every square is filled correctly."],
     tips: &[
         "Fill single-square cages first.",

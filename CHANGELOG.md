@@ -8,6 +8,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Math Sudoku is playable from 4x4 to 9x9: cages with +, -, x and / targets, red labels
+  on full cages that miss, pencil marks, hints and undo. Every puzzle has exactly one
+  solution; a 9x9 takes about 7 ms to generate on average and under 0.1 s at worst.
 - Sudoku is playable at Easy, Medium, Hard and Expert. Every generated puzzle has exactly
   one solution (about 0.3 ms to make an Expert one). Pencil marks, a digit pad, keyboard
   entry, red highlighting of repeated digits, a Hint button and unlimited undo.

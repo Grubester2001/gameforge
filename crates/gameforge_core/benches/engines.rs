@@ -4,6 +4,7 @@ use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use gameforge_core::cards::{Card, Deck};
+use gameforge_core::math_sudoku::MathSudoku;
 use gameforge_core::poker::evaluate;
 use gameforge_core::sudoku::{self, Level};
 use rand::SeedableRng;
@@ -45,6 +46,13 @@ fn benchmarks(criterion: &mut Criterion) {
         bencher.iter(|| {
             seed += 1;
             black_box(sudoku::generate(Level::Expert, black_box(seed)))
+        });
+    });
+
+    criterion.bench_function("generate 9x9 math sudoku", |bencher| {
+        bencher.iter(|| {
+            seed += 1;
+            black_box(MathSudoku::new(9, black_box(seed)))
         });
     });
 }

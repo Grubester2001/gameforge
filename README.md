@@ -5,7 +5,7 @@ into categories (Card, Board, Brain, Logic Puzzles and Word Games). Each game ha
 for new players.
 
 Status: Phase 2 (shared engines). Every category, game and Help window can be browsed.
-Solitaire, Minesweeper, Sudoku, Tic-Tac-Toe, Lights Out, the 15 Puzzle and Tower of Hanoi are playable; other games show a "Coming soon" placeholder until they are built. The roadmap
+Solitaire, Minesweeper, Sudoku, Math Sudoku, Tic-Tac-Toe, Lights Out, the 15 Puzzle and Tower of Hanoi are playable; other games show a "Coming soon" placeholder until they are built. The roadmap
 lives in the "GameForge roadmap" Claude document.
 
 ## Using the launcher

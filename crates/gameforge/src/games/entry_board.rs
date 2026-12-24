@@ -2,8 +2,8 @@
 //! typing digits or pencil marks, a digit pad, and painting digits with highlights.
 
 use eframe::egui::{
-    Align2, Color32, FontId, Key, Painter, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2,
-    vec2,
+    Align2, Button, Color32, FontId, Key, Painter, Rect, Response, Sense, Stroke, StrokeKind, Ui,
+    pos2, vec2,
 };
 use gameforge_core::entry::EntryGrid;
 
@@ -41,13 +41,15 @@ pub struct EntryBoard {
     selected: Option<usize>,
     /// Digits go in as pencil marks instead of answers.
     pencil: bool,
+    /// Hints used on this puzzle.
+    hints: u32,
     layout: Option<GridLayout>,
 }
 
 impl EntryBoard {
     /// The selected square, if any.
-    #[must_use]
-    pub fn selected(&self) -> Option<usize> {
+    #[cfg(test)]
+    pub(crate) fn selected(&self) -> Option<usize> {
         self.selected
     }
 
@@ -55,6 +57,38 @@ impl EntryBoard {
     #[cfg(test)]
     pub(crate) fn layout(&self) -> Option<GridLayout> {
         self.layout
+    }
+
+    /// A Hint button that fills the selected square, or the next unsolved one, with its
+    /// answer, counting the hints used.
+    pub fn hint_button(&mut self, ui: &mut Ui, grid: &mut EntryGrid) {
+        let button = ui.add_enabled(!grid.is_solved(), Button::new("Hint"));
+        if button
+            .on_hover_text("Fill the selected square, or the next one, with its answer")
+            .clicked()
+            && grid.hint(self.selected).is_some()
+        {
+            self.hints += 1;
+        }
+    }
+
+    /// Status line: progress (or a solved message) after `name`, plus the hints used.
+    #[must_use]
+    pub fn status(&self, grid: &EntryGrid, name: &str) -> String {
+        let hints = match self.hints {
+            0 => String::new(),
+            1 => ", 1 hint".to_owned(),
+            count => format!(", {count} hints"),
+        };
+        if grid.is_solved() {
+            format!("{name} solved{hints}!")
+        } else {
+            let squares = grid.size() * grid.size();
+            format!(
+                "{name}: {} of {squares} squares filled{hints}",
+                grid.filled()
+            )
+        }
     }
 
     /// Show the digit pad, take input and draw `grid`. Returns the grid layout so the
