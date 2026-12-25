@@ -103,13 +103,39 @@ impl BoardTheme {
     }
 }
 
+/// Okabe and Ito's colors, chosen to stay distinct under the common kinds of color
+/// blindness; used in place of the usual colors when [`Look::color_blind`] is on.
+pub mod okabe_ito {
+    use eframe::egui::Color32;
+
+    /// Orange.
+    pub const ORANGE: Color32 = Color32::from_rgb(230, 159, 0);
+    /// Sky blue.
+    pub const SKY_BLUE: Color32 = Color32::from_rgb(86, 180, 233);
+    /// Bluish green.
+    pub const BLUISH_GREEN: Color32 = Color32::from_rgb(0, 158, 115);
+    /// Yellow.
+    pub const YELLOW: Color32 = Color32::from_rgb(240, 228, 66);
+    /// Blue.
+    pub const BLUE: Color32 = Color32::from_rgb(0, 114, 178);
+    /// Vermilion, a red leaning to orange.
+    pub const VERMILION: Color32 = Color32::from_rgb(213, 94, 0);
+    /// Reddish purple.
+    pub const REDDISH_PURPLE: Color32 = Color32::from_rgb(204, 121, 167);
+}
+
 /// The cosmetic choices in effect.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+// Settings saved before a field existed read it as its default.
+#[serde(default)]
 pub struct Look {
     /// The back of face-down cards.
     pub card_back: CardBack,
     /// The Chess and Checkers square colors.
     pub board: BoardTheme,
+    /// Colors that people with color blindness can tell apart: a four-color deck, and
+    /// [`okabe_ito`] colors for Code Breaker pegs and Minesweeper numbers.
+    pub color_blind: bool,
 }
 
 impl Look {
@@ -142,6 +168,7 @@ mod tests {
         let look = Look {
             card_back: CardBack::Crimson,
             board: BoardTheme::Slate,
+            color_blind: true,
         };
 
         look.install(&ctx);

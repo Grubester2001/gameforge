@@ -13,6 +13,7 @@ use gameforge_core::random_seed;
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
+use crate::look::{Look, okabe_ito};
 use crate::stats::Outcome;
 use crate::stopwatch::Stopwatch;
 
@@ -27,6 +28,17 @@ const NUMBER_COLORS: [Color32; 8] = [
     Color32::from_rgb(142, 68, 173),
     Color32::from_rgb(255, 143, 0),
     Color32::from_rgb(0, 151, 167),
+    Color32::from_rgb(200, 200, 200),
+    Color32::from_rgb(140, 140, 140),
+];
+/// [`NUMBER_COLORS`] in [`okabe_ito`] colors, for the color-blind setting.
+const COLOR_BLIND_NUMBER_COLORS: [Color32; 8] = [
+    okabe_ito::BLUE,
+    okabe_ito::BLUISH_GREEN,
+    okabe_ito::VERMILION,
+    okabe_ito::REDDISH_PURPLE,
+    okabe_ito::ORANGE,
+    okabe_ito::SKY_BLUE,
     Color32::from_rgb(200, 200, 200),
     Color32::from_rgb(140, 140, 140),
 ];
@@ -192,7 +204,12 @@ fn paint_cell_symbol(painter: &Painter, rect: Rect, cell: Cell, ink: Color32) {
     match cell {
         Cell::Hidden | Cell::Revealed(0) => {}
         Cell::Revealed(count) => {
-            let color = NUMBER_COLORS[usize::from(count - 1).min(NUMBER_COLORS.len() - 1)];
+            let colors = if Look::of(painter.ctx()).color_blind {
+                &COLOR_BLIND_NUMBER_COLORS
+            } else {
+                &NUMBER_COLORS
+            };
+            let color = colors[usize::from(count - 1).min(colors.len() - 1)];
             painter.text(
                 rect.center(),
                 Align2::CENTER_CENTER,

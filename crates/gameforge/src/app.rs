@@ -559,6 +559,14 @@ fn settings_screen(
                     }
                 });
                 ui.end_row();
+
+                ui.label("Colors");
+                ui.checkbox(&mut look.color_blind, "Color-blind friendly")
+                    .on_hover_text(
+                        "A four-color deck, and colors for Code Breaker pegs and Minesweeper \
+                         numbers that stay distinct with color blindness",
+                    );
+                ui.end_row();
                 if look != settings.look() {
                     settings.set_look(look, ui.ctx());
                 }
@@ -834,6 +842,20 @@ mod tests {
         click(&mut harness, "Play sound effects");
 
         assert!(!harness.state().settings.sound());
+    }
+
+    #[test]
+    fn the_color_blind_switch_changes_the_look() {
+        let mut harness = harness();
+
+        click(&mut harness, "Settings");
+        click(&mut harness, "Color-blind friendly");
+
+        assert!(harness.state().settings.look().color_blind);
+        assert!(
+            crate::look::Look::of(&harness.ctx).color_blind,
+            "the look is in effect at once"
+        );
     }
 
     #[test]

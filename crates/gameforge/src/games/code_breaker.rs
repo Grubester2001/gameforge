@@ -13,6 +13,7 @@ use gameforge_core::code_breaker::{
 use gameforge_core::random_seed;
 
 use crate::game::Game;
+use crate::look::{Look, okabe_ito};
 use crate::stats::Outcome;
 
 /// Peg colors with their names and the letter drawn on each peg, so colors never have to
@@ -25,6 +26,24 @@ const PALETTE: [(Color32, &str, &str); COLORS as usize] = [
     (Color32::from_rgb(142, 68, 173), "Purple", "P"),
     (Color32::from_rgb(255, 143, 0), "Orange", "O"),
 ];
+/// [`PALETTE`] in [`okabe_ito`] colors, for the color-blind setting.
+const COLOR_BLIND_PALETTE: [(Color32, &str, &str); COLORS as usize] = [
+    (okabe_ito::VERMILION, "Red", "R"),
+    (okabe_ito::BLUISH_GREEN, "Green", "G"),
+    (okabe_ito::BLUE, "Blue", "B"),
+    (okabe_ito::YELLOW, "Yellow", "Y"),
+    (okabe_ito::REDDISH_PURPLE, "Purple", "P"),
+    (okabe_ito::ORANGE, "Orange", "O"),
+];
+
+/// The peg colors for the look in effect in `ctx`.
+fn palette(ctx: &eframe::egui::Context) -> &'static [(Color32, &'static str, &'static str)] {
+    if Look::of(ctx).color_blind {
+        &COLOR_BLIND_PALETTE
+    } else {
+        &PALETTE
+    }
+}
 const COLOR_KEYS: [Key; COLORS as usize] = [
     Key::Num1,
     Key::Num2,
@@ -72,9 +91,9 @@ impl CodeBreakerGame {
     fn controls(&mut self, ui: &mut Ui) {
         let playing = self.game.status() == Status::Playing;
         ui.horizontal(|ui| {
-            for (color, (fill, name, _)) in (0..COLORS).zip(PALETTE) {
-                let label = RichText::new(name).color(PEG_INK);
-                let button = Button::new(label).fill(fill);
+            for (color, (fill, name, _)) in (0..COLORS).zip(palette(ui.ctx())) {
+                let label = RichText::new(*name).color(PEG_INK);
+                let button = Button::new(label).fill(*fill);
                 if ui.add_enabled(playing, button).clicked() {
                     self.add_peg(color);
                 }
@@ -188,7 +207,9 @@ fn peg_center(row: Rect, peg: usize) -> Pos2 {
 
 /// A colored peg with its letter.
 fn paint_peg(painter: &Painter, center: Pos2, row: f32, color: Option<u8>) {
-    let Some((fill, _, letter)) = color.and_then(|color| PALETTE.get(usize::from(color))) else {
+    let Some((fill, _, letter)) =
+        color.and_then(|color| palette(painter.ctx()).get(usize::from(color)))
+    else {
         return;
     };
     painter.circle(center, row * 0.36, *fill, Stroke::new(1.0, PEG_INK));

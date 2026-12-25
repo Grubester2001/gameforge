@@ -7,7 +7,7 @@ use eframe::egui::{
 };
 use gameforge_core::cards::{Card, Rank, Suit, SuitColor};
 
-use crate::look::Look;
+use crate::look::{Look, okabe_ito};
 
 /// Card height divided by card width, matching a real poker card (63 x 88 mm).
 pub const CARD_ASPECT_RATIO: f32 = 88.0 / 63.0;
@@ -21,6 +21,21 @@ const EDGE_COLOR: Color32 = Color32::from_rgb(120, 120, 130);
 #[must_use]
 pub fn card_size(width: f32) -> Vec2 {
     vec2(width, width * CARD_ASPECT_RATIO)
+}
+
+/// The ink of a suit's symbols: red or black, or with `four_colors` a color of its own
+/// per suit, so hearts and diamonds (and clubs and spades) differ by more than shape.
+fn suit_ink(suit: Suit, four_colors: bool) -> Color32 {
+    match (four_colors, suit.color()) {
+        (true, _) => match suit {
+            Suit::Clubs => okabe_ito::BLUISH_GREEN,
+            Suit::Diamonds => okabe_ito::BLUE,
+            Suit::Hearts => okabe_ito::VERMILION,
+            Suit::Spades => BLACK_INK,
+        },
+        (false, SuitColor::Red) => RED_INK,
+        (false, SuitColor::Black) => BLACK_INK,
+    }
 }
 
 /// Paint the face of `card` filling `rect`.
@@ -39,10 +54,7 @@ pub fn paint_card_face(painter: &Painter, rect: Rect, card: Card) {
         Stroke::new(1.0, EDGE_COLOR),
         StrokeKind::Inside,
     );
-    let ink = match card.suit().color() {
-        SuitColor::Red => RED_INK,
-        SuitColor::Black => BLACK_INK,
-    };
+    let ink = suit_ink(card.suit(), Look::of(painter.ctx()).color_blind);
 
     // Corner index: rank above a small suit, top-left and (upside down) bottom-right.
     let label_font = FontId::proportional(width * 0.22);
@@ -185,6 +197,23 @@ mod tests {
     use gameforge_core::cards::Deck;
 
     use super::*;
+
+    #[test]
+    fn the_four_color_deck_gives_every_suit_its_own_ink() {
+        let inks = Suit::ALL.map(|suit| suit_ink(suit, true));
+
+        for (index, ink) in inks.iter().enumerate() {
+            assert!(
+                !inks[index + 1..].contains(ink),
+                "{:?} has its own ink",
+                Suit::ALL[index]
+            );
+        }
+        assert_eq!(
+            suit_ink(Suit::Hearts, false),
+            suit_ink(Suit::Diamonds, false)
+        );
+    }
 
     #[test]
     fn card_size_keeps_poker_proportions() {

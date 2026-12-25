@@ -15,6 +15,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Sound effects, made in code: a knock for each piece or tile placed, a snap for each card
   played, and a chime, falling notes or level notes for a win, loss or draw. Settings has a
   switch to turn them off; with no sound device the game plays on silently.
+- Color-blind friendly colors (Settings): a four-color deck with a color per suit, and
+  Okabe-Ito colors, which stay distinct under the common kinds of color blindness, for
+  Code Breaker pegs and Minesweeper numbers. Word Guess, Hangman and Sea Battle already
+  use blue and orange, so they need no change.
 
 ### Changed
 

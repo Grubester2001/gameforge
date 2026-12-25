@@ -26,8 +26,10 @@ roadmap" Claude document.
   (flag a mine, mark a square empty). Tab reaches the buttons. Each Help window lists these.
 - Zoom with Ctrl + scroll wheel, Ctrl + = and Ctrl + -, or from Settings.
 - Settings also picks the theme (Dark, Light, Dark Blue or Gray), the card back, the Chess
-  and Checkers board colors, and can turn animations and sound effects off. Choices are
-  saved.
+  and Checkers board colors, and can turn animations and sound effects off. Color-blind
+  friendly colors switch to a four-color deck (green clubs, blue diamonds, vermilion
+  hearts, black spades) and to Okabe-Ito colors for Code Breaker pegs and Minesweeper
+  numbers. Choices are saved.
 - Sound effects: a knock for each piece placed, a snap for each card played, and a chime
   for a win (falling notes for a loss, level ones for a draw). The sounds are made in code,
   so there are no sound files.
