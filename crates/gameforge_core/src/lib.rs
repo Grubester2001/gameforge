@@ -31,6 +31,7 @@ pub mod hangman;
 pub mod hanoi;
 pub mod hearts;
 mod help;
+pub mod hex;
 pub mod holdem;
 pub mod klondike;
 pub mod lights_out;

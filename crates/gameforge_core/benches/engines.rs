@@ -17,6 +17,7 @@ use gameforge_core::freecell::FreeCell;
 use gameforge_core::go::Go;
 use gameforge_core::gomoku::Gomoku;
 use gameforge_core::hanoi::Hanoi;
+use gameforge_core::hex::Hex;
 use gameforge_core::lights_out::LightsOut;
 use gameforge_core::mancala::Mancala;
 use gameforge_core::math_sudoku::MathSudoku;
@@ -211,6 +212,12 @@ fn hard_moves(criterion: &mut Criterion) {
         "gomoku",
         &middle_game(Gomoku::new(), 16),
         Gomoku::ai_settings,
+    );
+    bench_hard_move(
+        criterion,
+        "hex (11 x 11)",
+        &middle_game(Hex::new(), 20),
+        Hex::ai_settings,
     );
     bench_hard_move(
         criterion,

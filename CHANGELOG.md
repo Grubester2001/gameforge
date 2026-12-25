@@ -38,6 +38,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stones on a 15 x 15 grid until someone has five or more in a row. The computer keeps a
   running count of every five-point line on the board and searches only the dozen most
   promising points, so Hard looks seven moves ahead in a few hundredths of a second.
+- Hex, against the computer, a second player or over the network: Red joins the top and
+  bottom of an 11 x 11 rhombus of hexagons, Blue the left and right, and the winning chain
+  is ringed. The computer takes or blocks a winning cell at once, and otherwise plays the
+  cell that most often belongs to the winner of random games played out to a full board,
+  on every core at once: 300,000 such games on Hard.
 - Scoring for Solitaire, chosen beside Draw 1 and Draw 3. Standard awards points for
   cards sent to foundations, waste cards played and cards turned up, and charges for
   turning the waste over (100 in Draw 1, 20 in Draw 3). Vegas costs $52 a deal and pays

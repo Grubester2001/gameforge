@@ -20,6 +20,7 @@ pub mod gomoku;
 pub mod hangman;
 pub mod hanoi;
 pub mod hearts;
+pub mod hex;
 pub mod klondike;
 pub mod lights_out;
 pub mod mancala;

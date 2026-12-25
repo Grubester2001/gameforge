@@ -792,6 +792,35 @@ pub(crate) const GOMOKU: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const HEX: HelpContent = HelpContent {
+    goal: "Join your two edges of the board with an unbroken chain of your stones.",
+    setup: &[
+        "The board is a rhombus of 11 by 11 hexagons, and starts empty. Red owns the top and \
+         bottom edges, Blue the left and right.",
+    ],
+    how_to_play: &[
+        "Take turns placing one stone of your color on any empty hexagon. Stones never move \
+         and are never removed.",
+        "The first player to link their two edges with a chain of touching stones wins.",
+        "Hex never ends in a draw: once the board is full, exactly one player has a chain.",
+    ],
+    controls: &[
+        "Click a hexagon to place a stone there. A white dot marks the latest stone.",
+        "You play Red and move first. Pick Easy, Medium or Hard for a computer opponent, \
+         2 players to take turns at one computer, or LAN to play over the network.",
+        "Undo takes back your last stone and the computer's reply.",
+    ],
+    scoring: &[],
+    tips: &[
+        "Two stones with two shared empty neighbors form a bridge: if one neighbor is taken, \
+         take the other and they stay linked.",
+        "The center of the board reaches both of your edges most easily.",
+        "Blocking from a distance works better than placing a stone right in front of the \
+         opposing chain, which is easy to go around.",
+        "Moving first is a big advantage in Hex.",
+    ],
+};
+
 pub(crate) const BACKGAMMON: HelpContent = HelpContent {
     goal: "Be first to move all 15 of your checkers home and bear them off the board.",
     setup: &[
