@@ -95,11 +95,49 @@ impl LightsOut {
         self.presses
     }
 
+    /// A light to press next on the shortest way to switch every light off, as `(x, y)`,
+    /// or `None` once solved (or, for a board that cannot be solved, never).
+    #[must_use]
+    pub fn hint(&self) -> Option<(usize, usize)> {
+        let presses = fewest_presses(self.lights)?;
+        // `trailing_zeros` is the index of the lowest set bit: the first press.
+        let bit = usize::try_from(presses.trailing_zeros()).ok()?;
+        (bit < SIZE * SIZE).then_some((bit % SIZE, bit / SIZE))
+    }
+
     /// Whether every light is off.
     #[must_use]
     pub const fn is_solved(&self) -> bool {
         self.lights == 0
     }
+}
+
+/// The presses (bit `y * 5 + x`) that switch off every light in `lights`, as few as
+/// possible, or `None` if no presses can.
+///
+/// Light chasing: once the top row's presses are chosen, each light left on in a row can
+/// only be switched off by pressing the light below it, so every later press is forced.
+/// Trying all 32 top rows and keeping the shortest success finds the best solution.
+fn fewest_presses(lights: u32) -> Option<u32> {
+    (0..1_u32 << SIZE)
+        .filter_map(|top_row| {
+            let mut board = lights;
+            let mut presses = 0_u32;
+            for x in (0..SIZE).filter(|&x| top_row & (1 << x) != 0) {
+                board ^= press_mask(x, 0);
+                presses |= 1 << x;
+            }
+            for y in 1..SIZE {
+                // Pressing below a light changes no other light of its row.
+                let above = board >> ((y - 1) * SIZE);
+                for x in (0..SIZE).filter(|&x| above & (1 << x) != 0) {
+                    board ^= press_mask(x, y);
+                    presses |= 1 << (y * SIZE + x);
+                }
+            }
+            (board == 0).then_some(presses)
+        })
+        .min_by_key(|presses| presses.count_ones())
 }
 
 /// The lights toggled by pressing column `x`, row `y`: itself and its orthogonal neighbors.
@@ -190,6 +228,27 @@ mod tests {
                 assert_eq!((game.lights & pattern).count_ones() % 2, 0, "seed {seed}");
             }
         }
+    }
+
+    #[test]
+    fn following_hints_solves_every_generated_puzzle() {
+        for seed in 0..50 {
+            let mut game = LightsOut::new(seed);
+
+            while let Some((x, y)) = game.hint() {
+                game.press(x, y);
+                assert!(game.presses() <= 15, "seed {seed}: the hints wander");
+            }
+
+            assert!(game.is_solved(), "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn hint_presses_the_single_needed_light() {
+        let game = LightsOut::from_lights(press_mask(3, 1));
+
+        assert_eq!(game.hint(), Some((3, 1)));
     }
 
     #[test]

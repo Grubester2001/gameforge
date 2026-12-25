@@ -120,6 +120,34 @@ impl Hanoi {
         !self.history.is_empty()
     }
 
+    /// The first move of the shortest way to finish from here, as `(from, to)` pegs, or
+    /// `None` once solved.
+    ///
+    /// Works from the largest disk down, tracking the peg each disk must reach: a disk
+    /// already there passes the same goal to the next smaller one; a disk elsewhere has to
+    /// move there, so every smaller disk must first gather on the third peg. The smallest
+    /// disk that has to move is free to do so now, and that is the move.
+    #[must_use]
+    pub fn next_move(&self) -> Option<(usize, usize)> {
+        let mut peg_of = [0; Self::MAX_DISKS as usize + 1];
+        for (peg, stack) in self.pegs.iter().enumerate() {
+            for &disk in stack {
+                peg_of[usize::from(disk)] = peg;
+            }
+        }
+        let mut goal = PEGS - 1;
+        let mut next = None;
+        for disk in (1..=usize::from(self.disks)).rev() {
+            let peg = peg_of[disk];
+            if peg != goal {
+                next = Some((peg, goal));
+                // Pegs are 0, 1 and 2, so the third one is what the other two leave.
+                goal = PEGS - peg - goal;
+            }
+        }
+        next
+    }
+
     /// The disk that would move, if the move is legal.
     fn check(&self, from: usize, to: usize) -> Result<u8, MoveError> {
         if from >= PEGS || to >= PEGS {
@@ -136,6 +164,33 @@ impl Hanoi {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn following_next_move_solves_in_the_fewest_moves() {
+        let mut hanoi = Hanoi::new(6);
+
+        while let Some((from, to)) = hanoi.next_move() {
+            hanoi.move_disk(from, to).expect("the hint is legal");
+        }
+
+        assert!(hanoi.is_solved());
+        assert_eq!(hanoi.moves(), 63);
+    }
+
+    #[test]
+    fn next_move_recovers_from_a_detour() {
+        let mut hanoi = Hanoi::new(3);
+        // A wasted move: the smallest disk to the right, then back to the middle.
+        hanoi.move_disk(0, 2).expect("legal");
+        hanoi.move_disk(2, 1).expect("legal");
+
+        while let Some((from, to)) = hanoi.next_move() {
+            hanoi.move_disk(from, to).expect("the hint is legal");
+        }
+
+        assert!(hanoi.is_solved());
+        assert_eq!(hanoi.moves(), 2 + 7);
+    }
 
     /// The classic recursive solution.
     fn solve(game: &mut Hanoi, disks: u8, from: usize, to: usize, spare: usize) {

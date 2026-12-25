@@ -1,5 +1,5 @@
 //! Benchmarks for the game engines: shuffling, poker hand evaluation and odds, puzzle
-//! generation, and one computer move on Hard for every board game (the target is under
+//! generation and hints, and one computer move on Hard for every board game (the target is under
 //! 2 seconds each).
 
 use std::hint::black_box;
@@ -13,11 +13,14 @@ use gameforge_core::chess::{Chess, Position};
 use gameforge_core::connect_four::ConnectFour;
 use gameforge_core::dots_and_boxes::{DotsAndBoxes, MAX_SIZE};
 use gameforge_core::go::Go;
+use gameforge_core::hanoi::Hanoi;
+use gameforge_core::lights_out::LightsOut;
 use gameforge_core::mancala::Mancala;
 use gameforge_core::math_sudoku::MathSudoku;
 use gameforge_core::poker::{Spot, equity, evaluate};
 use gameforge_core::reversi::Reversi;
 use gameforge_core::shogi::Shogi;
+use gameforge_core::sliding::SlidingPuzzle;
 use gameforge_core::sudoku::{self, Level};
 use gameforge_core::tile_pairs::TilePairs;
 use gameforge_core::word_search::{Size, WordSearch};
@@ -102,6 +105,19 @@ fn benchmarks(criterion: &mut Criterion) {
             .expect("valid FEN");
     criterion.bench_function("chess perft 3 (kiwipete)", |bencher| {
         bencher.iter(|| black_box(black_box(&kiwipete).perft(3)));
+    });
+
+    let sliding = SlidingPuzzle::new(5, 1);
+    criterion.bench_function("sliding puzzle 5x5 solving plan", |bencher| {
+        bencher.iter(|| black_box(black_box(&sliding).plan()));
+    });
+    let lights = LightsOut::new(1);
+    criterion.bench_function("lights out hint", |bencher| {
+        bencher.iter(|| black_box(black_box(&lights).hint()));
+    });
+    let hanoi = Hanoi::new(Hanoi::MAX_DISKS);
+    criterion.bench_function("hanoi next move, 8 disks", |bencher| {
+        bencher.iter(|| black_box(black_box(&hanoi).next_move()));
     });
 
     let start = Board::default();

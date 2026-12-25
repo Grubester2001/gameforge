@@ -6,6 +6,7 @@ use eframe::egui::{Color32, CornerRadius, Pos2, Rect, Sense, Ui, pos2, vec2};
 use gameforge_core::hanoi::{Hanoi, PEGS};
 use serde::{Deserialize, Serialize};
 
+use super::{HintRequest, paint_hint};
 use crate::game::Game;
 use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
@@ -83,6 +84,8 @@ pub struct HanoiGame {
     game: Hanoi,
     /// The peg whose top disk the player has picked up.
     selected: Option<usize>,
+    #[serde(skip)]
+    hint: HintRequest,
     layout: Option<PegLayout>,
 }
 
@@ -94,6 +97,7 @@ impl HanoiGame {
             cursor: KeyCursor::default(),
             game: Hanoi::new(disks),
             selected: None,
+            hint: HintRequest::default(),
             layout: None,
         }
     }
@@ -150,6 +154,9 @@ impl Game for HanoiGame {
                     *self = Self::new(disks);
                 }
             }
+            ui.separator();
+            self.hint
+                .button(ui, !self.game.is_solved(), self.game.moves());
         });
         ui.separator();
 
@@ -165,6 +172,10 @@ impl Game for HanoiGame {
             self.click_peg(peg);
         }
 
+        let hint = self
+            .game
+            .next_move()
+            .filter(|_| self.hint.showing(self.game.moves()));
         let painter = ui.painter();
         let wood = ui.visuals().weak_text_color();
         let base = Rect::from_min_max(
@@ -189,7 +200,13 @@ impl Game for HanoiGame {
                 }
                 let color = DISK_COLORS[usize::from(disk - 1) % DISK_COLORS.len()];
                 painter.rect_filled(rect, CornerRadius::same(6), color);
+                if hint.is_some_and(|(from, _)| from == peg) && level + 1 == stack.len() {
+                    paint_hint(painter, rect.expand(layout.disk_height * 0.15));
+                }
             }
+        }
+        if let Some((_, to)) = hint {
+            paint_hint(painter, layout.peg_column(to).shrink(4.0));
         }
         self.cursor
             .paint(ui, &targets, layout.peg_column(0).width() * 0.8);
@@ -200,6 +217,7 @@ impl Game for HanoiGame {
 #[cfg(test)]
 mod tests {
     use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
 
     use super::*;
 
@@ -230,6 +248,22 @@ mod tests {
 
         assert_eq!(harness.state().game.pegs()[2], [1]);
         assert_eq!(harness.state().selected, None);
+    }
+
+    #[test]
+    fn hint_shows_until_the_next_move() {
+        let mut harness = Harness::builder()
+            .with_size([700.0, 400.0])
+            .build_ui_state(|ui, game: &mut HanoiGame| game.ui(ui), HanoiGame::new(3));
+        harness.run();
+
+        harness.get_by_label("Hint").click();
+        harness.run();
+        assert!(harness.state().hint.showing(0));
+        click(&mut harness, 0);
+        click(&mut harness, 2);
+
+        assert!(!harness.state().hint.showing(harness.state().game.moves()));
     }
 
     #[test]

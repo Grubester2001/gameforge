@@ -32,6 +32,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Reversi, Checkers, Mancala, Dots and Boxes and Go): it runs the computer's Hard search
   for the side to move and frames the suggested move in green until a move is made. Go
   marks a suggested pass on its Pass button. Network games have no hints.
+- Hint for Tower of Hanoi (the next move of the shortest solution, from any position),
+  Lights Out (a light from the fewest presses that clear the board) and the sliding
+  puzzle (the next slide of a plan that places the tiles one at a time; it stays in use
+  while followed). The hint shows until the next move.
 
 ### Changed
 

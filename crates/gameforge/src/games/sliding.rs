@@ -4,9 +4,10 @@ use std::borrow::Cow;
 
 use eframe::egui::{Align2, CornerRadius, FontId, Key, Sense, Stroke, StrokeKind, Ui};
 use gameforge_core::random_seed;
-use gameforge_core::sliding::{Direction, SlidingPuzzle};
+use gameforge_core::sliding::{Direction, SlidingPuzzle, SolvePlan};
 use serde::{Deserialize, Serialize};
 
+use super::{HintRequest, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::stats::Outcome;
@@ -17,6 +18,11 @@ const MAX_CELL: f32 = 100.0;
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SlidingGame {
     puzzle: SlidingPuzzle,
+    #[serde(skip)]
+    hint: HintRequest,
+    /// The solution hints come from, kept while the player follows it. Not saved.
+    #[serde(skip)]
+    plan: Option<SolvePlan>,
     layout: Option<GridLayout>,
 }
 
@@ -26,8 +32,24 @@ impl SlidingGame {
     pub fn new(size: usize, seed: u64) -> Self {
         Self {
             puzzle: SlidingPuzzle::new(size, seed),
+            hint: HintRequest::default(),
+            plan: None,
             layout: None,
         }
+    }
+
+    /// Moves so far, as a count for [`HintRequest`].
+    fn moves(&self) -> usize {
+        // A `u32` always fits in `usize` on the 32- and 64-bit targets the app supports.
+        usize::try_from(self.puzzle.moves()).unwrap_or(usize::MAX)
+    }
+
+    /// The tile the plan slides next, once the player has asked for a hint.
+    fn hinted_tile(&self) -> Option<usize> {
+        self.plan
+            .as_ref()
+            .filter(|_| self.hint.showing(self.moves()))?
+            .next_slide(&self.puzzle)
     }
 
     fn handle_keys(&mut self, ui: &Ui) {
@@ -81,6 +103,16 @@ impl Game for SlidingGame {
                     *self = Self::new(size, random_seed());
                 }
             }
+            ui.separator();
+            let moves = self.moves();
+            let off_plan = self
+                .plan
+                .as_ref()
+                .is_none_or(|plan| plan.next_slide(&self.puzzle).is_none());
+            if self.hint.button(ui, !self.puzzle.is_solved(), moves) && off_plan {
+                // Planning takes a few milliseconds, so it runs only when asked.
+                self.plan = self.puzzle.plan();
+            }
         });
         ui.separator();
 
@@ -96,6 +128,7 @@ impl Game for SlidingGame {
         }
         self.handle_keys(ui);
 
+        let hinted = self.hinted_tile();
         let painter = ui.painter();
         let visuals = ui.visuals();
         let tile_fill = visuals.selection.bg_fill;
@@ -121,6 +154,9 @@ impl Game for SlidingGame {
                 FontId::proportional(rect.width() * 0.4),
                 text,
             );
+            if hinted == Some(position) {
+                paint_hint(painter, rect);
+            }
         }
         self.layout = Some(layout);
     }
@@ -129,6 +165,7 @@ impl Game for SlidingGame {
 #[cfg(test)]
 mod tests {
     use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
 
     use super::*;
 
@@ -137,6 +174,30 @@ mod tests {
             |ui, game: &mut SlidingGame| game.ui(ui),
             SlidingGame::new(4, 3),
         )
+    }
+
+    #[test]
+    fn pressing_hint_and_sliding_the_marked_tile_solves_the_puzzle() {
+        let mut harness = Harness::builder().with_size([600.0, 500.0]).build_ui_state(
+            |ui, game: &mut SlidingGame| game.ui(ui),
+            SlidingGame::new(3, 5),
+        );
+        harness.run();
+
+        while !harness.state().puzzle.is_solved() {
+            harness.get_by_label("Hint").click();
+            harness.run();
+            let tile = harness.state().hinted_tile().expect("a hint shows");
+            assert!(harness.state_mut().puzzle.slide(tile));
+            harness.run();
+            assert_eq!(
+                harness.state().hinted_tile(),
+                None,
+                "hidden after the slide"
+            );
+        }
+
+        assert!(harness.state().puzzle.moves() < 200);
     }
 
     #[test]

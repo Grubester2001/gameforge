@@ -7,6 +7,7 @@ use gameforge_core::lights_out::{LightsOut, SIZE};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
+use super::{HintRequest, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -21,6 +22,8 @@ pub struct LightsOutGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,
     game: LightsOut,
+    #[serde(skip)]
+    hint: HintRequest,
     layout: Option<GridLayout>,
 }
 
@@ -31,8 +34,15 @@ impl LightsOutGame {
         Self {
             cursor: KeyCursor::default(),
             game: LightsOut::new(seed),
+            hint: HintRequest::default(),
             layout: None,
         }
+    }
+
+    /// Presses so far, as a count for [`HintRequest`].
+    fn presses(&self) -> usize {
+        // A `u32` always fits in `usize` on the 32- and 64-bit targets the app supports.
+        usize::try_from(self.game.presses()).unwrap_or(usize::MAX)
     }
 }
 
@@ -62,6 +72,9 @@ impl Game for LightsOutGame {
     }
 
     fn ui(&mut self, ui: &mut Ui) {
+        let presses = self.presses();
+        self.hint.button(ui, !self.game.is_solved(), presses);
+        ui.separator();
         let layout = GridLayout::fit(ui.available_rect_before_wrap(), SIZE, SIZE, MAX_CELL);
         let response = ui.allocate_rect(layout.rect(), Sense::click());
         if let Some((x, y)) = self
@@ -84,6 +97,13 @@ impl Game for LightsOutGame {
                 painter.rect(light, CornerRadius::same(8), fill, edge, StrokeKind::Inside);
             }
         }
+        if let Some((x, y)) = self
+            .game
+            .hint()
+            .filter(|_| self.hint.showing(self.presses()))
+        {
+            paint_hint(painter, layout.cell_rect(x, y));
+        }
         self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
@@ -92,6 +112,7 @@ impl Game for LightsOutGame {
 #[cfg(test)]
 mod tests {
     use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
 
     use super::*;
 
@@ -123,5 +144,27 @@ mod tests {
         assert_ne!(game.is_on(1, 0), before[1]);
         harness.state_mut().undo();
         assert_eq!(harness.state().game.presses(), 0);
+    }
+
+    #[test]
+    fn hint_shows_a_light_of_the_solution_until_the_next_press() {
+        let mut harness = Harness::builder().with_size([600.0, 500.0]).build_ui_state(
+            |ui, game: &mut LightsOutGame| game.ui(ui),
+            LightsOutGame::new(2),
+        );
+        harness.run();
+
+        harness.get_by_label("Hint").click();
+        harness.run();
+
+        assert!(harness.state().hint.showing(0));
+        let (x, y) = harness
+            .state()
+            .game
+            .hint()
+            .expect("an unsolved puzzle has a hint");
+        harness.state_mut().game.press(x, y);
+        harness.run();
+        assert!(!harness.state().hint.showing(harness.state().presses()));
     }
 }

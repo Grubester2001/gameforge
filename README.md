@@ -35,8 +35,9 @@ roadmap" Claude document.
   so there are no sound files.
 - Chess, Shogi and Go list the moves played beside the board. Click a move to look at
   the position after it, then Back to the game to carry on.
-- The two-player board games have a Hint button that frames the move the computer would
-  play (not in network games).
+- Hint buttons: the two-player board games frame the move the computer would play (not
+  in network games); Sudoku, Math Sudoku, Tile Pairs, Blackjack, Tower of Hanoi, Lights
+  Out and the sliding puzzle show a next step too.
 - Daily offers the same Sudoku, Minesweeper board and Solitaire deal to everyone each day
   (new ones at midnight UTC), with a streak for each.
 - LAN plays the two-player board games (all but Backgammon) between two computers on the

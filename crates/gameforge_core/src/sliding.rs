@@ -1,5 +1,9 @@
 //! The 15 Puzzle and its 3x3 and 5x5 variants: numbered tiles sliding into one gap.
 
+use std::cmp::Reverse;
+use std::collections::hash_map::Entry;
+use std::collections::{BinaryHeap, HashMap};
+
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::IndexedRandom;
@@ -17,6 +21,13 @@ pub enum Direction {
     /// Toward the right.
     Right,
 }
+
+/// Most positions one stage of [`SlidingPuzzle::hint`] looks at before giving up, which
+/// bounds its time and memory (each costs a few dozen bytes).
+const HINT_SEARCH_LIMIT: usize = 400_000;
+
+/// Bits that hold one cell index in a packed hint-search state: 25 cells need 5.
+const CELL_BITS: u32 = 5;
 
 /// A sliding-tile puzzle. Tile 0 is the gap.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,6 +172,91 @@ impl SlidingPuzzle {
         !self.history.is_empty()
     }
 
+    /// A way to solve the puzzle from here, for hints, or `None` once solved (or if a
+    /// search gives up, which the tests show it does not for any shuffle).
+    ///
+    /// Solves in stages, as people do: the tiles are placed one at a time, the top rows
+    /// row by row and then the last two rows column by column, and each stage takes the
+    /// fewest slides that put its tile in place while every earlier one ends in place too.
+    /// Not the shortest solution overall, but found in moments even on the 5x5 board.
+    #[must_use]
+    pub fn plan(&self) -> Option<SolvePlan> {
+        if self.is_solved() {
+            return None;
+        }
+        let mut puzzle = Self {
+            history: Vec::new(),
+            ..self.clone()
+        };
+        let mut slides = Vec::new();
+        let order = solving_order(self.size);
+        for stage in 0..order.len() {
+            for position in puzzle.stage_slides(&order[..=stage])? {
+                puzzle.swap_with_gap(position);
+                slides.push(position);
+            }
+        }
+        Some(SolvePlan {
+            start: self.tiles.clone(),
+            slides,
+        })
+    }
+
+    /// The fewest slides (each the position of the tile slid) that bring the tile of every
+    /// goal position in `goals` home, by A* search. Only those tiles and the gap are
+    /// tracked, so the other tiles are interchangeable and the search stays small.
+    fn stage_slides(&self, goals: &[usize]) -> Option<Vec<usize>> {
+        let size = self.size;
+        let mut where_is = vec![0; self.tiles.len()];
+        for (position, &tile) in self.tiles.iter().enumerate() {
+            where_is[usize::from(tile)] = position;
+        }
+        let start: Vec<usize> = goals.iter().map(|&goal| where_is[goal + 1]).collect();
+        let distance = |positions: &[usize]| -> usize {
+            positions
+                .iter()
+                .zip(goals)
+                .map(|(&at, &goal)| {
+                    (at % size).abs_diff(goal % size) + (at / size).abs_diff(goal / size)
+                })
+                .sum()
+        };
+        let start_key = pack(self.gap, &start);
+        // The fewest slides found to each state, and the state before it on that route.
+        let mut best: HashMap<u128, (usize, u128)> = HashMap::from([(start_key, (0, start_key))]);
+        // `Reverse` turns Rust's max-heap into a min-heap on the estimated total.
+        let mut frontier = BinaryHeap::from([(Reverse(distance(&start)), start_key)]);
+        let mut positions = vec![0; goals.len()];
+        while let Some((_, key)) = frontier.pop() {
+            if best.len() > HINT_SEARCH_LIMIT {
+                return None;
+            }
+            let gap = unpack(key, &mut positions);
+            if distance(&positions) == 0 {
+                return Some(route_to(&best, key, start_key));
+            }
+            let slides = best[&key].0 + 1;
+            for next_gap in neighbors(size, gap) {
+                let mut moved = positions.clone();
+                if let Some(tile) = moved.iter_mut().find(|at| **at == next_gap) {
+                    *tile = gap;
+                }
+                let next_key = pack(next_gap, &moved);
+                match best.entry(next_key) {
+                    Entry::Occupied(known) if known.get().0 <= slides => continue,
+                    Entry::Occupied(mut known) => {
+                        known.insert((slides, key));
+                    }
+                    Entry::Vacant(open) => {
+                        open.insert((slides, key));
+                    }
+                }
+                frontier.push((Reverse(slides + distance(&moved)), next_key));
+            }
+        }
+        None
+    }
+
     fn swap_with_gap(&mut self, position: usize) {
         self.tiles.swap(position, self.gap);
         self.gap = position;
@@ -168,17 +264,107 @@ impl SlidingPuzzle {
 
     /// Positions orthogonally next to the gap.
     fn gap_neighbors(&self) -> impl Iterator<Item = usize> + use<> {
-        let (size, gap) = (self.size, self.gap);
-        let (column, row) = (gap % size, gap / size);
-        [
-            (row > 0).then(|| gap - size),
-            (row + 1 < size).then(|| gap + size),
-            (column > 0).then(|| gap - 1),
-            (column + 1 < size).then(|| gap + 1),
-        ]
-        .into_iter()
-        .flatten()
+        neighbors(self.size, self.gap)
     }
+}
+
+/// The slides from `start` to `end` in a finished search, each the position the gap
+/// moved to, found by walking back from `end` along each state's predecessor.
+fn route_to(best: &HashMap<u128, (usize, u128)>, end: u128, start: u128) -> Vec<usize> {
+    let mut slides = Vec::with_capacity(best[&end].0);
+    let mut key = end;
+    while key != start {
+        // The gap sits in the lowest bits of a packed state.
+        #[allow(clippy::cast_possible_truncation)]
+        slides.push((key & ((1 << CELL_BITS) - 1)) as usize);
+        key = best[&key].1;
+    }
+    slides.reverse();
+    slides
+}
+
+/// A worked-out solution from [`SlidingPuzzle::plan`]: the board it starts from and the
+/// slides that solve it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SolvePlan {
+    start: Vec<u8>,
+    slides: Vec<usize>,
+}
+
+impl SolvePlan {
+    /// The plan's next slide for `puzzle` (the position of the tile to slide), when the
+    /// puzzle stands at a step of the plan; `None` once it has left the plan, so a new
+    /// plan is needed.
+    ///
+    /// The stages of a plan can pass the same board twice; the slide after its last
+    /// visit is the one given, which skips the detour and always moves the plan on.
+    #[must_use]
+    pub fn next_slide(&self, puzzle: &SlidingPuzzle) -> Option<usize> {
+        let mut tiles = self.start.clone();
+        let mut gap = tiles.iter().position(|&tile| tile == 0)?;
+        let mut next = None;
+        for &position in &self.slides {
+            if tiles == puzzle.tiles {
+                next = Some(position);
+            }
+            tiles.swap(gap, position);
+            gap = position;
+        }
+        next
+    }
+}
+
+/// Positions orthogonally next to `cell` on a `size` x `size` board.
+fn neighbors(size: usize, cell: usize) -> impl Iterator<Item = usize> {
+    let (column, row) = (cell % size, cell / size);
+    [
+        (row > 0).then(|| cell - size),
+        (row + 1 < size).then(|| cell + size),
+        (column > 0).then(|| cell - 1),
+        (column + 1 < size).then(|| cell + 1),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+/// The goal positions in the order [`SlidingPuzzle::hint`] fills them: every row but the
+/// last two left to right, then the last two rows a column at a time, so the final tiles
+/// always have room to cycle into place. The last position is the gap's.
+fn solving_order(size: usize) -> Vec<usize> {
+    let top_rows = (0..size * (size - 2)).collect::<Vec<_>>();
+    let bottom_columns =
+        (0..size).flat_map(|column| [(size - 2) * size + column, (size - 1) * size + column]);
+    let mut order = top_rows;
+    order.extend(bottom_columns);
+    order.pop();
+    order
+}
+
+/// A search state as one number: the gap, then each tracked tile, `CELL_BITS` apiece.
+/// At most 24 tiles and the gap take 125 bits, which fit in a `u128`.
+fn pack(gap: usize, positions: &[usize]) -> u128 {
+    positions
+        .iter()
+        .rev()
+        .chain([&gap])
+        .fold(0, |key, &cell| (key << CELL_BITS) | cell as u128)
+}
+
+/// Undo [`pack`]: fill `positions` with the tracked tiles and return the gap.
+fn unpack(mut key: u128, positions: &mut [usize]) -> usize {
+    let mask = (1 << CELL_BITS) - 1;
+    // Each field is masked to 5 bits first, so the casts cannot truncate.
+    #[allow(clippy::cast_possible_truncation)]
+    let mut next = || {
+        let cell = (key & mask) as usize;
+        key >>= CELL_BITS;
+        cell
+    };
+    let gap = next();
+    for position in positions {
+        *position = next();
+    }
+    gap
 }
 
 #[cfg(test)]
@@ -214,6 +400,46 @@ mod tests {
                 assert!(sorted.iter().enumerate().all(|(i, &t)| usize::from(t) == i));
             }
         }
+    }
+
+    #[test]
+    fn following_the_plan_solves_every_size() {
+        for size in 3..=5 {
+            for seed in 0..3 {
+                let mut puzzle = SlidingPuzzle::new(size, seed);
+                let plan = puzzle.plan().expect("a shuffle has a plan");
+
+                while let Some(position) = plan.next_slide(&puzzle) {
+                    assert!(puzzle.slide(position), "size {size} seed {seed}: bad slide");
+                }
+
+                assert!(puzzle.is_solved(), "size {size} seed {seed}");
+            }
+        }
+    }
+
+    #[test]
+    fn plan_slides_the_last_tile_home() {
+        let mut puzzle = SlidingPuzzle::solved(3);
+        puzzle.swap_with_gap(7);
+
+        let plan = puzzle.plan().expect("unsolved");
+
+        assert_eq!(plan.next_slide(&puzzle), Some(8));
+    }
+
+    #[test]
+    fn leaving_the_plan_ends_it() {
+        let mut puzzle = SlidingPuzzle::new(3, 1);
+        let plan = puzzle.plan().expect("unsolved");
+        let off_plan = puzzle
+            .gap_neighbors()
+            .find(|&position| Some(position) != plan.next_slide(&puzzle))
+            .expect("the gap has two or more neighbours");
+
+        puzzle.slide(off_plan);
+
+        assert_eq!(plan.next_slide(&puzzle), None);
     }
 
     #[test]

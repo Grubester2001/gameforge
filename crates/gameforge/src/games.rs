@@ -40,7 +40,7 @@ pub mod word_search;
 use std::time::Duration;
 
 use eframe::egui::{
-    Color32, CornerRadius, Event, Painter, Pos2, Rect, RichText, ScrollArea, Shape, Stroke,
+    Button, Color32, CornerRadius, Event, Painter, Pos2, Rect, RichText, ScrollArea, Shape, Stroke,
     StrokeKind, Ui,
 };
 use gameforge_core::ai::Difficulty;
@@ -285,6 +285,44 @@ pub fn paint_hint(painter: &Painter, rect: Rect) {
         Stroke::new(width, HINT_COLOR),
         StrokeKind::Middle,
     );
+}
+
+/// The Hint button of a one-player game, and whether its hint is showing: from the press
+/// until the next move. Not saved, like anything on screen only for a moment.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct HintRequest {
+    /// The game's move count when Hint was pressed.
+    at: Option<usize>,
+}
+
+impl HintRequest {
+    /// Draw the Hint button.
+    ///
+    /// # Arguments
+    ///
+    /// * `ui` - Where to draw.
+    /// * `enabled` - Whether there is a hint to give (the puzzle is not solved yet).
+    /// * `moves` - The game's move count now.
+    ///
+    /// # Returns
+    ///
+    /// Whether it was pressed this frame.
+    pub fn button(&mut self, ui: &mut Ui, enabled: bool, moves: usize) -> bool {
+        let pressed = ui
+            .add_enabled(enabled, Button::new("Hint"))
+            .on_hover_text("Show the next move of a short way to finish")
+            .clicked();
+        if pressed {
+            self.at = Some(moves);
+        }
+        pressed
+    }
+
+    /// Whether the hint shows: no move has been made, or undone, since Hint was pressed.
+    #[must_use]
+    pub fn showing(self, moves: usize) -> bool {
+        self.at == Some(moves)
+    }
 }
 
 /// The moves of a game as a numbered list, two to a line (the first player's move, then
