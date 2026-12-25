@@ -8,6 +8,8 @@
 //!   the mover's list of legal moves. Both sides hold the same position, so that index
 //!   names the same move on each, whatever the game.
 //! * `NEW` - the sender started a new game.
+//! * `DEAL <ply> <seed>` - the host started a game of chance from `seed`, so both sides
+//!   roll the same dice; `ply` numbers it among the moves.
 //!
 //! Nothing secret crosses the wire, and every line is checked: anything unexpected ends
 //! the connection.
@@ -53,6 +55,13 @@ pub enum Message {
     },
     /// The sender started a new game.
     NewGame,
+    /// The host started a game of chance whose dice come from `seed`.
+    Deal {
+        /// The deal's number among the moves sent so far.
+        ply: u32,
+        /// Seeds the dice on both sides.
+        seed: u64,
+    },
 }
 
 impl Message {
@@ -62,6 +71,7 @@ impl Message {
             Self::Hello { game } => format!("{PROTOCOL} {game}\n"),
             Self::Move { ply, index } => format!("MOVE {ply} {index}\n"),
             Self::NewGame => "NEW\n".to_owned(),
+            Self::Deal { ply, seed } => format!("DEAL {ply} {seed}\n"),
         }
     }
 
@@ -85,6 +95,10 @@ impl Message {
             (Some("MOVE"), Some(ply), Some(index)) => Self::Move {
                 ply: ply.parse().map_err(|_| LanError::BadMessage)?,
                 index: index.parse().map_err(|_| LanError::BadMessage)?,
+            },
+            (Some("DEAL"), Some(ply), Some(seed)) => Self::Deal {
+                ply: ply.parse().map_err(|_| LanError::BadMessage)?,
+                seed: seed.parse().map_err(|_| LanError::BadMessage)?,
             },
             _ => return Err(LanError::BadMessage),
         };
@@ -362,7 +376,7 @@ impl Lan {
                     },
                     Some(Message::NewGame),
                 ),
-                Some(Ok(message @ Message::Move { .. })) => (
+                Some(Ok(message @ (Message::Move { .. } | Message::Deal { .. }))) => (
                     Self::Connected {
                         link,
                         host,
@@ -421,7 +435,8 @@ impl Lan {
         *self = Self::failure(&LanError::OutOfStep, String::new());
     }
 
-    fn send(&mut self, message: &Message) {
+    /// Send `message` while connected; a failure ends the connection.
+    pub fn send(&mut self, message: &Message) {
         if let Self::Connected { link, .. } = self
             && let Err(error) = link.send(message)
         {
@@ -453,7 +468,13 @@ impl Lan {
     }
 
     /// The setup panel: Host and Join, then the connection's state.
-    pub fn ui(&mut self, ui: &mut Ui) {
+    ///
+    /// # Arguments
+    ///
+    /// * `ui` - Where to draw the panel.
+    /// * `roles` - What the host and the guest do, finishing "you ...", such as
+    ///   `["move first", "move second"]`.
+    pub fn ui(&mut self, ui: &mut Ui, roles: [&str; 2]) {
         let mut next = None;
         ui.horizontal(|ui| match self {
             Self::Choosing { address } => {
@@ -499,9 +520,9 @@ impl Lan {
                 ui.label("Connected; checking the other computer's game...");
             }
             Self::Connected { link, host, .. } => {
-                let order = if *host { "first" } else { "second" };
+                let role = roles[usize::from(!*host)];
                 ui.label(format!(
-                    "Playing {} over the network; you move {order}.",
+                    "Playing {} over the network; you {role}.",
                     link.peer
                 ));
             }
@@ -588,6 +609,10 @@ mod tests {
             },
             Message::Move { ply: 12, index: 3 },
             Message::NewGame,
+            Message::Deal {
+                ply: 4,
+                seed: u64::MAX,
+            },
         ] {
             let line = message.encode();
             assert_eq!(Message::decode(line.trim_end()).ok(), Some(message));
@@ -599,6 +624,8 @@ mod tests {
             "MOVE a 2",
             "MOVE 1 2 3",
             "NEW now",
+            "DEAL 1",
+            "DEAL 1 -2",
             "HELLO",
         ] {
             assert!(Message::decode(junk).is_err(), "{junk:?}");

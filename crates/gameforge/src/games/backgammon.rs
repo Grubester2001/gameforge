@@ -1,10 +1,11 @@
-//! Backgammon board: dice, click-to-move checkers, the doubling cube and a running score.
+//! Backgammon board: dice, click-to-move checkers, the doubling cube and a running score,
+//! against the computer, a second player here, or one on another computer of the network.
 
 use std::borrow::Cow;
 
 use eframe::egui::{
-    Align2, Button, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui,
-    vec2,
+    Align2, Button, Checkbox, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape,
+    Stroke, Ui, vec2,
 };
 use gameforge_core::backgammon::{
     Backgammon, Board, CHECKERS, Outcome, Phase, Play, Spot, Step, WinKind,
@@ -14,10 +15,12 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 use serde::{Deserialize, Serialize};
 
+use super::computer::refuse_network;
 use super::{Opponent, opponent_picker, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
+use crate::lan::{self, Lan, Message};
 use crate::sound::{Cue, on_ok};
 use crate::stats;
 
@@ -46,6 +49,10 @@ const TARGET_COLOR: Color32 = Color32::from_rgb(90, 200, 255);
 const PLAYER_NAMES: [&str; 2] = ["White", "Black"];
 /// The side the computer plays.
 const COMPUTER: u8 = 1;
+/// The side the host of a network game plays; the guest plays the other.
+const HOST: u8 = 0;
+/// The number of action codes before the steps; see [`Action::encode`].
+const STEPS: u32 = 6;
 
 /// Board column of `point`, and whether it is in the top half. White's home board is the
 /// bottom right, so point 0 sits at the bottom right and point 23 at the top right.
@@ -127,7 +134,73 @@ struct Marks {
     sources: Vec<Spot>,
 }
 
-/// The Backgammon game as hosted by the launcher. The player is White.
+/// One thing a player does: the unit a network game sends to the other computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Action {
+    Roll,
+    Double,
+    /// Answer a double: accept it (`true`) or decline it.
+    Answer(bool),
+    /// Take back the last step of this turn.
+    Undo,
+    /// End the turn once its steps are taken.
+    Done,
+    Step(Step),
+}
+
+impl Action {
+    /// The action as a number for the network: a fixed code, or for a step [`STEPS`] plus
+    /// its place in `game`'s legal steps. `None` for a step that is not legal now.
+    fn encode(self, game: &Backgammon) -> Option<u32> {
+        Some(match self {
+            Self::Roll => 0,
+            Self::Double => 1,
+            Self::Answer(false) => 2,
+            Self::Answer(true) => 3,
+            Self::Undo => 4,
+            Self::Done => 5,
+            Self::Step(step) => {
+                let index = game.legal_steps().iter().position(|legal| *legal == step)?;
+                STEPS + u32::try_from(index).ok()?
+            }
+        })
+    }
+
+    /// The action `code` names in `game`, the reverse of [`Self::encode`]; `None` for a
+    /// step number past the legal steps.
+    fn decode(code: u32, game: &Backgammon) -> Option<Self> {
+        Some(match code {
+            0 => Self::Roll,
+            1 => Self::Double,
+            2 => Self::Answer(false),
+            3 => Self::Answer(true),
+            4 => Self::Undo,
+            5 => Self::Done,
+            _ => {
+                let index = usize::try_from(code - STEPS).ok()?;
+                Self::Step(*game.legal_steps().get(index)?)
+            }
+        })
+    }
+}
+
+/// A network game: the connection, and how far the two computers have got.
+///
+/// Both computers roll the dice from the same seed, which the host picks for each game
+/// and sends (a deal); after that each side sends its actions, numbered in one count
+/// with the deals so a stray message shows up at once.
+#[derive(Debug, Default)]
+struct Network {
+    lan: Lan,
+    /// The number of the next deal or action, counted from connecting.
+    ply: u32,
+    /// Whether this game's seed is agreed: the host deals on connecting and for each new
+    /// game, and the guest waits for it.
+    dealt: bool,
+}
+
+/// The Backgammon game as hosted by the launcher. The player is White, except as the
+/// guest of a network game.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct BackgammonGame {
     /// The keyboard highlight on the board.
@@ -146,6 +219,10 @@ pub struct BackgammonGame {
     /// changes. Not saved.
     #[serde(skip)]
     hint: Option<(Step, Backgammon)>,
+    /// The network game, when playing over the network. Such a game is never saved:
+    /// writing one out fails, so the launcher keeps no copy of it.
+    #[serde(serialize_with = "refuse_network", skip_deserializing)]
+    network: Option<Network>,
 }
 
 impl BackgammonGame {
@@ -164,7 +241,18 @@ impl BackgammonGame {
             score: [0; 2],
             layout: None,
             hint: None,
+            network: (opponent == Opponent::Lan).then(Network::default),
         }
+    }
+
+    /// Start over from `seed`, keeping the opponent, the cube setting, the session score
+    /// and the network connection.
+    fn restart(&mut self, seed: u64) {
+        let network = self.network.take();
+        let score = self.score;
+        *self = Self::new(seed, self.opponent, self.game.cube_enabled());
+        self.score = score;
+        self.network = network;
     }
 
     /// The suggested step, while the game is as it was when Hint was pressed.
@@ -179,14 +267,40 @@ impl BackgammonGame {
         matches!(self.opponent, Opponent::Computer(_))
     }
 
-    /// Whether the side to act now is the computer: the mover, or the one answering a
-    /// double.
-    fn computer_acts(&self) -> bool {
-        let actor = match self.game.phase() {
+    /// The side the person at this computer plays, when only one side is theirs: White
+    /// against the computer, the side assigned once a network game is connected, and
+    /// `None` when two people share this computer.
+    fn local_side(&self) -> Option<u8> {
+        match self.opponent {
+            Opponent::Computer(_) => Some(1 - COMPUTER),
+            Opponent::Human => None,
+            Opponent::Lan => self.network.as_ref().and_then(|network| {
+                // `then` maps `true` to `Some`, so the side counts only once dealt.
+                network.dealt.then(|| network.lan.local_side()).flatten()
+            }),
+        }
+    }
+
+    /// The side to act now: the mover, or the one answering a double.
+    fn actor(&self) -> u8 {
+        match self.game.phase() {
             Phase::DoubleOffered => 1 - self.game.to_move(),
-            _ => self.game.to_move(),
-        };
-        self.against_computer() && actor == COMPUTER && !self.is_over()
+            Phase::Rolling | Phase::Moving | Phase::Over(_) => self.game.to_move(),
+        }
+    }
+
+    /// Whether the side to act now is the computer.
+    fn computer_acts(&self) -> bool {
+        self.against_computer() && self.actor() == COMPUTER && !self.is_over()
+    }
+
+    /// Whether a person here may act now: the game goes on and it is their side's turn.
+    fn may_act(&self) -> bool {
+        !self.is_over()
+            && match self.opponent {
+                Opponent::Human => true,
+                Opponent::Computer(_) | Opponent::Lan => self.local_side() == Some(self.actor()),
+            }
     }
 
     fn is_over(&self) -> bool {
@@ -194,10 +308,11 @@ impl BackgammonGame {
     }
 
     fn name(&self, player: u8) -> &'static str {
-        if self.against_computer() {
-            ["You", "The computer"][usize::from(player)]
-        } else {
-            PLAYER_NAMES[usize::from(player)]
+        match self.local_side() {
+            Some(side) if side == player => "You",
+            Some(_) if self.against_computer() => "The computer",
+            Some(_) => "Your opponent",
+            None => PLAYER_NAMES[usize::from(player)],
         }
     }
 
@@ -235,16 +350,14 @@ impl BackgammonGame {
 
     /// Handle a click on `spot`: pick a checker to move, or move the picked one there.
     fn click(&mut self, spot: Spot) {
-        if self.computer_acts() || self.game.phase() != Phase::Moving {
+        if !self.may_act() || self.game.phase() != Phase::Moving {
             return;
         }
         let steps = self.game.legal_steps();
         if let Some(from) = self.selected
             && let Some(&step) = steps.iter().find(|s| s.from == from && s.to == spot)
         {
-            if on_ok(self.game.step(step), Cue::Piece).is_ok() {
-                self.finish_if_won();
-            }
+            self.act(Action::Step(step));
             let still_movable = self.game.legal_steps().iter().any(|s| s.from == from);
             self.selected = still_movable.then_some(from);
             return;
@@ -259,30 +372,154 @@ impl BackgammonGame {
         }
     }
 
-    fn roll(&mut self) {
-        if self.game.roll(&mut self.rng).is_ok() {
+    /// Make `action` for the side to act, whoever chose it.
+    ///
+    /// # Returns
+    ///
+    /// Whether it was made; `false` if it does not fit the game now.
+    fn apply(&mut self, action: Action) -> bool {
+        let result = match action {
+            Action::Roll => self.game.roll(&mut self.rng).map(|_| ()),
+            Action::Double => self.game.offer_double(),
+            Action::Answer(accept) => self.game.answer_double(accept),
+            Action::Undo if self.game.can_undo_step() => {
+                self.game.undo_step();
+                Ok(())
+            }
+            Action::Undo => return false,
+            Action::Done => self.game.end_turn(),
+            Action::Step(step) => on_ok(self.game.step(step), Cue::Piece),
+        };
+        if result.is_err() {
+            return false;
+        }
+        if !matches!(action, Action::Step(_)) {
             self.selected = None;
+        }
+        if action == Action::Roll {
             self.computer_turn = None;
         }
+        self.finish_if_won();
+        true
     }
 
-    fn end_turn(&mut self) {
-        if self.game.end_turn().is_ok() {
-            self.selected = None;
-            self.run_computer_and_score();
+    /// Make `action` for the person here, if it is theirs to make: tell the other computer
+    /// in a network game, then let the computer reply in a game against it.
+    fn act(&mut self, action: Action) {
+        if !self.may_act() {
+            return;
+        }
+        // Encode before acting: a step's number is its place among the steps legal now.
+        let code = action.encode(&self.game);
+        if !self.apply(action) {
+            return;
+        }
+        if let (Some(network), Some(code)) = (&mut self.network, code) {
+            network.lan.send(&Message::Move {
+                ply: network.ply,
+                index: code,
+            });
+            network.ply += 1;
+        }
+        self.run_computer_and_score();
+    }
+
+    /// The name of the game in a network greeting: both computers must play the same
+    /// version with the same cube setting.
+    fn network_key(&self) -> String {
+        let cube = if self.game.cube_enabled() {
+            " cube"
+        } else {
+            ""
+        };
+        format!("{}{cube}", std::any::type_name::<Self>())
+    }
+
+    /// As the host, start a game from a new seed and send it to the guest.
+    fn deal(&mut self) {
+        let seed = random_seed();
+        self.restart(seed);
+        if let Some(network) = &mut self.network {
+            network.lan.send(&Message::Deal {
+                ply: network.ply,
+                seed,
+            });
+            network.ply += 1;
+            network.dealt = true;
         }
     }
 
-    fn answer_double(&mut self, accept: bool) {
-        if self.game.answer_double(accept).is_ok() {
-            self.finish_if_won();
-            self.run_computer_and_score();
+    /// Move the network setup along and act on what the other computer sent: the host
+    /// deals once connected, and each side follows the other's deals and actions. Anything
+    /// that does not fit this game ends the connection.
+    fn poll_network(&mut self) {
+        let key = self.network_key();
+        loop {
+            let Some(network) = &mut self.network else {
+                return;
+            };
+            let message = network.lan.poll(&key);
+            let Some(side) = network.lan.local_side() else {
+                // Not connected (or no longer): a new connection counts from 0 again.
+                network.ply = 0;
+                network.dealt = false;
+                return;
+            };
+            if side == HOST && !network.dealt {
+                self.deal();
+            }
+            let Some(message) = message else {
+                return;
+            };
+            if !self.follow(side, &message)
+                && let Some(network) = &mut self.network
+            {
+                network.lan.fail_out_of_step();
+            }
         }
     }
 
-    fn offer_double(&mut self) {
-        if self.game.offer_double().is_ok() {
-            self.run_computer_and_score();
+    /// Follow `message` from the other computer, this one playing `side`.
+    ///
+    /// # Returns
+    ///
+    /// Whether it fit the game; `false` means the two computers disagree.
+    fn follow(&mut self, side: u8, message: &Message) -> bool {
+        let Some(network) = &mut self.network else {
+            return true;
+        };
+        // `*message`: match the message itself; its numbers are copied out.
+        match *message {
+            Message::Deal { ply, seed } if side != HOST => {
+                self.restart(seed);
+                if let Some(network) = &mut self.network {
+                    network.ply = ply.saturating_add(1);
+                    network.dealt = true;
+                }
+                true
+            }
+            // The guest asks for a new game; the host deals it.
+            Message::NewGame if side == HOST => {
+                self.deal();
+                true
+            }
+            // An action from before the host's latest deal, or one reaching a guest that
+            // has asked for a new game: the deal replaces that game, so pass over it.
+            Message::Move { ply, .. } if (side == HOST && ply < network.ply) || !network.dealt => {
+                true
+            }
+            Message::Move { ply, index } if ply == network.ply && self.actor() != side => {
+                let made =
+                    Action::decode(index, &self.game).is_some_and(|action| self.apply(action));
+                if made && let Some(network) = &mut self.network {
+                    network.ply += 1;
+                }
+                made
+            }
+            Message::Deal { .. }
+            | Message::NewGame
+            | Message::Move { .. }
+            | Message::Hello { .. } => false,
         }
     }
 
@@ -298,7 +535,16 @@ impl BackgammonGame {
     fn action_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let mut cube = self.game.cube_enabled();
-            if ui.checkbox(&mut cube, "Doubling cube").changed() {
+            // Both computers of a network game must agree on the cube, so it is fixed once
+            // they connect.
+            let connected = self
+                .network
+                .as_ref()
+                .is_some_and(|network| network.lan.local_side().is_some());
+            if ui
+                .add_enabled(!connected, Checkbox::new(&mut cube, "Doubling cube"))
+                .changed()
+            {
                 let score = self.score;
                 *self = Self::new(random_seed(), self.opponent, cube);
                 self.score = score;
@@ -306,31 +552,34 @@ impl BackgammonGame {
                 return;
             }
             ui.separator();
-            if self.computer_acts() || self.is_over() {
+            if !self.may_act() {
                 return;
             }
             match self.game.phase() {
                 Phase::Rolling => {
                     if self.game.can_double() && ui.button("Double").clicked() {
-                        self.offer_double();
+                        self.act(Action::Double);
                     }
                     if ui.button("Roll").clicked() {
-                        self.roll();
+                        self.act(Action::Roll);
                     }
                 }
                 Phase::DoubleOffered => {
                     if ui.button("Accept").clicked() {
-                        self.answer_double(true);
+                        self.act(Action::Answer(true));
                     }
                     if ui.button("Decline").clicked() {
-                        self.answer_double(false);
+                        self.act(Action::Answer(false));
                     }
                 }
                 Phase::Moving => {
                     if self.game.turn_complete() && ui.button("Done").clicked() {
-                        self.end_turn();
+                        self.act(Action::Done);
                     }
-                    let can_hint = !self.game.turn_complete() && self.shown_hint().is_none();
+                    // A network game has no hints, as the other player cannot see them.
+                    let can_hint = self.network.is_none()
+                        && !self.game.turn_complete()
+                        && self.shown_hint().is_none();
                     if ui
                         .add_enabled(can_hint, Button::new("Hint"))
                         .on_hover_text("Mark the step the computer would make on Hard")
@@ -574,7 +823,7 @@ impl BackgammonGame {
         } else {
             "points"
         };
-        let verb = if self.against_computer() && outcome.winner == 0 {
+        let verb = if self.local_side() == Some(outcome.winner) {
             "win"
         } else {
             "wins"
@@ -589,37 +838,57 @@ impl BackgammonGame {
 
 impl Game for BackgammonGame {
     fn outcome(&self) -> Option<stats::Outcome> {
-        match self.game.phase() {
-            Phase::Over(result) if self.against_computer() => Some(if result.winner == COMPUTER {
-                stats::Outcome::Lost
-            } else {
-                stats::Outcome::Won
-            }),
-            Phase::Over(_) | Phase::Rolling | Phase::DoubleOffered | Phase::Moving => None,
-        }
+        let Phase::Over(result) = self.game.phase() else {
+            return None;
+        };
+        let local = self.local_side()?;
+        Some(if result.winner == local {
+            stats::Outcome::Won
+        } else {
+            stats::Outcome::Lost
+        })
     }
 
     fn new_game(&mut self) {
-        let score = self.score;
-        *self = Self::new(random_seed(), self.opponent, self.game.cube_enabled());
-        self.score = score;
-        self.run_computer_and_score();
+        let side = self
+            .network
+            .as_ref()
+            .and_then(|network| network.lan.local_side());
+        match (side, &mut self.network) {
+            (Some(HOST), _) => self.deal(),
+            // The guest asks the host for a new game and waits for its deal.
+            (Some(_), Some(network)) => {
+                network.lan.send(&Message::NewGame);
+                network.dealt = false;
+            }
+            (Some(_) | None, _) => {
+                self.restart(random_seed());
+                self.run_computer_and_score();
+            }
+        }
     }
 
     fn can_undo(&self) -> bool {
-        !self.computer_acts() && self.game.can_undo_step()
+        self.may_act() && self.game.can_undo_step()
     }
 
     fn undo(&mut self) {
-        if self.can_undo() {
-            self.game.undo_step();
-            self.selected = None;
-        }
+        self.act(Action::Undo);
     }
 
     fn status(&self) -> Cow<'_, str> {
         let mover = self.game.to_move();
         let dice = self.game.dice();
+        let waiting = self.network.as_ref().and_then(|network| {
+            match (network.lan.local_side(), network.dealt) {
+                (None, _) => Some("Host or join above to play over the network."),
+                (Some(_), false) => Some("Waiting for the host to start the game..."),
+                (Some(_), true) => None,
+            }
+        });
+        if let Some(waiting) = waiting {
+            return Cow::Borrowed(waiting);
+        }
         let state = match self.game.phase() {
             Phase::Over(outcome) => self.outcome_text(outcome),
             Phase::DoubleOffered => format!(
@@ -663,9 +932,15 @@ impl Game for BackgammonGame {
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        if let Some(opponent) = opponent_picker(ui, self.opponent, false) {
+        if let Some(opponent) = opponent_picker(ui, self.opponent, true) {
             *self = Self::new(random_seed(), opponent, self.game.cube_enabled());
         }
+        if let Some(network) = &mut self.network {
+            network.lan.ui(ui, ["play White", "play Black"]);
+            // Check for the other computer's messages even while nothing else happens.
+            ui.ctx().request_repaint_after(lan::POLL_INTERVAL);
+        }
+        self.poll_network();
         if self.computer_acts() {
             self.run_computer_and_score();
         }
@@ -844,14 +1119,100 @@ mod tests {
         while let Some(step) = game.game.legal_steps().first().copied() {
             game.game.step(step).expect("legal");
         }
-        game.end_turn();
+        game.act(Action::Done);
         let doubler = game.game.to_move();
 
-        game.offer_double();
-        game.answer_double(false);
+        game.act(Action::Double);
+        game.act(Action::Answer(false));
 
         assert!(game.is_over());
         assert_eq!(game.score[usize::from(doubler)], 1);
         assert!(game.status().contains("wins: 1 point."));
+    }
+
+    #[test]
+    fn actions_round_trip_through_their_codes() {
+        let game = Backgammon::new(true, &mut StdRng::seed_from_u64(4));
+        let steps = game.legal_steps();
+        let actions = [
+            Action::Roll,
+            Action::Double,
+            Action::Answer(false),
+            Action::Answer(true),
+            Action::Undo,
+            Action::Done,
+        ]
+        .into_iter()
+        .chain(steps.iter().copied().map(Action::Step));
+        for action in actions {
+            let code = action.encode(&game).expect("legal now");
+            assert_eq!(Action::decode(code, &game), Some(action));
+        }
+        let past = STEPS + u32::try_from(steps.len()).expect("few steps");
+        assert_eq!(Action::decode(past, &game), None);
+    }
+
+    /// Poll both computers until they agree on the game and have followed every message.
+    fn settle(host: &mut BackgammonGame, guest: &mut BackgammonGame) {
+        let start = std::time::Instant::now();
+        let synced = |game: &BackgammonGame| game.network.as_ref().map(|n| (n.dealt, n.ply));
+        loop {
+            host.poll_network();
+            guest.poll_network();
+            if synced(host) == synced(guest) && synced(host).is_some_and(|(dealt, _)| dealt) {
+                break;
+            }
+            assert!(start.elapsed().as_secs() < 5, "timed out");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert_eq!(host.game, guest.game);
+    }
+
+    /// Roll if needed, take every step the dice allow, and end the turn.
+    fn play_turn(game: &mut BackgammonGame) {
+        game.act(Action::Roll);
+        while let Some(step) = game.game.legal_steps().first().copied() {
+            game.act(Action::Step(step));
+        }
+        game.act(Action::Done);
+    }
+
+    #[test]
+    fn two_computers_play_the_same_game_over_the_network() {
+        let (host_lan, guest_lan) = crate::lan::testing::connected_pair();
+        // Different seeds: the guest must take the host's dice.
+        let mut host = BackgammonGame::new(1, Opponent::Lan, false);
+        let mut guest = BackgammonGame::new(2, Opponent::Lan, false);
+        host.network = Some(Network {
+            lan: host_lan,
+            ..Network::default()
+        });
+        guest.network = Some(Network {
+            lan: guest_lan,
+            ..Network::default()
+        });
+        settle(&mut host, &mut guest);
+        assert_eq!(guest.local_side(), Some(1));
+
+        for _ in 0..4 {
+            let host_moves = host.may_act();
+            let (mover, waiter) = if host_moves {
+                (&mut host, &mut guest)
+            } else {
+                (&mut guest, &mut host)
+            };
+            assert!(!waiter.may_act(), "only one side acts");
+            play_turn(mover);
+            settle(&mut host, &mut guest);
+            assert_eq!(host.may_act(), !host_moves, "the turn passed");
+        }
+
+        // The guest asks for a new game; the host deals it.
+        let before = host.network.as_ref().map(|n| n.ply);
+        guest.new_game();
+        assert!(guest.status().starts_with("Waiting for the host"));
+        settle(&mut host, &mut guest);
+        assert!(host.network.as_ref().map(|n| n.ply) > before);
+        assert_eq!(host.game.taken(), []);
     }
 }

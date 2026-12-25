@@ -77,6 +77,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Copy SGF in Go puts the game on the clipboard in SGF, the format Go programs share
   (board size, komi, area scoring, the players, the result and every move), as Copy PGN
   already does for Chess.
+- LAN play for Backgammon. The host picks a seed for each game's dice and sends it, so
+  both computers roll the same numbers; the host plays White, and the opening roll decides
+  who moves first, as usual. The doubling cube setting is fixed once the two connect, and
+  a guest's New game asks the host to deal one. Network games have no hints.
 
 ### Changed
 

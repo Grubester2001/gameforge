@@ -92,8 +92,8 @@ pub struct Match<G: SearchGame> {
 /// Serialize a game's missing network connection as nothing, and refuse to write out a
 /// game that has one: the other computer could not pick up where it left off.
 #[allow(clippy::ref_option)] // serde's `serialize_with` passes the field by reference
-fn refuse_network<S: serde::Serializer>(
-    lan: &Option<Lan>,
+pub(super) fn refuse_network<T, S: serde::Serializer>(
+    lan: &Option<T>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     match lan {
@@ -368,7 +368,7 @@ where
             ui.ctx().request_repaint();
         }
         if let Some(lan) = &mut self.lan {
-            lan.ui(ui);
+            lan.ui(ui, ["move first", "move second"]);
             // Check for the other computer's messages even while nothing else happens.
             ui.ctx().request_repaint_after(lan::POLL_INTERVAL);
         }
