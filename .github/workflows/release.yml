@@ -175,7 +175,9 @@ jobs:
   publish:
     name: Publish release
     needs: build
-    if: github.ref_type == 'tag'
+    # always() lets the optional macOS build fail or go unscheduled; the check below still
+    # requires every supported platform's files.
+    if: always() && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -184,6 +186,14 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+
+      - name: Check the supported platforms built
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for file in windows-x86_64.zip windows-x86_64-setup.exe \
+            linux-{x86_64,arm64}.{tar.gz,AppImage,deb,flatpak}; do
+            test -f "dist/gameforge-${version}-${file}" || { echo "missing $file"; exit 1; }
+          done
 
       # The release notes are the changelog section for this version.
       - name: Extract release notes
