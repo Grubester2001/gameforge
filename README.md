@@ -33,6 +33,8 @@ roadmap" Claude document.
 - Sound effects: a knock for each piece placed, a snap for each card played, and a chime
   for a win (falling notes for a loss, level ones for a draw). The sounds are made in code,
   so there are no sound files.
+- Chess, Shogi and Go list the moves played beside the board. Click a move to look at
+  the position after it, then Back to the game to carry on.
 - Daily offers the same Sudoku, Minesweeper board and Solitaire deal to everyone each day
   (new ones at midnight UTC), with a streak for each.
 - LAN plays the two-player board games (all but Backgammon) between two computers on the

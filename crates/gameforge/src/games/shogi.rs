@@ -14,7 +14,7 @@ use gameforge_core::shogi::{GOTE, HAND_KINDS, Kind, Move, Outcome, Piece, SENTE,
 use serde::{Deserialize, Serialize};
 
 use super::computer::Match;
-use super::{Opponent, convex_shape, numbered_moves};
+use super::{Opponent, convex_shape};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -230,7 +230,8 @@ impl ShogiGame {
 
     fn paint(&self, ui: &Ui, layout: &GridLayout) {
         let painter = ui.painter();
-        let position = self.shogi().position();
+        let shown = self.game.shown();
+        let position = shown.position();
         let cell = layout.cell_rect(0, 0).width();
         let board = layout
             .cell_rect(1, 0)
@@ -244,7 +245,7 @@ impl ShogiGame {
         }
         Self::paint_grid(painter, board, cell);
 
-        let last = self.shogi().moves().last().copied();
+        let last = shown.moves().last().copied();
         let targets: Vec<u8> = self
             .selected
             .map(|selection| self.moves_for(selection).iter().map(|mv| mv.to()).collect())
@@ -345,7 +346,7 @@ impl ShogiGame {
 
     /// Both players' pieces in hand, with counts above one.
     fn paint_hands(&self, painter: &Painter, layout: &GridLayout) {
-        let position = self.shogi().position();
+        let position = self.game.shown().position();
         let mover = position.side_to_move();
         let cell = layout.cell_rect(0, 0).width();
         for owner in [SENTE, GOTE] {
@@ -480,16 +481,20 @@ impl Game for ShogiGame {
         {
             self.click(target);
         }
+        if self.game.is_reviewing() {
+            // A piece picked up before looking back cannot move from an earlier position.
+            self.selected = None;
+        }
         self.paint(ui, &layout);
         let panel = Rect::from_min_max(
             pos2(layout.rect().max.x + 20.0, layout.rect().min.y),
             pos2(area.max.x, layout.rect().max.y),
         );
-        let moves = self.shogi().notation();
         ui.scope_builder(UiBuilder::new().max_rect(panel), |ui| {
             ui.strong("Moves");
             ui.separator();
-            numbered_moves(ui, moves);
+            self.game
+                .move_list(ui, |shogi, _| Cow::Borrowed(shogi.notation()));
         });
         self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);

@@ -12,7 +12,7 @@ use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
 use super::computer::Match;
-use super::{Opponent, convex_shape, numbered_moves};
+use super::{Opponent, convex_shape};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -286,7 +286,7 @@ impl ChessGame {
 
     fn paint(&self, ui: &Ui, layout: &GridLayout) {
         let painter = ui.painter();
-        let chess = self.chess();
+        let chess = self.game.shown();
         let position = chess.position();
         let last = chess.moves().last().copied();
         let targets = self
@@ -371,8 +371,8 @@ impl ChessGame {
         }
     }
 
-    /// The numbered move list and the PGN button.
-    fn move_list(&self, ui: &mut Ui) {
+    /// The numbered move list, whose moves show earlier positions, and the PGN button.
+    fn move_list(&mut self, ui: &mut Ui) {
         ui.strong("Moves");
         let chess = self.chess();
         if ui
@@ -384,7 +384,8 @@ impl ChessGame {
             ui.ctx().copy_text(pgn);
         }
         ui.separator();
-        numbered_moves(ui, chess.san_moves());
+        self.game
+            .move_list(ui, |chess, _| Cow::Borrowed(chess.san_moves()));
     }
 }
 
@@ -482,6 +483,10 @@ impl Game for ChessGame {
             .and_then(|(column, row)| square_at(column, row, self.flipped()))
         {
             self.click(square);
+        }
+        if self.game.is_reviewing() {
+            // A piece picked up before looking back cannot move from an earlier position.
+            self.selected = None;
         }
         self.paint(ui, &layout);
         let panel = Rect::from_min_max(

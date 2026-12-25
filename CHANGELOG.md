@@ -20,11 +20,14 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Okabe-Ito colors, which stay distinct under the common kinds of color blindness, for
   Code Breaker pegs and Minesweeper numbers. Word Guess, Hangman and Sea Battle already
   use blue and orange, so they need no change.
-
 - Animations: in Chess, Shogi and Checkers the moved piece glides to its square (hop by
   hop for a multiple jump in Checkers), in Go the stones a move captures fade away, and in
   Solitaire and FreeCell moved cards slide to their new place, drops included. They follow
   the Play animations setting.
+- Move history: Chess, Shogi and Go list the moves played beside the board (Go names
+  points by column letter and row, such as C7). Clicking a move shows the position after
+  it, and Back to the game, or clicking the latest move, returns to play; no move can be
+  made while looking back.
 
 ### Changed
 

@@ -2,6 +2,7 @@
 //! a background thread so the window keeps drawing (and animating) while a deep search
 //! runs, and opponents on another computer of the local network.
 
+use std::borrow::Cow;
 use std::thread::JoinHandle;
 
 use eframe::egui::Ui;
@@ -10,7 +11,7 @@ use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 use serde::{Deserialize, Serialize};
 
-use super::{Motion, Opponent, opponent_picker};
+use super::{Motion, Opponent, move_list, opponent_picker};
 use crate::lan::{self, Lan, Message};
 use crate::sound::{self, Cue};
 use crate::stats::Outcome;
@@ -62,13 +63,25 @@ impl<M: Send + 'static> Thinking<M> {
 /// A game between the player and the computer, a second player at the same computer, or
 /// a second player on another computer of the network.
 ///
-/// It holds the position, the positions before each human move (for undo), the computer's
-/// search while it runs, and the network connection. The computer, when there is one,
+/// It holds the starting position and every move since (for undo, and to show earlier
+/// positions), the computer's search while it runs, and the network connection. The computer, when there is one,
 /// plays side 1; over the network the host plays side 0.
 #[derive(Debug, Serialize, Deserialize)]
+// serde cannot work out on its own that the moves need saving too.
+#[serde(bound(
+    serialize = "G: Serialize, G::Move: Serialize",
+    deserialize = "G: Deserialize<'de>, G::Move: Deserialize<'de>"
+))]
 pub struct Match<G: SearchGame> {
+    /// The position the game started from.
+    start: G,
+    /// The position now: `start` with every move in `played` made.
     position: G,
-    history: Vec<G>,
+    /// Every move played since the start, in order; their count numbers the moves sent
+    /// over the network.
+    played: Vec<G::Move>,
+    /// How many moves had been played before each of the person's moves, for undo.
+    turns: Vec<usize>,
     opponent: Opponent,
     /// Not saved: a resumed game seeds a new generator.
     #[serde(skip, default = "gameforge_core::fresh_rng")]
@@ -80,15 +93,15 @@ pub struct Match<G: SearchGame> {
     /// writing one out fails, so the launcher keeps no copy of it.
     #[serde(serialize_with = "refuse_network", skip_deserializing)]
     lan: Option<Lan>,
-    /// Moves played since the start, which numbers the moves sent over the network.
-    plies: u32,
     /// Names the game in a network greeting: both computers must name the same one.
     key: String,
-    /// The latest move, while the game animates it. Not saved, like any animation.
-    #[serde(skip)]
-    latest: Option<G::Move>,
+    /// The latest move while it is animated. Not saved, like any animation.
     #[serde(skip)]
     motion: Motion<G::Move>,
+    /// An earlier position being looked at, with the number of moves that led to it.
+    /// Not saved: a resumed game shows the game as it stands.
+    #[serde(skip)]
+    review: Option<(usize, G)>,
 }
 
 /// Serialize a game's missing network connection as nothing, and refuse to write out a
@@ -103,6 +116,12 @@ fn refuse_network<S: serde::Serializer>(
         None => serializer.serialize_none(),
     }
 }
+
+/// Writes the moves of a game down, given the position now and the moves played, for
+/// [`Match::move_list`]. A plain function (not a closure) so the notation may borrow from
+/// either argument.
+// `for<'a>`: whatever the borrow, the notation may live as long as both arguments.
+pub type Notation<G> = for<'a> fn(&'a G, &'a [<G as SearchGame>::Move]) -> Cow<'a, [String]>;
 
 /// The side the computer plays; the player always has side 0 and moves first.
 const COMPUTER_SIDE: u8 = 1;
@@ -123,17 +142,18 @@ where
     #[must_use]
     pub fn new(position: G, opponent: Opponent, seed: u64) -> Self {
         Self {
+            start: position.clone(),
             position,
-            history: Vec::new(),
+            played: Vec::new(),
+            turns: Vec::new(),
             opponent,
             rng: StdRng::seed_from_u64(seed),
             thinking: None,
             lan: (opponent == Opponent::Lan).then(Lan::default),
-            plies: 0,
             // `type_name` is the same on both computers when they run the same version.
             key: std::any::type_name::<G>().to_owned(),
-            latest: None,
             motion: Motion::default(),
+            review: None,
         }
     }
 
@@ -179,6 +199,9 @@ where
     /// computer's turn nor the network opponent's.
     #[must_use]
     pub fn awaiting_human(&self) -> bool {
+        if self.review.is_some() {
+            return false;
+        }
         let side = self.position.side_to_move();
         let theirs = match self.opponent {
             Opponent::Human => true,
@@ -246,12 +269,14 @@ where
         };
         match &mut self.lan {
             // A list of legal moves is far shorter than `u32::MAX`.
-            Some(lan) => lan.send_move(self.plies, u32::try_from(index).unwrap_or(u32::MAX)),
-            None => self.history.push(self.position.clone()),
+            Some(lan) => lan.send_move(
+                u32::try_from(self.played.len()).unwrap_or(u32::MAX),
+                u32::try_from(index).unwrap_or(u32::MAX),
+            ),
+            None => self.turns.push(self.played.len()),
         }
         self.position = self.position.play(mv);
-        self.plies += 1;
-        self.latest = Some(mv);
+        self.played.push(mv);
         sound::cue(Cue::Piece);
         self.start_computer();
         true
@@ -285,8 +310,7 @@ where
         match self.thinking.take()?.try_finish() {
             Ok(Some(mv)) => {
                 self.position = self.position.play(mv);
-                self.plies += 1;
-                self.latest = Some(mv);
+                self.played.push(mv);
                 sound::cue(Cue::Piece);
                 // Games with extra turns may hand the computer another move.
                 self.start_computer();
@@ -311,15 +335,16 @@ where
             .is_some_and(|side| side != self.position.side_to_move());
         let mv = usize::try_from(index)
             .ok()
-            .filter(|_| their_turn && ply == self.plies)
+            .filter(|_| {
+                their_turn && usize::try_from(ply).is_ok_and(|ply| ply == self.played.len())
+            })
             .and_then(|index| self.position.legal_moves().into_iter().nth(index));
         let Some(mv) = mv else {
             lan.fail_out_of_step();
             return None;
         };
         self.position = self.position.play(mv);
-        self.plies += 1;
-        self.latest = Some(mv);
+        self.played.push(mv);
         sound::cue(Cue::Piece);
         Some(mv)
     }
@@ -331,9 +356,8 @@ where
     ///
     /// The newly chosen opponent when the player picks a different one, otherwise `None`.
     pub fn controls(&mut self, ui: &mut Ui) -> Option<Opponent> {
-        // Moves numbered from 0 fit a usize on every platform this builds for.
-        let played = usize::try_from(self.plies).unwrap_or(usize::MAX);
-        self.motion.update(ui, played, self.latest);
+        self.motion
+            .update(ui, self.played.len(), self.played.last().copied());
         let chosen = opponent_picker(ui, self.opponent, true);
         if let Some(lan) = &mut self.lan {
             lan.ui(ui);
@@ -390,25 +414,68 @@ where
     /// meanwhile.
     #[must_use]
     pub fn motion(&self, ui: &Ui) -> Option<(&G::Move, f32)> {
-        self.motion.current(ui)
+        self.motion.current(ui).filter(|_| self.review.is_none())
+    }
+
+    /// Whether the person is looking back at an earlier position from the move list.
+    #[must_use]
+    pub fn is_reviewing(&self) -> bool {
+        self.review.is_some()
+    }
+
+    /// The position to draw: an earlier one while looking back, otherwise the game as it
+    /// stands.
+    #[must_use]
+    pub fn shown(&self) -> &G {
+        self.review
+            .as_ref()
+            .map_or(&self.position, |(_, position)| position)
+    }
+
+    /// The numbered move list, with a Back to the game button while looking back.
+    /// Clicking a move shows the position after it; the person cannot move until they
+    /// return to the game.
+    ///
+    /// # Arguments
+    ///
+    /// * `ui` - Where to draw.
+    /// * `notation` - Writes each move down, from the position now and the moves played:
+    ///   borrowed when the game keeps its own notation, built when it does not.
+    pub fn move_list(&mut self, ui: &mut Ui, notation: Notation<G>) {
+        let mut reviewing = self.review.as_ref().map(|(count, _)| *count);
+        let changed = move_list(ui, &notation(&self.position, &self.played), &mut reviewing);
+        if changed {
+            self.review = reviewing.map(|count| (count, self.position_after(count)));
+        }
     }
 
     /// Whether there is a move to undo. A network game has no undo: both computers would
     /// have to agree.
     #[must_use]
     pub fn can_undo(&self) -> bool {
-        !self.history.is_empty()
+        !self.turns.is_empty()
     }
 
     /// Return to the position before the person's last move, dropping the computer's
     /// reply to it (or its search).
     pub fn undo(&mut self) {
-        if let Some(previous) = self.history.pop() {
-            self.position = previous;
+        if let Some(before) = self.turns.pop() {
+            self.played.truncate(before);
+            self.position = self.position_after(before);
             self.thinking = None;
-            self.latest = None;
             self.motion = Motion::default();
+            self.review = None;
         }
+    }
+
+    /// The position after the first `count` moves (all of them when `count` is larger),
+    /// replayed from the start.
+    #[must_use]
+    pub fn position_after(&self, count: usize) -> G {
+        self.played
+            .iter()
+            .take(count)
+            .fold(self.start.clone(), |position, mv| position.play(*mv))
     }
 }
 
@@ -481,6 +548,35 @@ mod tests {
         assert_eq!(sound::take_cues().collect::<Vec<_>>(), [Cue::Piece]);
         wait_for_reply(&mut game);
         assert_eq!(sound::take_cues().collect::<Vec<_>>(), [Cue::Piece]);
+    }
+
+    #[test]
+    fn earlier_positions_are_replayed_from_the_start() {
+        let mut game = Match::new(TicTacToe::new(), Opponent::Human, 1);
+        for square in [0, 4, 1] {
+            assert!(game.play_human(square));
+        }
+
+        assert_eq!(game.position_after(0), TicTacToe::new());
+        assert_eq!(game.position_after(1), TicTacToe::new().play(0));
+        assert_eq!(game.position_after(99), *game.position());
+    }
+
+    #[test]
+    fn looking_back_blocks_moves_until_undo_returns_to_the_game() {
+        let mut game = Match::new(TicTacToe::new(), Opponent::Human, 1);
+        assert!(game.play_human(0));
+        assert!(game.play_human(4));
+        game.review = Some((1, game.position_after(1)));
+
+        assert!(game.is_reviewing());
+        assert_eq!(*game.shown(), TicTacToe::new().play(0));
+        assert!(!game.play_human(8), "no moves from an earlier position");
+        game.undo();
+
+        assert!(!game.is_reviewing());
+        assert_eq!(*game.shown(), TicTacToe::new().play(0));
+        assert!(game.play_human(8));
     }
 
     #[test]

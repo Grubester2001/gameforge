@@ -38,6 +38,9 @@ pub const BLACK: usize = 0;
 /// White, as a side.
 pub const WHITE: usize = 1;
 
+/// Column letters as Go players write them: A to J, skipping I so it is not taken for J.
+const COLUMN_LETTERS: [char; SIZE] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J'];
+
 /// Longest the computer thinks about one move.
 const THINK_TIME: Duration = Duration::from_millis(1500);
 
@@ -50,6 +53,26 @@ const FULL: u128 = (1 << POINTS) - 1;
 /// The points of the first and last columns.
 const LEFT_EDGE: u128 = column_mask(0);
 const RIGHT_EDGE: u128 = column_mask(SIZE - 1);
+
+/// How a move is written down: "Pass", or the point's column letter and its row counted
+/// from the bottom, such as "C7" for the third column of the third row from the top.
+///
+/// # Examples
+///
+/// ```
+/// use gameforge_core::go::{PASS, move_name};
+/// assert_eq!(move_name(0), "A9");
+/// assert_eq!(move_name(80), "J1");
+/// assert_eq!(move_name(PASS), "Pass");
+/// ```
+#[must_use]
+pub fn move_name(mv: u8) -> String {
+    let point = usize::from(mv);
+    if point >= POINTS {
+        return "Pass".to_owned();
+    }
+    format!("{}{}", COLUMN_LETTERS[point % SIZE], SIZE - point / SIZE)
+}
 
 /// The points of column `column`.
 const fn column_mask(column: usize) -> u128 {
@@ -622,6 +645,14 @@ mod tests {
     /// The point at `row`, `column`.
     fn at(row: usize, column: usize) -> u8 {
         u8::try_from(row * SIZE + column).expect("on the board")
+    }
+
+    #[test]
+    fn moves_are_named_by_column_letter_and_row_from_the_bottom() {
+        assert_eq!(move_name(at(2, 2)), "C7");
+        assert_eq!(move_name(at(8, 8)), "J1");
+        assert_eq!(move_name(at(0, 7)), "H9");
+        assert_eq!(move_name(PASS), "Pass");
     }
 
     fn play_all(moves: &[u8]) -> Go {

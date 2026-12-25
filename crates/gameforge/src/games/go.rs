@@ -2,8 +2,8 @@
 
 use std::borrow::Cow;
 
-use eframe::egui::{Color32, CornerRadius, Pos2, Sense, Stroke, Ui};
-use gameforge_core::go::{BLACK, Go, KOMI, PASS, POINTS, SIZE};
+use eframe::egui::{Color32, CornerRadius, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, pos2};
+use gameforge_core::go::{BLACK, Go, KOMI, PASS, POINTS, SIZE, move_name};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +15,8 @@ use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 64.0;
+/// Width kept to the right of the board for the move list.
+const PANEL_WIDTH: f32 = 150.0;
 const BOARD_COLOR: Color32 = Color32::from_rgb(214, 170, 96);
 const LINE_COLOR: Color32 = Color32::from_rgb(60, 40, 20);
 const STONE_COLORS: [Color32; 2] = [
@@ -99,6 +101,11 @@ impl GoGame {
         self.drawn = Some(board);
     }
 
+    /// Write the moves down for the move list; Go keeps no notation of its own.
+    fn notation<'a>(_: &'a Go, moves: &'a [u8]) -> Cow<'a, [String]> {
+        Cow::Owned(moves.iter().map(|&mv| move_name(mv)).collect())
+    }
+
     fn paint(&self, ui: &Ui, layout: &GridLayout) {
         let painter = ui.painter();
         let cell = layout.cell();
@@ -114,7 +121,7 @@ impl GoGame {
             painter.circle_filled(center(row, column), cell * 0.08, LINE_COLOR);
         }
         for point in 0..POINTS {
-            let Some(side) = self.board().stone(point) else {
+            let Some(side) = self.game.shown().stone(point) else {
                 continue;
             };
             let position = center(point / SIZE, point % SIZE);
@@ -132,7 +139,12 @@ impl GoGame {
                 );
             }
         }
-        if let Some(point) = self.last_move.map(usize::from) {
+        // The last-move dot belongs to the game as it stands, not to an earlier position.
+        if let Some(point) = self
+            .last_move
+            .filter(|_| !self.game.is_reviewing())
+            .map(usize::from)
+        {
             painter.circle_filled(
                 center(point / SIZE, point % SIZE),
                 cell * 0.1,
@@ -219,7 +231,9 @@ impl Game for GoGame {
             ui.ctx().request_repaint();
         }
 
-        let layout = GridLayout::fit(ui.available_rect_before_wrap(), SIZE, SIZE, MAX_CELL);
+        let area = ui.available_rect_before_wrap();
+        let board_area = Rect::from_min_max(area.min, pos2(area.max.x - PANEL_WIDTH, area.max.y));
+        let layout = GridLayout::fit(board_area, SIZE, SIZE, MAX_CELL);
         let response = ui.allocate_rect(layout.rect(), Sense::click());
         if let Some((x, y)) = self
             .cursor
@@ -232,6 +246,15 @@ impl Game for GoGame {
         }
         self.note_captures();
         self.paint(ui, &layout);
+        let panel = Rect::from_min_max(
+            pos2(layout.rect().max.x + 16.0, layout.rect().min.y),
+            pos2(area.max.x, layout.rect().max.y),
+        );
+        ui.scope_builder(UiBuilder::new().max_rect(panel), |ui| {
+            ui.strong("Moves");
+            ui.separator();
+            self.game.move_list(ui, Self::notation);
+        });
         self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
@@ -288,6 +311,23 @@ mod tests {
         assert_eq!(state.board().stone(40), Some(BLACK));
         assert_eq!(state.last_move, Some(40));
         assert!(state.status().starts_with("White to move"));
+    }
+
+    #[test]
+    fn clicking_an_earlier_move_shows_that_position_until_back_to_the_game() {
+        let mut harness = harness(Opponent::Human);
+        click_point(&mut harness, 40);
+        click_point(&mut harness, 41);
+
+        harness.get_by_label_contains("E5").click();
+        harness.run_steps(2);
+
+        assert_eq!(harness.state().game.shown().stone(41), None);
+        assert!(!harness.state().game.awaiting_human());
+        harness.get_by_label("Back to the game").click();
+        harness.run_steps(2);
+        assert_eq!(harness.state().game.shown().stone(41), Some(1 - BLACK));
+        assert!(harness.state().game.awaiting_human());
     }
 
     #[test]

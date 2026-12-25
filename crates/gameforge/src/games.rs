@@ -39,7 +39,7 @@ pub mod word_search;
 
 use std::time::Duration;
 
-use eframe::egui::{Color32, Event, Pos2, ScrollArea, Shape, Stroke, Ui};
+use eframe::egui::{Color32, Event, Pos2, RichText, ScrollArea, Shape, Stroke, Ui};
 use gameforge_core::ai::Difficulty;
 use serde::{Deserialize, Serialize};
 
@@ -270,14 +270,43 @@ pub fn opponent_picker(ui: &mut Ui, current: Opponent, with_lan: bool) -> Option
 }
 
 /// The moves of a game as a numbered list, two to a line (the first player's move, then
-/// the reply), scrolled to the latest.
-pub fn numbered_moves(ui: &mut Ui, moves: &[String]) {
-    ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
-        for (index, pair) in moves.chunks(2).enumerate() {
-            let reply = pair.get(1).map_or("", String::as_str);
-            ui.monospace(format!("{:>3}. {:<8}{reply}", index + 1, pair[0]));
-        }
-    });
+/// the reply), scrolled to the latest. Each move can be clicked to look at the position
+/// after it.
+///
+/// # Arguments
+///
+/// * `ui` - Where to draw.
+/// * `moves` - Each move's notation, in order.
+/// * `reviewing` - How many moves lead to the position being looked at, or `None` for the
+///   game as it stands. Clicking a move, or Back to the game, changes it.
+///
+/// # Returns
+///
+/// Whether `reviewing` changed.
+pub fn move_list(ui: &mut Ui, moves: &[String], reviewing: &mut Option<usize>) -> bool {
+    let before = *reviewing;
+    if reviewing.is_some() && ui.button("Back to the game").clicked() {
+        *reviewing = None;
+    }
+    let shown = reviewing.unwrap_or(moves.len());
+    ScrollArea::vertical()
+        .stick_to_bottom(reviewing.is_none())
+        .show(ui, |ui| {
+            for (row, pair) in moves.chunks(2).enumerate() {
+                ui.horizontal(|ui| {
+                    ui.monospace(format!("{:>3}.", row + 1));
+                    for (offset, notation) in pair.iter().enumerate() {
+                        let count = row * 2 + offset + 1;
+                        let label = RichText::new(format!("{notation:<7}")).monospace();
+                        if ui.selectable_label(count == shown, label).clicked() {
+                            // The latest move is the game as it stands.
+                            *reviewing = (count < moves.len()).then_some(count);
+                        }
+                    }
+                });
+            }
+        });
+    *reviewing != before
 }
 
 /// A filled convex polygon from points in either winding order. egui fills convex
