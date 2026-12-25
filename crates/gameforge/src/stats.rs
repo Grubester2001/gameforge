@@ -94,6 +94,8 @@ pub struct Record {
     best_streak: u32,
     /// The latest results, for the trend chart. Records saved before it start empty.
     recent: Recent,
+    /// Tournaments won. Records saved before tournaments start at 0.
+    tournaments: u32,
 }
 
 impl Record {
@@ -153,6 +155,12 @@ impl Record {
         self.best_streak
     }
 
+    /// Tournaments won.
+    #[must_use]
+    pub const fn tournaments(&self) -> u32 {
+        self.tournaments
+    }
+
     /// The latest results (up to [`RECENT`]), oldest first.
     pub fn recent(&self) -> impl Iterator<Item = Outcome> + Clone {
         self.recent.iter()
@@ -200,6 +208,11 @@ impl Stats {
     /// Count a result for game `id`.
     pub fn record(&mut self, id: GameId, outcome: Outcome) {
         self.records.entry(key(id)).or_default().add(outcome);
+    }
+
+    /// Count a tournament won in game `id`. Its final game is counted by [`Self::record`].
+    pub fn record_tournament(&mut self, id: GameId) {
+        self.records.entry(key(id)).or_default().tournaments += 1;
     }
 
     /// Game `id`'s record; empty if it has never been finished.
@@ -251,6 +264,19 @@ mod tests {
         assert_eq!((record.streak(), record.best_streak()), (0, 2));
         assert_eq!(record.win_rate(), Some(0.6));
         assert_eq!(Record::default().win_rate(), None);
+    }
+
+    #[test]
+    fn tournaments_count_per_game_and_old_records_start_at_zero() {
+        let mut stats = Stats::default();
+
+        stats.record_tournament(GameId::Chess);
+        stats.record_tournament(GameId::Chess);
+        let old: Record = ron::from_str("(won: 2)").expect("an old record still loads");
+
+        assert_eq!(stats.get(GameId::Chess).tournaments(), 2);
+        assert_eq!(stats.get(GameId::Go).tournaments(), 0);
+        assert_eq!((old.won(), old.tournaments()), (2, 0));
     }
 
     #[test]

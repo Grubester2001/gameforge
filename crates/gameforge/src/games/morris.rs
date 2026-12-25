@@ -254,10 +254,14 @@ impl Game for MorrisGame {
         self.game.outcome()
     }
 
+    fn opponent(&self) -> Option<Opponent> {
+        Some(self.game.opponent())
+    }
+
     fn new_game(&mut self) {
         // A network game carries on with the same connection.
         let lan = self.game.take_lan();
-        *self = Self::new(random_seed(), self.game.opponent());
+        *self = Self::new(random_seed(), self.game.opponent().after(self.outcome()));
         self.game.resume_lan(lan);
     }
 

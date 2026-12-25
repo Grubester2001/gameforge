@@ -72,6 +72,8 @@ use eframe::egui::{
 use gameforge_core::ai::Difficulty;
 use serde::{Deserialize, Serialize};
 
+use crate::stats::Outcome;
+
 /// The on-screen keyboard of the word games, in the familiar typewriter rows.
 pub const KEY_ROWS: [&str; 3] = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
 
@@ -262,6 +264,9 @@ impl Pacer {
 pub enum Opponent {
     /// The computer, at a difficulty level.
     Computer(Difficulty),
+    /// A round of a tournament: the computer at this level, Easy, then Medium, then Hard.
+    /// Winning a round moves on to the next; winning on Hard wins the tournament.
+    Tournament(Difficulty),
     /// A second person taking turns at the same computer.
     Human,
     /// A second person on another computer of the local network.
@@ -274,6 +279,69 @@ impl Default for Opponent {
     }
 }
 
+impl Opponent {
+    /// The computer's level, when the computer plays: alone or in a tournament round.
+    #[must_use]
+    pub const fn computer(self) -> Option<Difficulty> {
+        match self {
+            Self::Computer(level) | Self::Tournament(level) => Some(level),
+            Self::Human | Self::Lan => None,
+        }
+    }
+
+    /// Who to face in the next game after one that ended with `outcome` (`None` if it was
+    /// abandoned). A tournament moves to the next round after a win, starts again after a
+    /// loss, and replays the round after a draw or an abandoned game. Others stay the same.
+    #[must_use]
+    pub fn after(self, outcome: Option<Outcome>) -> Self {
+        let Self::Tournament(level) = self else {
+            return self;
+        };
+        let next = match outcome {
+            Some(Outcome::Won) => Difficulty::ALL.get(round(level)).copied(),
+            Some(Outcome::Lost) => None,
+            Some(Outcome::Drawn) | None => Some(level),
+        };
+        Self::Tournament(next.unwrap_or(Difficulty::Easy))
+    }
+
+    /// Whether a game that ended with `outcome` won a whole tournament.
+    #[must_use]
+    pub fn wins_tournament(self, outcome: Option<Outcome>) -> bool {
+        self == Self::Tournament(Difficulty::Hard) && outcome == Some(Outcome::Won)
+    }
+
+    /// The tournament's part of the status bar: the round being played, or once the game
+    /// is over, what New game does next. `None` outside a tournament.
+    #[must_use]
+    pub fn tournament_note(self, outcome: Option<Outcome>) -> Option<String> {
+        let Self::Tournament(level) = self else {
+            return None;
+        };
+        let round = round(level);
+        let rounds = Difficulty::ALL.len();
+        Some(match outcome {
+            None => format!("Tournament round {round} of {rounds} ({})", level.name()),
+            Some(Outcome::Won) if round == rounds => {
+                "You win the tournament! New game starts another".to_owned()
+            }
+            Some(Outcome::Won) => format!("Round {round} won! New game plays round {}", round + 1),
+            Some(Outcome::Lost) => {
+                format!("Out in round {round}. New game starts a new tournament")
+            }
+            Some(Outcome::Drawn) => format!("Round {round} drawn. New game plays it again"),
+        })
+    }
+}
+
+/// The tournament round played at `level`: 1 for Easy up to 3 for Hard.
+fn round(level: Difficulty) -> usize {
+    Difficulty::ALL
+        .iter()
+        .position(|&each| each == level)
+        .map_or(1, |index| index + 1)
+}
+
 /// A row of buttons for choosing the opponent: three computer levels, two players at this
 /// computer and, when `with_lan` is set, two players over the local network.
 ///
@@ -284,13 +352,24 @@ pub fn opponent_picker(ui: &mut Ui, current: Opponent, with_lan: bool) -> Option
     let options = Difficulty::ALL
         .map(|difficulty| (Opponent::Computer(difficulty), difficulty.name()))
         .into_iter()
+        .chain([(Opponent::Tournament(Difficulty::Easy), "Tournament")])
         .chain([(Opponent::Human, "2 players")])
         .chain(with_lan.then_some((Opponent::Lan, "LAN")));
     let mut chosen = None;
     ui.horizontal(|ui| {
         ui.weak("Opponent:");
         for (option, label) in options {
-            if ui.selectable_label(current == option, label).clicked() && current != option {
+            // Every round of a tournament shows the one Tournament button as chosen.
+            let selected = match (current, option) {
+                (Opponent::Tournament(_), Opponent::Tournament(_)) => true,
+                _ => current == option,
+            };
+            let mut button = ui.selectable_label(selected, label);
+            if matches!(option, Opponent::Tournament(_)) {
+                button =
+                    button.on_hover_text("Beat the computer on Easy, Medium and Hard in a row");
+            }
+            if button.clicked() && !selected {
                 chosen = Some(option);
             }
         }
@@ -471,6 +550,47 @@ mod tests {
     use egui_kittest::Harness;
 
     use super::*;
+
+    #[test]
+    fn a_tournament_climbs_on_wins_and_restarts_on_a_loss() {
+        let easy = Opponent::Tournament(Difficulty::Easy);
+        let medium = Opponent::Tournament(Difficulty::Medium);
+        let hard = Opponent::Tournament(Difficulty::Hard);
+
+        assert_eq!(easy.after(Some(Outcome::Won)), medium);
+        assert_eq!(medium.after(Some(Outcome::Won)), hard);
+        assert_eq!(hard.after(Some(Outcome::Won)), easy);
+        assert_eq!(hard.after(Some(Outcome::Lost)), easy);
+        assert_eq!(medium.after(Some(Outcome::Drawn)), medium);
+        assert_eq!(medium.after(None), medium);
+        let alone = Opponent::Computer(Difficulty::Hard);
+        assert_eq!(alone.after(Some(Outcome::Won)), alone);
+        assert_eq!(medium.computer(), Some(Difficulty::Medium));
+        assert_eq!(Opponent::Lan.computer(), None);
+    }
+
+    #[test]
+    fn only_the_hard_round_wins_the_tournament_and_notes_say_what_is_next() {
+        let medium = Opponent::Tournament(Difficulty::Medium);
+        let hard = Opponent::Tournament(Difficulty::Hard);
+
+        assert!(hard.wins_tournament(Some(Outcome::Won)));
+        assert!(!medium.wins_tournament(Some(Outcome::Won)));
+        assert!(!Opponent::Computer(Difficulty::Hard).wins_tournament(Some(Outcome::Won)));
+        assert_eq!(
+            medium.tournament_note(None).as_deref(),
+            Some("Tournament round 2 of 3 (Medium)")
+        );
+        assert_eq!(
+            medium.tournament_note(Some(Outcome::Won)).as_deref(),
+            Some("Round 2 won! New game plays round 3")
+        );
+        assert_eq!(
+            hard.tournament_note(Some(Outcome::Won)).as_deref(),
+            Some("You win the tournament! New game starts another")
+        );
+        assert_eq!(Opponent::Human.tournament_note(None), None);
+    }
 
     /// A motion, with the moves played and the latest move to tell it each frame.
     type MotionState = (Motion<u8>, usize, Option<u8>);

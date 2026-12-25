@@ -264,7 +264,7 @@ impl BackgammonGame {
     }
 
     fn against_computer(&self) -> bool {
-        matches!(self.opponent, Opponent::Computer(_))
+        self.opponent.computer().is_some()
     }
 
     /// The side the person at this computer plays, when only one side is theirs: White
@@ -272,7 +272,7 @@ impl BackgammonGame {
     /// `None` when two people share this computer.
     fn local_side(&self) -> Option<u8> {
         match self.opponent {
-            Opponent::Computer(_) => Some(1 - COMPUTER),
+            Opponent::Computer(_) | Opponent::Tournament(_) => Some(1 - COMPUTER),
             Opponent::Human => None,
             Opponent::Lan => self.network.as_ref().and_then(|network| {
                 // `then` maps `true` to `Some`, so the side counts only once dealt.
@@ -299,7 +299,9 @@ impl BackgammonGame {
         !self.is_over()
             && match self.opponent {
                 Opponent::Human => true,
-                Opponent::Computer(_) | Opponent::Lan => self.local_side() == Some(self.actor()),
+                Opponent::Computer(_) | Opponent::Tournament(_) | Opponent::Lan => {
+                    self.local_side() == Some(self.actor())
+                }
             }
     }
 
@@ -319,7 +321,7 @@ impl BackgammonGame {
     /// Let the computer act until it is a person's turn: answer a double, double, roll
     /// and play.
     fn run_computer(&mut self) {
-        let Opponent::Computer(difficulty) = self.opponent else {
+        let Some(difficulty) = self.opponent.computer() else {
             return;
         };
         let (depth, chance) = Backgammon::ai_settings(difficulty);
@@ -849,6 +851,10 @@ impl Game for BackgammonGame {
         })
     }
 
+    fn opponent(&self) -> Option<Opponent> {
+        Some(self.opponent)
+    }
+
     fn new_game(&mut self) {
         let side = self
             .network
@@ -862,6 +868,7 @@ impl Game for BackgammonGame {
                 network.dealt = false;
             }
             (Some(_) | None, _) => {
+                self.opponent = self.opponent.after(self.outcome());
                 self.restart(random_seed());
                 self.run_computer_and_score();
             }

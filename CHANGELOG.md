@@ -8,6 +8,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Tournaments in every two-player board game: choose Tournament beside the computer levels
+  to play Easy, Medium and Hard in a row. A win moves on to the next round, a loss starts
+  over from Easy and a draw or unfinished game replays the round, with the round and what
+  comes next in the status bar. Stats counts tournaments won under a new Titles column,
+  and two achievements reward them: Champion (win one) and Grand champion (win one in five
+  different games).
 - Network play for Hearts, Poker (Five-Card Draw) and Texas Hold 'em: people on different
   computers of the local network share a table, with the computer playing every empty seat
   and taking over for anyone who leaves. The host's computer holds the real game, checks

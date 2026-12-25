@@ -176,7 +176,7 @@ where
     #[must_use]
     pub fn local_side(&self) -> Option<u8> {
         match self.opponent {
-            Opponent::Computer(_) => Some(1 - COMPUTER_SIDE),
+            Opponent::Computer(_) | Opponent::Tournament(_) => Some(1 - COMPUTER_SIDE),
             Opponent::Human => None,
             Opponent::Lan => self.lan.as_ref().and_then(Lan::local_side),
         }
@@ -192,7 +192,9 @@ where
         let side = self.position.side_to_move();
         let theirs = match self.opponent {
             Opponent::Human => true,
-            Opponent::Computer(_) | Opponent::Lan => self.local_side() == Some(side),
+            Opponent::Computer(_) | Opponent::Tournament(_) | Opponent::Lan => {
+                self.local_side() == Some(side)
+            }
         };
         theirs && self.thinking.is_none() && !self.position.legal_moves().is_empty()
     }
@@ -206,11 +208,13 @@ where
         match self.opponent {
             _ if self.is_thinking() => "The computer is thinking...".to_owned(),
             Opponent::Human => format!("{name} to move"),
-            Opponent::Computer(_) | Opponent::Lan => match self.local_side() {
-                None => "Host or join a network game above".to_owned(),
-                Some(local) if local == side => format!("Your turn ({name})"),
-                Some(_) => format!("Waiting for your opponent ({name})"),
-            },
+            Opponent::Computer(_) | Opponent::Tournament(_) | Opponent::Lan => {
+                match self.local_side() {
+                    None => "Host or join a network game above".to_owned(),
+                    Some(local) if local == side => format!("Your turn ({name})"),
+                    Some(_) => format!("Waiting for your opponent ({name})"),
+                }
+            }
         }
     }
 
@@ -231,7 +235,7 @@ where
     pub fn side_name<'a>(&self, side: u8, names: [&'a str; 2]) -> &'a str {
         match (self.opponent, self.local_side()) {
             (_, Some(local)) if local == side => "You",
-            (Opponent::Computer(_), _) => "The computer",
+            (Opponent::Computer(_) | Opponent::Tournament(_), _) => "The computer",
             (Opponent::Lan, Some(_)) => "Your opponent",
             _ => names[usize::from(side)],
         }
@@ -277,7 +281,7 @@ where
     }
 
     fn start_computer(&mut self) {
-        if let Opponent::Computer(difficulty) = self.opponent
+        if let Some(difficulty) = self.opponent.computer()
             && self.position.side_to_move() == COMPUTER_SIDE
             && !self.position.legal_moves().is_empty()
         {

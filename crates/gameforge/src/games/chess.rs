@@ -83,12 +83,12 @@ impl ChessGame {
     }
 
     fn player_name(&self, color: u8) -> Cow<'static, str> {
-        match self.game.opponent() {
-            Opponent::Computer(difficulty) if color == BLACK => {
+        match self.game.opponent().computer() {
+            Some(difficulty) if color == BLACK => {
                 Cow::Owned(format!("Computer ({})", difficulty.name()))
             }
-            Opponent::Computer(_) => Cow::Borrowed("You"),
-            Opponent::Human | Opponent::Lan => Cow::Borrowed(PLAYER_NAMES[usize::from(color)]),
+            Some(_) => Cow::Borrowed("You"),
+            None => Cow::Borrowed(PLAYER_NAMES[usize::from(color)]),
         }
     }
 
@@ -121,10 +121,14 @@ impl Game for ChessGame {
         self.game.outcome()
     }
 
+    fn opponent(&self) -> Option<Opponent> {
+        Some(self.game.opponent())
+    }
+
     fn new_game(&mut self) {
         // A network game carries on with the same connection.
         let lan = self.game.take_lan();
-        *self = Self::new(random_seed(), self.game.opponent());
+        *self = Self::new(random_seed(), self.game.opponent().after(self.outcome()));
         self.game.resume_lan(lan);
     }
 

@@ -84,6 +84,13 @@ impl ActiveGame {
         match self.game.outcome() {
             Some(outcome) if !self.recorded => {
                 stats.record(self.info.id(), outcome);
+                if self
+                    .game
+                    .opponent()
+                    .is_some_and(|opponent| opponent.wins_tournament(Some(outcome)))
+                {
+                    stats.record_tournament(self.info.id());
+                }
                 sound::cue(Cue::from(outcome));
                 self.recorded = true;
                 return true;
@@ -406,7 +413,16 @@ fn game_screen(ui: &mut Ui, active: &mut ActiveGame) -> Option<Navigation> {
         }
     });
     egui::Panel::bottom("status_bar").show(ui, |ui| {
-        ui.label(active.game.status());
+        let status = active.game.status();
+        // A tournament round adds its progress, or once over, what New game does next.
+        match active
+            .game
+            .opponent()
+            .and_then(|opponent| opponent.tournament_note(active.game.outcome()))
+        {
+            Some(note) => ui.label(format!("{status}  |  {note}")),
+            None => ui.label(status),
+        };
     });
     egui::CentralPanel::default().show(ui, |ui| active.game.ui(ui));
     help_window(ui.ctx(), active.info, &mut active.help_open);
@@ -454,6 +470,17 @@ const NETWORK_HELP: [&str; 5] = [
     FIREWALL_HELP,
 ];
 
+/// How a tournament against the computer runs, listed in the Help window of each game with
+/// a choice of opponent (the same games as network play).
+const TOURNAMENT_HELP: [&str; 3] = [
+    "Choose Tournament to play three rounds against the computer: Easy, then Medium, then \
+     Hard. The status bar shows the round.",
+    "Win a round and New game plays the next; lose and New game starts again from Easy. A \
+     drawn or unfinished round is played again.",
+    "Winning the Hard round wins the tournament: Stats counts it under Titles, and it \
+     earns achievements.",
+];
+
 /// Help shared by the card games whose seats people on other computers can take.
 const TABLE_HELP: [&str; 6] = [
     "Press Network to play with people on other computers of the same network, each \
@@ -496,6 +523,13 @@ fn help_window(ctx: &egui::Context, info: &GameInfo, open: &mut bool) {
                     } else {
                         ui.label(format!("- {line}"));
                     }
+                }
+            }
+            if info.network_play() {
+                ui.add_space(8.0);
+                ui.heading("Tournament");
+                for line in TOURNAMENT_HELP {
+                    ui.label(format!("- {line}"));
                 }
             }
             let network: Option<&[&str]> = if info.network_play() {
@@ -739,7 +773,7 @@ fn stats_screen(ui: &mut Ui, stats: &mut Stats, confirm_reset: &mut bool) -> Opt
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
             egui::Grid::new("stats_grid")
-                .num_columns(10)
+                .num_columns(11)
                 .striped(true)
                 .spacing([20.0, 8.0])
                 .show(ui, |ui| {
@@ -748,6 +782,8 @@ fn stats_screen(ui: &mut Ui, stats: &mut Stats, confirm_reset: &mut bool) -> Opt
                     ] {
                         ui.strong(heading);
                     }
+                    ui.strong("Titles")
+                        .on_hover_text("Tournaments won against the computer on every level");
                     ui.strong("Recent").on_hover_text(
                         "The last 30 results, oldest first: wins rise in blue, losses drop in \
                          red, draws are gray marks on the line",
@@ -767,6 +803,7 @@ fn stats_screen(ui: &mut Ui, stats: &mut Stats, confirm_reset: &mut bool) -> Opt
                         ui.label(format!("{:.0}%", rate * 100.0));
                         ui.label(record.streak().to_string());
                         ui.label(record.best_streak().to_string());
+                        ui.label(record.tournaments().to_string());
                         results_chart(ui, record.recent());
                         if ui.small_button(format!("Reset {}", info.name())).clicked() {
                             stats.reset(info.id());
@@ -784,6 +821,9 @@ mod tests {
     use egui_kittest::{Harness, kittest::Queryable};
 
     use super::*;
+    use gameforge_core::ai::Difficulty;
+
+    use crate::games::Opponent;
 
     fn harness() -> Harness<'static, GameForgeApp> {
         Harness::builder()
@@ -830,6 +870,20 @@ mod tests {
 
         harness.get_by_label("Board Games");
         assert!(matches!(harness.state().screen, Screen::Home));
+    }
+
+    #[test]
+    fn a_tournament_shows_its_round_in_the_status_bar_and_its_rules_in_help() {
+        let mut harness = harness();
+
+        click(&mut harness, "Board Games");
+        click(&mut harness, "Tic-Tac-Toe");
+        click(&mut harness, "Start playing");
+        click(&mut harness, "Tournament");
+        harness.get_by_label_contains("|  Tournament round 1 of 3 (Easy)");
+        click(&mut harness, "Help");
+
+        harness.get_by_label_contains("Choose Tournament to play three rounds");
     }
 
     #[test]
@@ -940,6 +994,7 @@ mod tests {
         outcome: Option<Outcome>,
         can_undo: bool,
         seed: Option<u64>,
+        opponent: Option<Opponent>,
     }
 
     impl Game for Scripted {
@@ -959,6 +1014,10 @@ mod tests {
             self.outcome
         }
 
+        fn opponent(&self) -> Option<Opponent> {
+            self.opponent
+        }
+
         fn seed(&self) -> Option<u64> {
             self.seed
         }
@@ -973,6 +1032,7 @@ mod tests {
                 outcome: Some(Outcome::Won),
                 can_undo: true,
                 seed: None,
+                opponent: None,
             }),
             help_open: false,
             tutorial_open: false,
@@ -984,6 +1044,7 @@ mod tests {
                 outcome,
                 can_undo,
                 seed: None,
+                opponent: None,
             });
         };
 
@@ -1003,6 +1064,36 @@ mod tests {
 
         let record = stats.get(GameId::Chess);
         assert_eq!((record.won(), record.lost()), (1, 1));
+    }
+
+    #[test]
+    fn only_winning_the_hard_round_counts_a_tournament() {
+        let mut stats = Stats::default();
+        let mut active = ActiveGame {
+            info: GameId::Chess.info(),
+            game: Box::new(Scripted::default()),
+            help_open: false,
+            tutorial_open: false,
+            recorded: false,
+            daily: None,
+        };
+
+        for (level, outcome) in [
+            (Difficulty::Easy, Outcome::Won),
+            (Difficulty::Hard, Outcome::Lost),
+            (Difficulty::Hard, Outcome::Won),
+        ] {
+            active.game = Box::new(Scripted {
+                outcome: Some(outcome),
+                opponent: Some(Opponent::Tournament(level)),
+                ..Scripted::default()
+            });
+            active.recorded = false;
+            active.record_outcome(&mut stats);
+        }
+
+        let record = stats.get(GameId::Chess);
+        assert_eq!((record.won(), record.tournaments()), (2, 1));
     }
 
     #[test]
@@ -1085,6 +1176,7 @@ mod tests {
                 outcome: Some(Outcome::Won),
                 can_undo: false,
                 seed,
+                opponent: None,
             })
         };
         let mut active = ActiveGame {
@@ -1114,6 +1206,7 @@ mod tests {
                 outcome: Some(Outcome::Won),
                 can_undo: false,
                 seed: None,
+                opponent: None,
             }),
             help_open: false,
             tutorial_open: false,
@@ -1127,7 +1220,7 @@ mod tests {
         click(&mut harness, "Back");
         click(&mut harness, "Achievements");
 
-        harness.get_by_label("Achievements: 1 of 11");
+        harness.get_by_label("Achievements: 1 of 13");
         harness.get_by_label(&format!("Earned {}", Day::today().date()));
     }
 

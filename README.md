@@ -65,12 +65,17 @@ page. The roadmap lives in the "GameForge roadmap" Claude document.
   Start; the computer plays every empty seat and takes over for anyone who leaves. The
   host's computer holds the deck, checks every play, and sends each player only their own
   cards (and the hands turned over at a showdown).
-- Achievements lists eleven goals across games and when each was earned.
-- Stats keeps every game's wins, losses, draws, win rate and win streaks between sessions,
-  with a reset for one game or all of them. Hand-by-hand games such as Blackjack and
-  Crazy Eights count each hand; games between two people at one screen are not counted.
-  A Recent chart beside each game shows its last 30 results, oldest first: wins rise in
-  blue, losses drop in red and draws are gray marks on the line.
+- Tournament, beside the computer levels in every two-player board game, plays three
+  rounds in a row: Easy, Medium, then Hard. Winning a round moves on, losing starts again
+  from Easy, and a draw replays the round; the status bar shows where you are. Winning the
+  Hard round wins the tournament, counted in Stats and toward achievements.
+- Achievements lists thirteen goals across games and when each was earned.
+- Stats keeps every game's wins, losses, draws, win rate, win streaks and tournament
+  titles between sessions, with a reset for one game or all of them. Hand-by-hand games
+  such as Blackjack and Crazy Eights count each hand; games between two people at one
+  screen are not counted. A Recent chart beside each game shows its last 30 results,
+  oldest first: wins rise in blue, losses drop in red and draws are gray marks on the
+  line.
 
 ## Requirements
 

@@ -165,10 +165,15 @@ impl Game for DotsAndBoxesGame {
         self.game.outcome()
     }
 
+    fn opponent(&self) -> Option<Opponent> {
+        Some(self.game.opponent())
+    }
+
     fn new_game(&mut self) {
         // A network game carries on with the same connection.
         let lan = self.game.take_lan();
-        *self = Self::new(self.size, random_seed(), self.game.opponent());
+        let opponent = self.game.opponent().after(self.outcome());
+        *self = Self::new(self.size, random_seed(), opponent);
         self.game.resume_lan(lan);
     }
 

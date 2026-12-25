@@ -122,6 +122,12 @@ pub trait Game: std::fmt::Debug + Snapshot {
         None
     }
 
+    /// Who the player faces, for two-player games with a choice of opponent; `None` for
+    /// other games. The launcher uses it to credit tournament wins and show the round.
+    fn opponent(&self) -> Option<Opponent> {
+        None
+    }
+
     /// The seed that dealt the current game, for games offered as a daily challenge, so the
     /// launcher can tell today's deal from one started afresh. `None` for other games.
     fn seed(&self) -> Option<u64> {

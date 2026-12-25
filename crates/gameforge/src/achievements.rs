@@ -42,6 +42,14 @@ impl Progress<'_> {
         category.games().all(|info| self.has_won(info.id()))
     }
 
+    /// How many different games have had a tournament won.
+    fn games_with_tournament_won(&self) -> usize {
+        CATALOG
+            .iter()
+            .filter(|info| self.stats.get(info.id()).tournaments() > 0)
+            .count()
+    }
+
     /// The longest winning streak in any game.
     fn best_streak(&self) -> u32 {
         CATALOG
@@ -66,7 +74,7 @@ pub struct Achievement {
 }
 
 /// Every achievement, in the order the Achievements screen lists them.
-pub const ALL: [Achievement; 11] = [
+pub const ALL: [Achievement; 13] = [
     Achievement {
         key: "first_win",
         name: "First win",
@@ -118,6 +126,18 @@ pub const ALL: [Achievement; 11] = [
         name: "Unstoppable",
         description: "Win 10 in a row of one game.",
         earned: |progress| progress.best_streak() >= 10,
+    },
+    Achievement {
+        key: "champion",
+        name: "Champion",
+        description: "Win a tournament.",
+        earned: |progress| progress.games_with_tournament_won() > 0,
+    },
+    Achievement {
+        key: "grand_champion",
+        name: "Grand champion",
+        description: "Win a tournament in 5 different games.",
+        earned: |progress| progress.games_with_tournament_won() >= 5,
     },
     Achievement {
         key: "regular",
@@ -230,6 +250,39 @@ mod tests {
             daily,
             today,
         }
+    }
+
+    #[test]
+    fn tournaments_unlock_champion_then_grand_champion() {
+        let mut stats = Stats::default();
+        let daily = Daily::default();
+        let mut achievements = Achievements::default();
+        let today = Day::today();
+        let games = [
+            GameId::Chess,
+            GameId::Go,
+            GameId::Reversi,
+            GameId::Checkers,
+            GameId::Hex,
+        ];
+        for id in games {
+            stats.record(id, Outcome::Won);
+        }
+        achievements.update(&progress(&stats, &daily, today));
+
+        stats.record_tournament(GameId::Chess);
+        stats.record_tournament(GameId::Chess);
+        assert_eq!(
+            keys(&achievements.update(&progress(&stats, &daily, today))),
+            ["champion"]
+        );
+        for id in games {
+            stats.record_tournament(id);
+        }
+        assert_eq!(
+            keys(&achievements.update(&progress(&stats, &daily, today))),
+            ["grand_champion"]
+        );
     }
 
     #[test]
