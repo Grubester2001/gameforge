@@ -58,6 +58,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   point-symmetric with every run two squares or longer, and a few squares are given only
   where the clues alone would allow two answers. It shares the Sudoku board's pencil
   marks, hints, keyboard play and undo.
+- Slitherlink in 5x5, 7x7 and 10x10: draw one closed loop along the dotted grid so each
+  number counts the loop's sides around its square. Click an edge to draw a line, again
+  to cross it out; puzzles always have one solution, clues that are broken turn red and
+  the loop turns green when solved. Hint fixes or adds one edge of the answer.
 - Scoring for Solitaire, chosen beside Draw 1 and Draw 3. Standard awards points for
   cards sent to foundations, waste cards played and cards turned up, and charges for
   turning the waste over (100 in Draw 1, 20 in Draw 3). Vegas costs $52 a deal and pays

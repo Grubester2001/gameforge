@@ -52,6 +52,7 @@ use crate::games::reversi::ReversiGame;
 use crate::games::sea_battle::SeaBattleGame;
 use crate::games::shogi::ShogiGame;
 use crate::games::sliding::SlidingGame;
+use crate::games::slitherlink::SlitherlinkGame;
 use crate::games::spider::SpiderGame;
 use crate::games::sudoku::SudokuGame;
 use crate::games::tictactoe::TicTacToeGame;
@@ -161,6 +162,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::MemoryMatch => Box::new(MemoryGame::new(BoardSize::Small, 1, random_seed())),
         GameId::CodeBreaker => Box::new(CodeBreakerGame::new(random_seed())),
         GameId::Nonograms => Box::new(NonogramGame::new(0)),
+        GameId::Slitherlink => Box::new(SlitherlinkGame::new(7, random_seed())),
         GameId::ConnectFour => Box::new(ConnectFourGame::new(random_seed(), Opponent::default())),
         GameId::Reversi => Box::new(ReversiGame::new(random_seed(), Opponent::default())),
         GameId::Shogi => Box::new(ShogiGame::new(random_seed(), Opponent::default())),
@@ -237,6 +239,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::MemoryMatch => load::<MemoryGame>(saved),
         GameId::CodeBreaker => load::<CodeBreakerGame>(saved),
         GameId::Nonograms => load::<NonogramGame>(saved),
+        GameId::Slitherlink => load::<SlitherlinkGame>(saved),
         GameId::ConnectFour => load::<ConnectFourGame>(saved),
         GameId::Reversi => load::<ReversiGame>(saved),
         GameId::Shogi => load::<ShogiGame>(saved),

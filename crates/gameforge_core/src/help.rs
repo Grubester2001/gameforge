@@ -1095,6 +1095,37 @@ pub(crate) const KAKURO: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const SLITHERLINK: HelpContent = HelpContent {
+    goal: "Draw a single closed loop along the dotted lines so every number is surrounded by \
+           that many loop edges.",
+    setup: &[
+        "The grid comes in 5x5, 7x7 or 10x10 cells. Some cells show a number from 0 to 3; \
+         the rest are blank.",
+    ],
+    how_to_play: &[
+        "Draw lines between neighboring dots to build the loop.",
+        "A number tells how many of its cell's four sides are on the loop. Blank cells may \
+         have any number.",
+        "The loop must be one unbroken path that never crosses or touches itself and has no \
+         loose ends.",
+    ],
+    controls: &[
+        "Click an edge to draw a line; click again to cross it out, and again to clear it.",
+        "Right-click an edge, or press F on it, to cross it out directly.",
+        "Arrow keys move between edges; Enter or Space presses the highlighted one.",
+        "A number turns red when it has too many lines, or when all four sides are decided and \
+         it has too few.",
+        "Hint draws one missing line, or crosses out a wrong one.",
+    ],
+    scoring: &["The puzzle is solved when the lines drawn are exactly the loop."],
+    tips: &[
+        "A 0 rules out all four of its sides: cross them out first.",
+        "Every dot has either no lines or exactly two.",
+        "A 3 next to a 0 must use the three sides away from the 0.",
+        "Two 3s side by side share a line between them, plus their two far sides.",
+    ],
+};
+
 pub(crate) const MATH_SUDOKU: HelpContent = HelpContent {
     goal: "Fill the grid so each row and column holds every digit once and every cage hits its \
            target.",

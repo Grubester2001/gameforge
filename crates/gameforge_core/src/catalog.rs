@@ -109,6 +109,7 @@ pub enum GameId {
     MemoryMatch,
     CodeBreaker,
     Nonograms,
+    Slitherlink,
     LightsOut,
     FifteenPuzzle,
     TowerOfHanoi,
@@ -210,7 +211,7 @@ const SOLO: &str = "1 player";
 const NETWORK: &str = "1 vs computer, 2 players or LAN";
 
 /// Every game, ordered by [`GameId`] discriminant.
-pub static CATALOG: [GameInfo; 45] = {
+pub static CATALOG: [GameInfo; 46] = {
     use Category::{Board, Brain, Card, LogicPuzzles, Word};
     use GameId as G;
     [
@@ -495,6 +496,14 @@ pub static CATALOG: [GameInfo; 45] = {
             &help::NONOGRAMS,
         ),
         game(
+            G::Slitherlink,
+            "Slitherlink",
+            LogicPuzzles,
+            SOLO,
+            "Draw one loop that touches each number that many times",
+            &help::SLITHERLINK,
+        ),
+        game(
             G::LightsOut,
             "Lights Out",
             LogicPuzzles,
@@ -596,7 +605,7 @@ mod tests {
     fn every_category_has_games_and_every_game_has_a_category_in_all() {
         let counts: Vec<usize> = Category::ALL.iter().map(|c| c.games().count()).collect();
 
-        assert_eq!(counts, [14, 16, 7, 5, 3]);
+        assert_eq!(counts, [14, 16, 7, 6, 3]);
         assert_eq!(counts.iter().sum::<usize>(), CATALOG.len());
     }
 

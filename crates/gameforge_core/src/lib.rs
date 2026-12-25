@@ -53,6 +53,7 @@ pub mod reversi;
 pub mod sea_battle;
 pub mod shogi;
 pub mod sliding;
+pub mod slitherlink;
 pub mod spider;
 pub mod sudoku;
 pub(crate) mod sum_groups;
