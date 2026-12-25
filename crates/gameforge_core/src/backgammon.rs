@@ -779,6 +779,39 @@ impl Backgammon {
             .unwrap_or_default()
     }
 
+    /// The next step of the best play for the player to move, judged as the computer does
+    /// on Hard, or `None` when not moving or no step is left. Only plays that begin with
+    /// the steps already taken count, so the hint carries on from them.
+    #[must_use]
+    pub fn hint(&self) -> Option<Step> {
+        if self.phase != Phase::Moving {
+            return None;
+        }
+        let taken = self.taken.steps();
+        let player = self.to_move;
+        let mut seen = HashSet::new();
+        // Each play's next step, with the board the whole play leaves; plays ending on the
+        // same board count once.
+        let candidates: Vec<(Step, Board)> = self
+            .plays
+            .iter()
+            .map(Play::steps)
+            .filter(|steps| steps.len() > taken.len() && steps.starts_with(taken))
+            .filter_map(|steps| {
+                let mut board = self.turn_start;
+                for &step in steps {
+                    board.apply(player, step);
+                }
+                seen.insert(board).then_some((steps[taken.len()], board))
+            })
+            .collect();
+        candidates
+            .par_iter()
+            .map(|(step, board)| (*step, expected_after_reply(board, player)))
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(step, _)| step)
+    }
+
     /// Make every step of `play` and end the turn, as the computer does.
     ///
     /// # Errors
@@ -836,6 +869,21 @@ mod tests {
     use rand::rngs::StdRng;
 
     use super::*;
+
+    #[test]
+    fn following_hints_completes_turns_with_legal_steps() {
+        let mut rng = StdRng::seed_from_u64(9);
+        let mut game = Backgammon::new(false, &mut rng);
+        for _ in 0..6 {
+            while let Some(step) = game.hint() {
+                assert!(game.legal_steps().contains(&step), "{step:?} is not legal");
+                game.step(step).expect("a legal step");
+            }
+            assert!(game.turn_complete());
+            game.end_turn().expect("the turn is complete");
+            game.roll(&mut rng).expect("the next player rolls");
+        }
+    }
 
     /// A board from (point, count) pairs: positive counts for White, negative for Black.
     fn board(checkers: &[(usize, i8)], bar: [u8; 2], off: [u8; 2]) -> Board {

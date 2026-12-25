@@ -3,7 +3,8 @@
 use std::borrow::Cow;
 
 use eframe::egui::{
-    Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, vec2,
+    Align2, Button, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui,
+    vec2,
 };
 use gameforge_core::backgammon::{Backgammon, CHECKERS, Outcome, Phase, Play, Spot, Step, WinKind};
 use gameforge_core::random_seed;
@@ -11,7 +12,7 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 use serde::{Deserialize, Serialize};
 
-use super::{Opponent, opponent_picker};
+use super::{Opponent, opponent_picker, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -91,6 +92,26 @@ fn notation(player: u8, steps: &[Step]) -> String {
         .join(" ")
 }
 
+/// The part of the board belonging to `spot`: a point's half column, or the whole bar or
+/// tray column.
+fn spot_rect(layout: &GridLayout, spot: Spot) -> Rect {
+    match spot {
+        Spot::Bar => column_rect(layout, BAR_COLUMN),
+        Spot::Off => column_rect(layout, TRAY_COLUMN),
+        Spot::Point(point) => {
+            let (column, top) = point_column(usize::from(point));
+            let (first, last) = if top {
+                (0, MIDDLE_ROW - 1)
+            } else {
+                (MIDDLE_ROW + 1, ROWS - 1)
+            };
+            layout
+                .cell_rect(column, first)
+                .union(layout.cell_rect(column, last))
+        }
+    }
+}
+
 /// A whole board column, top to bottom.
 fn column_rect(layout: &GridLayout, column: usize) -> Rect {
     layout
@@ -119,6 +140,10 @@ pub struct BackgammonGame {
     /// Points won by each side over the games played in this session.
     score: [u32; 2],
     layout: Option<GridLayout>,
+    /// The step Hint suggested, with the game as it stood then; shown until the game
+    /// changes. Not saved.
+    #[serde(skip)]
+    hint: Option<(Step, Backgammon)>,
 }
 
 impl BackgammonGame {
@@ -136,7 +161,16 @@ impl BackgammonGame {
             computer_turn: None,
             score: [0; 2],
             layout: None,
+            hint: None,
         }
+    }
+
+    /// The suggested step, while the game is as it was when Hint was pressed.
+    fn shown_hint(&self) -> Option<Step> {
+        self.hint
+            .as_ref()
+            .filter(|(_, then)| *then == self.game)
+            .map(|&(step, _)| step)
     }
 
     fn against_computer(&self) -> bool {
@@ -294,6 +328,14 @@ impl BackgammonGame {
                     if self.game.turn_complete() && ui.button("Done").clicked() {
                         self.end_turn();
                     }
+                    let can_hint = !self.game.turn_complete() && self.shown_hint().is_none();
+                    if ui
+                        .add_enabled(can_hint, Button::new("Hint"))
+                        .on_hover_text("Mark the step the computer would make on Hard")
+                        .clicked()
+                    {
+                        self.hint = self.game.hint().map(|step| (step, self.game.clone()));
+                    }
                 }
                 Phase::Over(_) => {}
             }
@@ -358,6 +400,11 @@ impl BackgammonGame {
         }
         self.paint_bar_and_tray(painter, layout, &marks);
         self.paint_dice(painter, layout);
+        if let Some(step) = self.shown_hint() {
+            for spot in [step.from, step.to] {
+                paint_hint(painter, spot_rect(layout, spot));
+            }
+        }
     }
 
     /// One point: its triangle (outlined when it is a target) and its stack of checkers
@@ -694,6 +741,23 @@ mod tests {
             ),
             "24/18"
         );
+    }
+
+    #[test]
+    fn hint_marks_a_legal_step_until_the_game_changes() {
+        let mut harness = harness(Opponent::Human, 3);
+
+        harness.get_by_label("Hint").click();
+        harness.run();
+
+        let step = harness
+            .state()
+            .shown_hint()
+            .expect("the opening roll has a step");
+        assert!(harness.state().game.legal_steps().contains(&step));
+        click_spot(&mut harness, step.from);
+        click_spot(&mut harness, step.to);
+        assert_eq!(harness.state().shown_hint(), None);
     }
 
     #[test]

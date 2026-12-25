@@ -51,6 +51,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   best; following it always finds the word) and Hangman (frames the letter most words
   that fit the board hold, judged only from what the guesser sees; typed-in words get
   the most common English letters).
+- Hint for Backgammon (frames the step that leads to the best-scoring play for the dice,
+  judged as the computer judges it) and Five Dice (frames the Roll button, the dice the
+  computer would keep, or the row it would score).
 
 ### Changed
 

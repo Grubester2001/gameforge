@@ -206,6 +206,17 @@ pub enum PlayError {
     GameOver,
 }
 
+/// A suggested next step, from [`FiveDice::hint`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hint {
+    /// Roll the dice.
+    Roll,
+    /// Keep these dice (and no others), then roll again.
+    Keep([bool; DICE]),
+    /// Score the dice in this category.
+    Score(Category),
+}
+
 /// A game of Five Dice.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct FiveDice {
@@ -347,6 +358,25 @@ impl FiveDice {
         self.cards.iter().all(Scorecard::is_full)
     }
 
+    /// What the player to move might do next, judged as the computer plays, or `None` once
+    /// the game is over: roll first; then keep the dice worth keeping and roll again; and
+    /// score once no rolls are left or every die is worth keeping.
+    #[must_use]
+    pub fn hint(&self) -> Option<Hint> {
+        if self.is_over() {
+            return None;
+        }
+        if !self.has_rolled() {
+            return Some(Hint::Roll);
+        }
+        let keep = self.computer_holds();
+        Some(if self.rolls_left == 0 || keep.iter().all(|&kept| kept) {
+            Hint::Score(self.computer_category())
+        } else {
+            Hint::Keep(keep)
+        })
+    }
+
     /// Which dice the computer keeps for its next roll: a straight in progress, two pairs
     /// toward a full house, or else every die of its most common face.
     #[must_use]
@@ -406,6 +436,22 @@ impl FiveDice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hint_rolls_then_keeps_then_scores() {
+        let mut game = FiveDice::new(4);
+        assert_eq!(game.hint(), Some(Hint::Roll));
+
+        game.roll().expect("the first roll");
+        assert!(matches!(game.hint(), Some(Hint::Keep(_) | Hint::Score(_))));
+        while game.rolls_left() > 0 {
+            game.roll().expect("rolls are left");
+        }
+        let Some(Hint::Score(category)) = game.hint() else {
+            panic!("with no rolls left the hint scores");
+        };
+        assert!(game.card(0).get(category).is_none(), "an open row");
+    }
 
     #[test]
     fn categories_score_their_patterns_and_zero_otherwise() {

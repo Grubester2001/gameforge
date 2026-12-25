@@ -7,11 +7,11 @@ use eframe::egui::{
     Align2, Color32, FontId, Grid, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui,
     pos2, vec2,
 };
-use gameforge_core::five_dice::{BONUS_THRESHOLD, Category, DICE, FiveDice, PLAYERS};
+use gameforge_core::five_dice::{BONUS_THRESHOLD, Category, DICE, FiveDice, Hint, PLAYERS};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
-use super::Pacer;
+use super::{Pacer, paint_hint};
 use crate::game::Game;
 use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
@@ -42,7 +42,15 @@ pub struct FiveDiceGame {
     pace: Pacer,
     /// The dice row, as last laid out.
     dice_area: Option<Rect>,
+    /// The hint shown, with the moment it was asked for; it shows until the game moves
+    /// on. Not saved.
+    #[serde(skip)]
+    hint: Option<(Hint, Moment)>,
 }
+
+/// What changes with every action in Five Dice: the dice, which are held, the rolls left,
+/// whose turn it is and how many rows both players have scored.
+type Moment = ([u8; DICE], [bool; DICE], u8, usize, usize);
 
 impl FiveDiceGame {
     /// Start a game whose rolls come from `seed`.
@@ -53,7 +61,31 @@ impl FiveDiceGame {
             cursor: KeyCursor::default(),
             pace: Pacer::default(),
             dice_area: None,
+            hint: None,
         }
+    }
+
+    /// The game's state now, to tell when a hint has gone stale.
+    fn moment(&self) -> Moment {
+        let game = &self.game;
+        let scored = (0..PLAYERS)
+            .flat_map(|player| Category::ALL.map(|category| game.card(player).get(category)))
+            .flatten()
+            .count();
+        (
+            game.dice(),
+            game.held(),
+            game.rolls_left(),
+            game.to_move(),
+            scored,
+        )
+    }
+
+    /// The hint to show, while the game is where it was when Hint was pressed.
+    fn shown_hint(&self) -> Option<Hint> {
+        self.hint
+            .filter(|&(_, moment)| moment == self.moment())
+            .map(|(hint, _)| hint)
     }
 
     /// Whether it is your turn in a game still going.
@@ -114,20 +146,37 @@ impl FiveDiceGame {
         for ((rect, die), kept) in rects.iter().zip(self.game.dice()).zip(self.game.held()) {
             paint_die(painter, *rect, die, kept, rolled);
         }
+        let hint = self.shown_hint();
+        if let Some(Hint::Keep(keep)) = hint {
+            for (rect, _) in rects.iter().zip(keep).filter(|&(_, kept)| kept) {
+                paint_hint(painter, rect.expand(4.0));
+            }
+        }
         self.cursor.paint(ui, &targets, DIE_SIZE * 1.15);
         self.dice_area = Some(area);
 
         ui.vertical_centered(|ui| {
             let left = self.game.rolls_left();
             let label = format!("Roll ({left} left)");
+            let roll = ui.add_enabled(
+                self.your_turn() && left > 0,
+                eframe::egui::Button::new(label),
+            );
+            if matches!(hint, Some(Hint::Roll | Hint::Keep(_))) {
+                paint_hint(ui.painter(), roll.rect.expand(3.0));
+            }
+            if roll.clicked() {
+                let _ = self.game.roll();
+            }
             if ui
                 .add_enabled(
-                    self.your_turn() && left > 0,
-                    eframe::egui::Button::new(label),
+                    self.your_turn() && hint.is_none(),
+                    eframe::egui::Button::new("Hint"),
                 )
+                .on_hover_text("Show what the computer would do with these dice")
                 .clicked()
             {
-                let _ = self.game.roll();
+                self.hint = self.game.hint().map(|hint| (hint, self.moment()));
             }
         });
     }
@@ -137,6 +186,10 @@ impl FiveDiceGame {
     fn scorecards(&mut self, ui: &mut Ui) {
         let choosing = self.your_turn() && self.game.has_rolled();
         let dice = self.game.dice();
+        let hinted_row = match self.shown_hint() {
+            Some(Hint::Score(category)) => Some(category),
+            Some(Hint::Roll | Hint::Keep(_)) | None => None,
+        };
         let mut chosen = None;
         // A grid lays out from the left, so indent it by half the space it leaves.
         let width = NAME_COLUMN + 2.0 * (SCORE_COLUMN + COLUMN_GAP);
@@ -163,6 +216,9 @@ impl FiveDiceGame {
                             let button = ui
                                 .button(format!("+{points}"))
                                 .on_hover_text(format!("Score {points} in {}", category.name()));
+                            if hinted_row == Some(category) {
+                                paint_hint(ui.painter(), button.rect.expand(2.0));
+                            }
                             if button.clicked() {
                                 chosen = Some(category);
                             }
@@ -355,6 +411,19 @@ mod tests {
         assert!(state.game.card(0).get(row).is_some());
         assert_eq!(state.game.to_move(), COMPUTER);
         assert_eq!(state.status(), "The computer is rolling...");
+    }
+
+    #[test]
+    fn hint_shows_until_the_dice_change() {
+        let mut harness = harness(4);
+
+        harness.get_by_label("Hint").click();
+        harness.run();
+        assert_eq!(harness.state().shown_hint(), Some(Hint::Roll));
+        harness.get_by_label("Roll (3 left)").click();
+        harness.run();
+
+        assert_eq!(harness.state().shown_hint(), None);
     }
 
     #[test]
