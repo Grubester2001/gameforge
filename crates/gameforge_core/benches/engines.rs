@@ -21,6 +21,7 @@ use gameforge_core::hex::Hex;
 use gameforge_core::lights_out::LightsOut;
 use gameforge_core::mancala::Mancala;
 use gameforge_core::math_sudoku::MathSudoku;
+use gameforge_core::merge::NumberMerge;
 use gameforge_core::minesweeper::{BoardConfig, Minesweeper};
 use gameforge_core::morris::Morris;
 use gameforge_core::poker::{Spot, equity, evaluate};
@@ -135,6 +136,10 @@ fn benchmarks(criterion: &mut Criterion) {
     let lights = LightsOut::new(1);
     criterion.bench_function("lights out hint", |bencher| {
         bencher.iter(|| black_box(black_box(&lights).hint()));
+    });
+    let merge = NumberMerge::new(6, 1);
+    criterion.bench_function("number merge 6x6 hint", |bencher| {
+        bencher.iter(|| black_box(black_box(&merge).hint()));
     });
     let hanoi = Hanoi::new(Hanoi::MAX_DISKS);
     criterion.bench_function("hanoi next move, 8 disks", |bencher| {

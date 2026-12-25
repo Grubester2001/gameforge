@@ -1255,6 +1255,34 @@ pub(crate) const LIGHTS_OUT: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const NUMBER_MERGE: HelpContent = HelpContent {
+    goal: "Join matching tiles until one of them reaches 2048.",
+    setup: &["The board starts with two tiles, each a 2 or a 4, on an empty 4x4 grid."],
+    how_to_play: &[
+        "Each move slides every tile as far as it goes in one direction.",
+        "Two tiles with the same number that meet join into one tile worth their sum. A tile \
+         made this move does not join again in the same move.",
+        "After every move a new 2 (sometimes a 4) appears on an empty square.",
+        "You win when a 2048 tile appears; you may keep playing for a higher score. The game \
+         ends when the board is full and no two neighbors match.",
+    ],
+    controls: &[
+        "Arrow keys or W, A, S, D slide the tiles; so does dragging across the board.",
+        "Hint marks the direction a short look-ahead rates best.",
+        "Undo takes back your last move; pick 4x4, 5x5 or 6x6 above the board for a new game \
+         of that size.",
+    ],
+    scoring: &[
+        "Every join adds the new tile's value to your score.",
+        "Your best score is kept when you start a new game.",
+    ],
+    tips: &[
+        "Keep your largest tile in one corner and build a row of falling values away from it.",
+        "Favor two directions, such as left and down, and use a third only when stuck.",
+        "Empty squares are your breathing room: joining tiles early keeps the board open.",
+    ],
+};
+
 pub(crate) const FIFTEEN_PUZZLE: HelpContent = HelpContent {
     goal: "Slide the numbered tiles into order, left to right and top to bottom.",
     setup: &["The tiles start shuffled with one empty space. Every shuffle can be solved."],

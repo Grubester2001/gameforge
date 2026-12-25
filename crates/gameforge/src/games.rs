@@ -29,6 +29,7 @@ pub mod lights_out;
 pub mod mancala;
 pub mod math_sudoku;
 pub mod memory;
+pub mod merge;
 pub mod minesweeper;
 pub mod morris;
 pub mod nonogram;

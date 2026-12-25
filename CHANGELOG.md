@@ -62,6 +62,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   number counts the loop's sides around its square. Click an edge to draw a line, again
   to cross it out; puzzles always have one solution, clues that are broken turn red and
   the loop turns green when solved. Hint fixes or adds one edge of the answer.
+- Number Merge in 4x4, 5x5 and 6x6: slide every tile at once with the arrow keys, W A S D
+  or a swipe, and join equal tiles until one reaches 2048. Tiles shade from blue to gold
+  as they grow, the newest tile is outlined, and the best score carries over to new
+  games. Hint draws an arrow for the slide a short look-ahead rates best; following it
+  alone reaches 2048 in most games.
 - Scoring for Solitaire, chosen beside Draw 1 and Draw 3. Standard awards points for
   cards sent to foundations, waste cards played and cards turned up, and charges for
   turning the waste over (100 in Draw 1, 20 in Draw 3). Vegas costs $52 a deal and pays

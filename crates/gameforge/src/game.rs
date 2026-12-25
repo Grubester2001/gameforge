@@ -42,6 +42,7 @@ use crate::games::lights_out::LightsOutGame;
 use crate::games::mancala::MancalaGame;
 use crate::games::math_sudoku::MathSudokuGame;
 use crate::games::memory::MemoryGame;
+use crate::games::merge::MergeGame;
 use crate::games::minesweeper::MinesweeperGame;
 use crate::games::morris::MorrisGame;
 use crate::games::nonogram::NonogramGame;
@@ -185,6 +186,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         )),
         GameId::LightsOut => Box::new(LightsOutGame::new(random_seed())),
         GameId::FifteenPuzzle => Box::new(SlidingGame::new(4, random_seed())),
+        GameId::NumberMerge => Box::new(MergeGame::new(4, random_seed())),
         GameId::TowerOfHanoi => Box::new(HanoiGame::new(Hanoi::MIN_DISKS)),
         GameId::WordSearch => Box::new(WordSearchGame::new(Size::default(), random_seed())),
         GameId::WordGuess => Box::new(WordGuessGame::new(random_seed())),
@@ -254,6 +256,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::DotsAndBoxes => load::<DotsAndBoxesGame>(saved),
         GameId::LightsOut => load::<LightsOutGame>(saved),
         GameId::FifteenPuzzle => load::<SlidingGame>(saved),
+        GameId::NumberMerge => load::<MergeGame>(saved),
         GameId::TowerOfHanoi => load::<HanoiGame>(saved),
         GameId::WordSearch => load::<WordSearchGame>(saved),
         GameId::WordGuess => load::<WordGuessGame>(saved),
