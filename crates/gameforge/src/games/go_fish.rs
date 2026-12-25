@@ -13,6 +13,7 @@ use crate::game::Game;
 use crate::games::Pacer;
 use crate::keyboard::KeyCursor;
 use crate::seat_table::{SeatLayout, hand_spots, player_count_picker, seat_name, seat_object};
+use crate::sound::{Cue, on_ok};
 use crate::stats::Outcome;
 
 /// Seconds between computer asks, so you can read what happened.
@@ -101,7 +102,7 @@ impl GoFishGame {
     fn ask(&mut self, target: usize) {
         if let Some(rank) = self.selected
             && self.your_turn()
-            && self.game.ask(target, rank).is_ok()
+            && on_ok(self.game.ask(target, rank), Cue::Card).is_ok()
         {
             // Keep the rank selected if you still hold it and kept the turn.
             let still_held = self.game.hand(0).iter().any(|card| card.rank() == rank);
@@ -134,7 +135,7 @@ impl GoFishGame {
             && let Some((target, rank)) = self.game.computer_choice()
         {
             // The computer only makes legal asks; a refusal would leave its turn to retry.
-            let _ = self.game.ask(target, rank);
+            let _ = on_ok(self.game.ask(target, rank), Cue::Card);
         }
     }
 

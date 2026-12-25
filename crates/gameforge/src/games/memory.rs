@@ -14,6 +14,7 @@ use crate::card_painter::paint_card_back;
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
+use crate::sound::{self, Cue};
 use crate::stats::Outcome;
 use crate::stopwatch::Stopwatch;
 
@@ -210,8 +211,14 @@ impl Game for MemoryGame {
             .and_then(|pos| layout.cell_at(pos))
         {
             match self.game.flip(y * side + x) {
-                Flip::Mismatch => self.mismatch_at = Some(now),
-                Flip::First | Flip::Match => self.mismatch_at = None,
+                Flip::Mismatch => {
+                    sound::cue(Cue::Card);
+                    self.mismatch_at = Some(now);
+                }
+                Flip::First | Flip::Match => {
+                    sound::cue(Cue::Card);
+                    self.mismatch_at = None;
+                }
                 Flip::Ignored => {}
             }
         }

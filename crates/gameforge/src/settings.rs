@@ -130,6 +130,7 @@ pub struct Settings {
     theme: AppTheme,
     zoom: f32,
     animations: bool,
+    sound: bool,
     look: Look,
 }
 
@@ -139,6 +140,7 @@ impl Default for Settings {
             theme: AppTheme::default(),
             zoom: 1.0,
             animations: true,
+            sound: true,
             look: Look::default(),
         }
     }
@@ -192,6 +194,17 @@ impl Settings {
     #[must_use]
     pub const fn animations(self) -> bool {
         self.animations
+    }
+
+    /// Whether sound effects play.
+    #[must_use]
+    pub const fn sound(self) -> bool {
+        self.sound
+    }
+
+    /// Turn sound effects on or off.
+    pub fn set_sound(&mut self, on: bool) {
+        self.sound = on;
     }
 
     /// The card back and board theme.

@@ -17,6 +17,7 @@ mod look;
 mod saved_games;
 mod seat_table;
 mod settings;
+mod sound;
 mod stats;
 mod stopwatch;
 mod tutorial;

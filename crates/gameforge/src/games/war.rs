@@ -13,6 +13,7 @@ use crate::card_painter::{card_size, paint_card_back, paint_card_face, paint_emp
 use crate::game::Game;
 use crate::games::Pacer;
 use crate::keyboard::KeyCursor;
+use crate::sound::{Cue, on_ok};
 use crate::stats;
 
 /// Widest a card may be drawn, in points.
@@ -100,7 +101,7 @@ impl WarGame {
 
     fn play_round(&mut self) {
         // Rounds after the game ends are refused; the buttons are disabled then anyway.
-        let _ = self.game.play_round();
+        let _ = on_ok(self.game.play_round(), Cue::Card);
     }
 
     fn controls(&mut self, ui: &mut Ui) {

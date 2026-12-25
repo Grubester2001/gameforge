@@ -9,6 +9,7 @@ use crate::game::{Game, create_game};
 use crate::look::{BoardTheme, CardBack};
 use crate::saved_games::SavedGames;
 use crate::settings::{AppTheme, MAX_ZOOM, MIN_ZOOM, Settings, clamp_zoom};
+use crate::sound::{self, Cue, Speaker};
 use crate::stats::{Outcome, Stats};
 use crate::tutorial::{self, Tutorials};
 use crate::widgets::{CATEGORY_TILE_SIZE, GAME_TILE_SIZE, tile};
@@ -24,6 +25,8 @@ pub struct GameForgeApp {
     achievements: Achievements,
     /// Games left unfinished, to pick up again.
     saved: SavedGames,
+    /// Plays the sound effects.
+    speaker: Speaker,
     /// The latest achievement notice, while it shows.
     notice: Option<Notice>,
 }
@@ -78,6 +81,7 @@ impl ActiveGame {
         match self.game.outcome() {
             Some(outcome) if !self.recorded => {
                 stats.record(self.info.id(), outcome);
+                sound::cue(Cue::from(outcome));
                 self.recorded = true;
                 return true;
             }
@@ -135,6 +139,7 @@ impl GameForgeApp {
             daily: Daily::load(creation_context.storage),
             achievements: Achievements::load(creation_context.storage),
             saved: SavedGames::load(creation_context.storage),
+            speaker: Speaker::default(),
             notice: None,
         };
         // Records saved before achievements existed earn theirs quietly.
@@ -260,6 +265,11 @@ impl eframe::App for GameForgeApp {
             Screen::Stats { confirm_reset } => stats_screen(ui, &mut self.stats, confirm_reset),
         };
         self.show_notice(ui);
+        for cue in sound::take_cues() {
+            if self.settings.sound() {
+                self.speaker.play(cue);
+            }
+        }
         if let Some(to) = navigation {
             self.navigate(to);
         }
@@ -523,6 +533,13 @@ fn settings_screen(
                 if ui.checkbox(&mut animations, "Play animations").changed() {
                     settings.set_animations(animations);
                     settings.apply_animations(ui.ctx());
+                }
+                ui.end_row();
+
+                ui.label("Sound");
+                let mut sound = settings.sound();
+                if ui.checkbox(&mut sound, "Play sound effects").changed() {
+                    settings.set_sound(sound);
                 }
                 ui.end_row();
 
@@ -806,6 +823,17 @@ mod tests {
 
         // A new game would be a fresh random puzzle; the same one means it resumed.
         assert_eq!(open_game_snapshot(&harness), Some(dealt));
+    }
+
+    #[test]
+    fn the_sound_switch_turns_sound_effects_off() {
+        let mut harness = harness();
+        assert!(harness.state().settings.sound(), "sound starts on");
+
+        click(&mut harness, "Settings");
+        click(&mut harness, "Play sound effects");
+
+        assert!(!harness.state().settings.sound());
     }
 
     #[test]

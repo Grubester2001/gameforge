@@ -14,6 +14,7 @@ use crate::game::Game;
 use crate::games::Pacer;
 use crate::keyboard::KeyCursor;
 use crate::seat_table::{SeatLayout, hand_spots, player_count_picker, seat_name};
+use crate::sound::{Cue, on_ok};
 use crate::stats::Outcome;
 
 /// Seconds between computer actions, so you can read what happened.
@@ -87,7 +88,7 @@ impl CrazyEightsGame {
     /// legal ones.
     fn act(&mut self, action: Action) {
         if self.your_turn() {
-            let _ = self.game.act(action);
+            let _ = on_ok(self.game.act(action), Cue::Card);
             self.pending_eight = None;
         }
     }
@@ -161,7 +162,7 @@ impl CrazyEightsGame {
             self.pacer.hold(ui);
         } else if self.pacer.ready(ui, COMPUTER_DELAY) {
             // The computer only chooses legal actions.
-            let _ = self.game.act(self.game.computer_action());
+            let _ = on_ok(self.game.act(self.game.computer_action()), Cue::Card);
         }
     }
 

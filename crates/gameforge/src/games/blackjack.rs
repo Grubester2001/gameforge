@@ -16,6 +16,7 @@ use gameforge_core::random_seed;
 
 use crate::card_painter::{card_size, paint_card_back, paint_card_face};
 use crate::game::Game;
+use crate::sound::{Cue, on_ok};
 use crate::stats;
 
 /// Widest a card may be drawn, in points.
@@ -150,7 +151,7 @@ impl BlackjackGame {
                 self.bet -= self.bet % MIN_BET;
                 if ui.button("Deal").clicked() {
                     // The bet was just clamped to what the bank covers, so this succeeds.
-                    let _ = self.table.deal(self.bet);
+                    let _ = on_ok(self.table.deal(self.bet), Cue::Card);
                 }
             }
             ui.separator();
@@ -166,7 +167,7 @@ impl BlackjackGame {
                     .clicked()
                 {
                     // Only enabled moves can be clicked, so this succeeds.
-                    let _ = self.table.act(action);
+                    let _ = on_ok(self.table.act(action), Cue::Card);
                 }
             }
             ui.separator();

@@ -12,6 +12,7 @@ use gameforge_core::tile_pairs::{Face, PairError, SLOTS, Slot, TILES, TilePairs}
 
 use crate::game::Game;
 use crate::keyboard::KeyCursor;
+use crate::sound::{Cue, on_ok};
 use crate::stats::Outcome;
 
 /// Widest a tile is drawn, in points.
@@ -146,7 +147,7 @@ impl TilePairsGame {
         self.selected = match self.selected {
             None => Some(slot),
             Some(first) if first == slot => None,
-            Some(first) => match self.game.remove(first, slot) {
+            Some(first) => match on_ok(self.game.remove(first, slot), Cue::Piece) {
                 Ok(()) => {
                     self.hint = None;
                     None

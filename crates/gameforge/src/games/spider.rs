@@ -12,6 +12,7 @@ use crate::card_painter::{paint_card_back, paint_card_face, paint_empty_slot};
 use crate::card_table::{Drag, TableGrid, column_spots, fan_column, paint_column, paint_solved};
 use crate::game::Game;
 use crate::keyboard::{KeyCursor, Press};
+use crate::sound::{Cue, on_ok};
 use crate::stats::Outcome;
 
 /// Horizontal offset between the stacked rows left in the stock, as a fraction of card width.
@@ -141,7 +142,7 @@ impl SpiderGame {
             && let Some(target) = layout.target_at(&self.game, drag.drop_point(pos, layout.card))
             && target != drag.source.column
         {
-            self.refusal = self.game.move_cards(drag.source, target).err();
+            self.refusal = on_ok(self.game.move_cards(drag.source, target), Cue::Card).err();
         }
         if let Some(Press { pos, .. }) = press {
             let on_stock = layout
@@ -150,11 +151,11 @@ impl SpiderGame {
                 .chain([&layout.stock])
                 .any(|rect| rect.contains(pos));
             if on_stock {
-                self.refusal = self.game.deal().err();
+                self.refusal = on_ok(self.game.deal(), Cue::Card).err();
             } else if let Some((source, _)) = layout.source_at(&self.game, pos)
                 && let Some(target) = self.game.best_target(source)
             {
-                self.refusal = self.game.move_cards(source, target).err();
+                self.refusal = on_ok(self.game.move_cards(source, target), Cue::Card).err();
             }
         }
     }

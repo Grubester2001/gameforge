@@ -17,6 +17,7 @@ use crate::seat_table::{
     Holding, hand_card_at, hand_height, hand_spots, paint_hand, paint_seat_panel, seat_name,
     seat_panel_height,
 };
+use crate::sound::{Cue, on_ok};
 use crate::stats::Outcome;
 
 /// Widest a card may be drawn, in points.
@@ -154,7 +155,7 @@ impl HeartsGame {
                 }
             }
             Phase::Playing if self.game.current() == 0 => {
-                self.refusal = self.game.play(card).err();
+                self.refusal = on_ok(self.game.play(card), Cue::Card).err();
             }
             Phase::Playing | Phase::HandOver | Phase::GameOver => {}
         }
@@ -175,7 +176,7 @@ impl HeartsGame {
             && let Some(card) = self.game.computer_card()
         {
             // The computer only picks legal cards.
-            let _ = self.game.play(card);
+            let _ = on_ok(self.game.play(card), Cue::Card);
         }
     }
 

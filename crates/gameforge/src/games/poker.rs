@@ -24,6 +24,7 @@ use crate::keyboard::KeyCursor;
 use crate::seat_table::{
     HIGHLIGHT, Holding, SeatLayout, hand_card_at, hand_spots, player_count_picker, seat_name,
 };
+use crate::sound::{Cue, on_ok};
 use crate::stats::Outcome;
 
 /// Seconds between computer actions, so you can follow the betting.
@@ -417,11 +418,11 @@ impl<V: Variant> PokerGame<V> {
     }
 
     fn act(&mut self, action: Action) {
-        self.refusal = self.game.act(action).err();
+        self.refusal = on_ok(self.game.act(action), Cue::Card).err();
     }
 
     fn draw(&mut self) {
-        self.refusal = self.game.draw(&self.discards).err();
+        self.refusal = on_ok(self.game.draw(&self.discards), Cue::Card).err();
         self.discards.clear();
     }
 

@@ -12,6 +12,7 @@ use rand::{RngExt, SeedableRng};
 
 use super::{Opponent, opponent_picker};
 use crate::lan::{self, Lan, Message};
+use crate::sound::{self, Cue};
 use crate::stats::Outcome;
 
 /// A computer move being searched on its own thread.
@@ -243,6 +244,7 @@ where
         }
         self.position = self.position.play(mv);
         self.plies += 1;
+        sound::cue(Cue::Piece);
         self.start_computer();
         true
     }
@@ -276,6 +278,7 @@ where
             Ok(Some(mv)) => {
                 self.position = self.position.play(mv);
                 self.plies += 1;
+                sound::cue(Cue::Piece);
                 // Games with extra turns may hand the computer another move.
                 self.start_computer();
                 Some(mv)
@@ -307,6 +310,7 @@ where
         };
         self.position = self.position.play(mv);
         self.plies += 1;
+        sound::cue(Cue::Piece);
         Some(mv)
     }
 
@@ -441,6 +445,19 @@ mod tests {
         game.undo();
         assert_eq!(*game.position(), TicTacToe::new());
         assert!(!game.can_undo());
+    }
+
+    #[test]
+    fn every_move_knocks_but_a_refused_one_is_silent() {
+        let mut game = Match::new(TicTacToe::new(), Opponent::Computer(Difficulty::Easy), 1);
+        sound::take_cues().for_each(drop);
+
+        assert!(!game.play_human(9), "no such square");
+        assert_eq!(sound::take_cues().count(), 0);
+        assert!(game.play_human(4));
+        assert_eq!(sound::take_cues().collect::<Vec<_>>(), [Cue::Piece]);
+        wait_for_reply(&mut game);
+        assert_eq!(sound::take_cues().collect::<Vec<_>>(), [Cue::Piece]);
     }
 
     #[test]

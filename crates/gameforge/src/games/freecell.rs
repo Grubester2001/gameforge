@@ -16,6 +16,7 @@ use crate::card_table::{
 use crate::game::Game;
 use crate::games::Pacer;
 use crate::keyboard::{KeyCursor, Press};
+use crate::sound::{self, Cue, on_ok};
 use crate::stats::Outcome;
 
 /// Screen positions of every pile, computed fresh each frame from the available area.
@@ -132,7 +133,7 @@ impl FreeCellGame {
     }
 
     fn try_move(&mut self, source: Source, target: Target) {
-        self.refusal = self.game.move_cards(source, target).err();
+        self.refusal = on_ok(self.game.move_cards(source, target), Cue::Card).err();
     }
 
     fn controls(&mut self, ui: &mut Ui) {
@@ -295,8 +296,9 @@ impl Game for FreeCellGame {
         if self.drag.is_none()
             && self.game.can_auto_complete()
             && self.auto_complete.ready(ui, AUTO_COMPLETE_INTERVAL)
+            && self.game.auto_complete_step()
         {
-            self.game.auto_complete_step();
+            sound::cue(Cue::Card);
         }
         self.paint(ui, &layout, pointer);
         self.cursor.paint(ui, &targets, layout.card.x * 0.7);

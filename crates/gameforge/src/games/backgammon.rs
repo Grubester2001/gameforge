@@ -15,6 +15,7 @@ use super::{Opponent, opponent_picker};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
+use crate::sound::{Cue, on_ok};
 use crate::stats;
 
 const MAX_CELL: f32 = 46.0;
@@ -186,7 +187,7 @@ impl BackgammonGame {
                 Phase::Moving => {
                     let play = self.game.choose_play(depth, chance, &mut self.rng);
                     self.computer_turn = Some((self.game.dice(), play));
-                    self.game.play(&play)
+                    on_ok(self.game.play(&play), Cue::Piece)
                 }
                 Phase::Over(_) => return,
             };
@@ -205,7 +206,7 @@ impl BackgammonGame {
         if let Some(from) = self.selected
             && let Some(&step) = steps.iter().find(|s| s.from == from && s.to == spot)
         {
-            if self.game.step(step).is_ok() {
+            if on_ok(self.game.step(step), Cue::Piece).is_ok() {
                 self.finish_if_won();
             }
             let still_movable = self.game.legal_steps().iter().any(|s| s.from == from);

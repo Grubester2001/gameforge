@@ -14,6 +14,7 @@ use crate::card_table::{
 use crate::game::Game;
 use crate::games::Pacer;
 use crate::keyboard::{KeyCursor, Press};
+use crate::sound::{self, Cue, on_ok};
 use crate::stats::Outcome;
 
 /// Horizontal offset between fanned waste cards in Draw 3, as a fraction of card width.
@@ -175,15 +176,15 @@ impl KlondikeGame {
             && let Some(target) = layout.target_at(&self.game, drag.drop_point(pos, layout.card))
         {
             // An illegal drop just snaps the cards back, so the error is not needed.
-            let _ = self.game.move_cards(drag.source, target);
+            let _ = on_ok(self.game.move_cards(drag.source, target), Cue::Card);
         }
         if let Some(Press { pos, .. }) = press {
             if layout.stock.contains(pos) {
-                let _ = self.game.draw();
+                let _ = on_ok(self.game.draw(), Cue::Card);
             } else if let Some(source) = layout.source_at(&self.game, pos)
                 && let Some(target) = self.game.best_target(source)
             {
-                let _ = self.game.move_cards(source, target);
+                let _ = on_ok(self.game.move_cards(source, target), Cue::Card);
             }
         }
     }
@@ -192,8 +193,8 @@ impl KlondikeGame {
         if self.drag.is_some() || !self.game.can_auto_complete() {
             return;
         }
-        if self.auto_complete.ready(ui, AUTO_COMPLETE_INTERVAL) {
-            self.game.auto_complete_step();
+        if self.auto_complete.ready(ui, AUTO_COMPLETE_INTERVAL) && self.game.auto_complete_step() {
+            sound::cue(Cue::Card);
         }
     }
 

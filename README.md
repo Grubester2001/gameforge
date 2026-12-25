@@ -26,7 +26,11 @@ roadmap" Claude document.
   (flag a mine, mark a square empty). Tab reaches the buttons. Each Help window lists these.
 - Zoom with Ctrl + scroll wheel, Ctrl + = and Ctrl + -, or from Settings.
 - Settings also picks the theme (Dark, Light, Dark Blue or Gray), the card back, the Chess
-  and Checkers board colors, and can turn animations off. Choices are saved.
+  and Checkers board colors, and can turn animations and sound effects off. Choices are
+  saved.
+- Sound effects: a knock for each piece placed, a snap for each card played, and a chime
+  for a win (falling notes for a loss, level ones for a draw). The sounds are made in code,
+  so there are no sound files.
 - Daily offers the same Sudoku, Minesweeper board and Solitaire deal to everyone each day
   (new ones at midnight UTC), with a streak for each.
 - LAN plays the two-player board games (all but Backgammon) between two computers on the
@@ -43,10 +47,12 @@ roadmap" Claude document.
 
 - Rust 1.95 or newer (`rustup update stable`)
 - Windows x86-64, Linux x86-64 or Linux ARM64
-- Linux only: X11 or Wayland development libraries, for example on Debian or Ubuntu:
+- Linux only: X11 or Wayland development libraries, and ALSA's for sound, for example on
+  Debian or Ubuntu:
 
   ```sh
-  sudo apt-get install libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+  sudo apt-get install libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+    libasound2-dev
   ```
 
 ## Build and run
