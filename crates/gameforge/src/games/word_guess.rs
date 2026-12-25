@@ -246,6 +246,17 @@ impl Game for WordGuessGame {
         for press in Self::typed(ui) {
             self.press(press);
         }
+        let playing = self.game.status() == Status::Playing;
+        if ui
+            .add_enabled(playing, Button::new("Hint"))
+            .on_hover_text("Type a word that fits every clue so far")
+            .clicked()
+            && let Some(word) = self.game.hint()
+        {
+            self.input = word;
+            self.refusal = None;
+        }
+        ui.separator();
         #[allow(clippy::cast_precision_loss)] // three rows
         let keyboard_height = KEY_ROWS.len() as f32 * (KEY_SIZE + ui.spacing().item_spacing.y);
         let size = vec2(
@@ -268,6 +279,17 @@ mod tests {
     use egui_kittest::kittest::Queryable;
 
     use super::*;
+
+    #[test]
+    fn hint_types_a_word_for_the_player_to_enter() {
+        let mut harness = harness("CRANE");
+
+        harness.get_by_label("Hint").click();
+        harness.run();
+
+        assert_eq!(harness.state().input.len(), WORD_LENGTH);
+        assert!(harness.state().game.guesses().is_empty(), "not yet entered");
+    }
 
     fn harness(answer: &str) -> Harness<'static, WordGuessGame> {
         let mut game = WordGuessGame::new(1);

@@ -13,7 +13,7 @@ use gameforge_core::hangman::{
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
-use super::{KEY_ROWS, KEY_SIZE, key_row_indent, typed_letters};
+use super::{HintRequest, KEY_ROWS, KEY_SIZE, key_row_indent, paint_hint, typed_letters};
 use crate::game::Game;
 use crate::stats::Outcome;
 
@@ -50,6 +50,8 @@ pub struct HangmanGame {
     /// Why the last guess was refused, until the next guess.
     #[serde(skip)]
     refusal: Option<GuessError>,
+    #[serde(skip)]
+    hint: HintRequest,
 }
 
 impl HangmanGame {
@@ -63,7 +65,15 @@ impl HangmanGame {
             secret: String::new(),
             word_error: None,
             refusal: None,
+            hint: HintRequest::default(),
         }
+    }
+
+    /// The letter to frame on the keyboard, once the player has asked for a hint.
+    fn hinted_letter(&self) -> Option<char> {
+        let game = self.game.as_ref()?;
+        game.hint()
+            .filter(|_| self.hint.showing(game.letters_guessed()))
     }
 
     /// Deal a fresh word, or go back to typing one in a two-player game.
@@ -125,6 +135,11 @@ impl HangmanGame {
                     self.restart();
                 }
             }
+            if let Some(game) = &self.game {
+                ui.separator();
+                let playing = game.status() == Status::Playing;
+                self.hint.button(ui, playing, game.letters_guessed());
+            }
         });
         ui.separator();
     }
@@ -160,6 +175,7 @@ impl HangmanGame {
             return;
         };
         let playing = game.status() == Status::Playing;
+        let hinted = self.hinted_letter();
         let mut clicked = None;
         for row in KEY_ROWS {
             // Centre each row by padding it on the left.
@@ -173,7 +189,11 @@ impl HangmanGame {
                     if guessed {
                         button = button.fill(if game.contains(letter) { HIT } else { MISS });
                     }
-                    if ui.add_enabled(playing && !guessed, button).clicked() {
+                    let key = ui.add_enabled(playing && !guessed, button);
+                    if hinted == Some(letter) {
+                        paint_hint(ui.painter(), key.rect);
+                    }
+                    if key.clicked() {
                         clicked = Some(letter);
                     }
                 }
@@ -366,6 +386,20 @@ mod tests {
         let mut game = HangmanGame::new(1);
         game.game = Some(Hangman::with_word(word).expect("valid word"));
         game
+    }
+
+    #[test]
+    fn hint_frames_a_letter_until_the_next_guess() {
+        let mut harness = harness(with_word("ZEBRA"));
+        harness.run();
+
+        harness.get_by_label("Hint").click();
+        harness.run();
+        assert_eq!(harness.state().hinted_letter(), Some('E'));
+        harness.state_mut().guess('E');
+        harness.run();
+
+        assert_eq!(harness.state().hinted_letter(), None);
     }
 
     #[test]

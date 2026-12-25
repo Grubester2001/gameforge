@@ -1,6 +1,8 @@
 //! Hangman rules: a hidden word from a built-in category (or typed in by a second player),
 //! guessed one letter at a time, with six misses allowed.
 
+use std::cmp::Reverse;
+
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::IndexedRandom;
@@ -528,16 +530,95 @@ impl Hangman {
         self.category
     }
 
+    /// Letters guessed so far, right or wrong.
+    #[must_use]
+    pub const fn letters_guessed(&self) -> u32 {
+        self.guessed.count_ones()
+    }
+
     /// Wrong guesses so far.
     #[must_use]
     pub const fn misses(&self) -> u8 {
         self.misses
     }
+
+    /// A letter worth guessing next, or `None` once the game is over. Judged only from
+    /// what the guesser can see: of the category's words that fit the letters shown and
+    /// the misses, the unguessed letter most of them hold. A typed-in word, or one no
+    /// listed word fits, falls back to how common each letter is in English.
+    #[must_use]
+    pub fn hint(&self) -> Option<char> {
+        if self.status() != Status::Playing {
+            return None;
+        }
+        let words = CATEGORIES
+            .iter()
+            .filter(|category| self.category == Some(category.name))
+            .flat_map(|category| category.words);
+        let mut counts = [0_usize; 26];
+        for word in words.filter(|word| self.could_be(word)) {
+            let letters = word
+                .chars()
+                .filter(char::is_ascii_uppercase)
+                .fold(0, |bits, letter| bits | letter_bit(letter));
+            for (index, count) in counts.iter_mut().enumerate() {
+                *count += usize::from(letters & !self.guessed & (1 << index) != 0);
+            }
+        }
+        let by_count = ('A'..='Z')
+            .zip(counts)
+            .filter(|&(_, count)| count > 0)
+            .max_by_key(|&(letter, count)| (count, Reverse(letter)))
+            .map(|(letter, _)| letter);
+        by_count.or_else(|| {
+            ENGLISH_BY_FREQUENCY
+                .chars()
+                .find(|&letter| !self.is_guessed(letter))
+        })
+    }
+
+    /// Whether `word` fits what the guesser sees: the same shape, every shown letter in
+    /// place, and no guessed letter in any blank.
+    fn could_be(&self, word: &str) -> bool {
+        word.len() == self.word.len()
+            && word
+                .chars()
+                .zip(self.revealed())
+                .all(|(letter, shown)| match shown {
+                    Some(shown) => letter == shown,
+                    None => letter != ' ' && !self.is_guessed(letter),
+                })
+    }
 }
+
+/// The letters from most to least common in English text, for hints on typed-in words.
+const ENGLISH_BY_FREQUENCY: &str = "ETAOINSHRDLCUMWFGYPBVKJXQZ";
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hint_falls_back_to_english_order_for_a_typed_word() {
+        let mut game = Hangman::with_word("ZZZQ").expect("a valid word");
+        assert_eq!(game.hint(), Some('E'));
+        game.guess('E').expect("a letter");
+
+        assert_eq!(game.hint(), Some('T'));
+    }
+
+    #[test]
+    fn following_hints_wins_built_in_words() {
+        for seed in 0..20 {
+            let mut game = Hangman::new(seed, None);
+
+            while let Some(letter) = game.hint() {
+                game.guess(letter).expect("an unguessed letter");
+            }
+
+            assert_eq!(game.status(), Status::Won, "seed {seed}: {}", game.word());
+        }
+    }
 
     #[test]
     fn every_built_in_word_is_a_fair_puzzle() {

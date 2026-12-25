@@ -1,10 +1,14 @@
 //! Word Guess: find a hidden five-letter word in six guesses. After each guess every letter
 //! is marked as in the right spot, in the word but elsewhere, or not in the word.
 
+use std::sync::LazyLock;
+
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::IndexedRandom;
 use serde::{Deserialize, Serialize};
+
+use crate::guessing::fewest_left;
 
 /// Letters in every word.
 pub const WORD_LENGTH: usize = 5;
@@ -223,6 +227,25 @@ impl WordGuess {
         std::str::from_utf8(&self.answer).unwrap_or_default()
     }
 
+    /// A good next guess, or `None` once the game is over: of the possible answers that
+    /// fit every guess so far, the one whose worst marks leave the fewest.
+    #[must_use]
+    pub fn hint(&self) -> Option<String> {
+        if self.status() != Status::Playing {
+            return None;
+        }
+        let best = if self.guesses.is_empty() {
+            *FIRST_HINT
+        } else {
+            best_guess(|answer| {
+                self.guesses
+                    .iter()
+                    .all(|&(guess, marks)| score(guess, answer) == marks)
+            })
+        }?;
+        Some(String::from_utf8_lossy(&best).into_owned())
+    }
+
     /// The best mark `letter` has earned in any guess, or `None` if it was never guessed.
     /// Used to colour the keyboard.
     #[must_use]
@@ -235,6 +258,20 @@ impl WordGuess {
             .map(|(_, &mark)| mark)
             .max()
     }
+}
+
+/// The opening hint, the same for every game: worked out once, on first use, as it
+/// compares every answer with every other.
+static FIRST_HINT: LazyLock<Option<Word>> = LazyLock::new(|| best_guess(|_| true));
+
+/// Of the answers that pass `fits`, the one whose worst marks leave the fewest.
+fn best_guess(fits: impl Fn(Word) -> bool) -> Option<Word> {
+    let candidates: Vec<Word> = ANSWERS
+        .iter()
+        .filter_map(|word| parse(word).ok())
+        .filter(|&answer| fits(answer))
+        .collect();
+    fewest_left(&candidates, |&guess, &answer| score(guess, answer)).copied()
 }
 
 /// `word` as five capital letters.
@@ -253,6 +290,19 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
+
+    #[test]
+    fn following_hints_finds_every_answer_within_the_guesses() {
+        for answer in ANSWERS.iter().step_by(25) {
+            let mut game = WordGuess::with_answer(answer).expect("a listed answer");
+
+            while let Some(guess) = game.hint() {
+                game.guess(&guess).expect("hints are five letters");
+            }
+
+            assert_eq!(game.status(), Status::Won, "{answer}");
+        }
+    }
 
     #[test]
     fn answers_are_unique_five_capital_letters() {

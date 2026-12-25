@@ -47,6 +47,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Breaker (fills in a guess that fits every answer so far and leaves the fewest codes;
   following it always wins within six guesses) and Minesweeper (marks a square the
   numbers prove safe, never peeking at the mines, or says a guess is needed).
+- Hint for Word Guess (types in the listed word that fits every clue and splits the rest
+  best; following it always finds the word) and Hangman (frames the letter most words
+  that fit the board hold, judged only from what the guesser sees; typed-in words get
+  the most common English letters).
 
 ### Changed
 

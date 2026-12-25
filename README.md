@@ -36,7 +36,7 @@ roadmap" Claude document.
 - Chess, Shogi and Go list the moves played beside the board. Click a move to look at
   the position after it, then Back to the game to carry on.
 - Hint buttons: the two-player board games frame the move the computer would play (not
-  in network games); the three solitaires, Word Search and every Brain and Logic
+  in network games); the three solitaires, the word games and every Brain and Logic
   Puzzles game but Memory Match show a next step too.
 - Daily offers the same Sudoku, Minesweeper board and Solitaire deal to everyone each day
   (new ones at midnight UTC), with a streak for each.

@@ -5,6 +5,8 @@ use rand::{RngExt, SeedableRng};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::guessing::fewest_left;
+
 /// Pegs in a code.
 pub const PEGS: usize = 4;
 /// Colors a peg may take, numbered 0 to `COLORS - 1`.
@@ -16,7 +18,7 @@ pub const MAX_GUESSES: usize = 10;
 pub type Code = [u8; PEGS];
 
 /// Feedback on a guess.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash, Serialize, Deserialize)]
 pub struct Feedback {
     /// Pegs of the right color in the right place.
     pub black: u8,
@@ -156,15 +158,7 @@ impl CodeBreaker {
                 .all(|(guess, feedback)| score(code, guess) == *feedback)
         };
         let candidates: Vec<Code> = all_codes().filter(fits).collect();
-        candidates.iter().copied().min_by_key(|guess| {
-            // Feedback has black and white counts of 0 to 4: 25 kinds at most.
-            let mut kinds = [0_usize; 25];
-            for code in &candidates {
-                let feedback = score(code, guess);
-                kinds[usize::from(feedback.black * 5 + feedback.white)] += 1;
-            }
-            kinds.into_iter().max().unwrap_or(0)
-        })
+        fewest_left(&candidates, |guess, code| score(code, guess)).copied()
     }
 }
 

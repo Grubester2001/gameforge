@@ -23,6 +23,7 @@ pub mod five_dice;
 pub mod freecell;
 pub mod go;
 pub mod go_fish;
+mod guessing;
 pub mod hangman;
 pub mod hanoi;
 pub mod hearts;
