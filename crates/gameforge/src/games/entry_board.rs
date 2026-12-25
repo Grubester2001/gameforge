@@ -1,5 +1,6 @@
-//! Shared board for number-entry puzzles (Sudoku, Math Sudoku): selecting squares,
-//! typing digits or pencil marks, a digit pad, and painting digits with highlights.
+//! Shared board for number-entry puzzles (Sudoku, Math Sudoku, Killer Sudoku, Kakuro):
+//! selecting squares, typing digits or pencil marks, a digit pad, and painting digits
+//! with highlights. Blocked squares are left for the game to paint.
 
 use std::borrow::Cow;
 
@@ -84,7 +85,7 @@ impl EntryBoard {
         if grid.is_solved() {
             format!("{name} solved{hints}!")
         } else {
-            let squares = grid.size() * grid.size();
+            let squares = grid.open_squares();
             format!(
                 "{name}: {} of {squares} squares filled{hints}",
                 grid.filled()
@@ -101,13 +102,14 @@ impl EntryBoard {
     /// * `grid` - The puzzle being played; edited in place.
     /// * `locked` - When true (the puzzle is solved) the grid only displays.
     pub fn show(&mut self, ui: &mut Ui, grid: &mut EntryGrid, locked: bool) -> GridLayout {
-        let pad_action = self.digit_pad(ui, grid.size());
+        let digits = grid.max_digit();
+        let pad_action = self.digit_pad(ui, digits);
         let size = grid.size();
         let layout = GridLayout::fit(ui.available_rect_before_wrap(), size, size, MAX_CELL);
         let response = ui.allocate_rect(layout.rect(), Sense::click());
         if !locked {
             self.handle_pointer(&response, &layout, size);
-            let action = pad_action.or_else(|| self.handle_keys(ui, size));
+            let action = pad_action.or_else(|| self.handle_keys(ui, size, digits));
             if let (Some(action), Some(index)) = (action, self.selected) {
                 // Givens refuse edits; the board simply ignores the refusal.
                 let _ = match action {
@@ -122,11 +124,11 @@ impl EntryBoard {
         layout
     }
 
-    /// The row of digit buttons, Erase and the pencil toggle.
-    fn digit_pad(&mut self, ui: &mut Ui, size: usize) -> Option<Action> {
+    /// The row of digit buttons (1 to `digits`), Erase and the pencil toggle.
+    fn digit_pad(&mut self, ui: &mut Ui, digits: u8) -> Option<Action> {
         let mut action = None;
         ui.horizontal(|ui| {
-            for digit in (1..=9u8).take(size) {
+            for digit in 1..=digits {
                 if ui.button(digit.to_string()).clicked() {
                     action = Some(Action::Digit {
                         digit,
@@ -157,11 +159,11 @@ impl EntryBoard {
 
     /// Arrow keys move the selection; digits enter, Shift+digit marks, Delete erases,
     /// P switches pencil mode.
-    fn handle_keys(&mut self, ui: &Ui, size: usize) -> Option<Action> {
+    fn handle_keys(&mut self, ui: &Ui, size: usize, digits: u8) -> Option<Action> {
         let (digit, erase, pencil_key, shift, moves) = ui.input(|input| {
             let digit = DIGIT_KEYS
                 .iter()
-                .take(size)
+                .take(usize::from(digits))
                 .position(|&key| input.key_pressed(key));
             let erase = [Key::Delete, Key::Backspace, Key::Num0]
                 .into_iter()
@@ -221,7 +223,7 @@ impl EntryBoard {
         let entry_ink = visuals.selection.stroke.color;
         let mark_ink = visuals.weak_text_color();
 
-        for index in 0..size * size {
+        for index in (0..size * size).filter(|&index| !grid.is_blocked(index)) {
             let rect = layout.cell_rect(index % size, index / size);
             let value = grid.value(index);
             let fill = match self.selected {
@@ -250,7 +252,7 @@ impl EntryBoard {
                     let text = digit.to_string();
                     painter.text(rect.center(), Align2::CENTER_CENTER, text, font, ink);
                 }
-                None => paint_marks(painter, rect, grid.marks(index), size, mark_ink),
+                None => paint_marks(painter, rect, grid.marks(index), grid.max_digit(), mark_ink),
             }
         }
         paint_lines(painter, grid, layout, visuals.text_color());
@@ -281,12 +283,12 @@ fn square_text(grid: &EntryGrid, index: usize) -> String {
     format!("{digit}{kind}{clash}")
 }
 
-/// Draw pencil marks as small digits in a 3x3 pattern (2x2 for grids of 4 or less).
-fn paint_marks(painter: &Painter, rect: Rect, marks: u16, size: usize, ink: Color32) {
+/// Draw pencil marks as small digits in a 3x3 pattern (2x2 when digits stop at 4).
+fn paint_marks(painter: &Painter, rect: Rect, marks: u16, digits: u8, ink: Color32) {
     if marks == 0 {
         return;
     }
-    let per_row: usize = if size <= 4 { 2 } else { 3 };
+    let per_row: usize = if digits <= 4 { 2 } else { 3 };
     #[allow(clippy::cast_precision_loss)] // 2 or 3
     let step = rect.width() / per_row as f32;
     let font = FontId::proportional(step * 0.7);

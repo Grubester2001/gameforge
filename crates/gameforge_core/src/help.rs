@@ -1063,6 +1063,38 @@ pub(crate) const KILLER_SUDOKU: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const KAKURO: HelpContent = HelpContent {
+    goal: "Fill every white square with a digit from 1 to 9 so each run adds up to its clue.",
+    setup: &[
+        "Dark squares split the grid into runs: unbroken lines of white squares across or \
+         down. A dark square shows the sum of the run to its right above its diagonal, and of \
+         the run below it underneath.",
+        "Grids come in 5x5, 7x7 and 8x8. A few squares may start filled in.",
+    ],
+    how_to_play: &[
+        "The digits in a run must add up to its clue.",
+        "No digit may repeat within a run.",
+        "Every white square belongs to one across run and one down run.",
+    ],
+    controls: &[
+        "Click a white square to select it, or move the selection with the arrow keys.",
+        "Type a digit, or click the digit buttons, to enter it. Delete, Backspace or 0 erases.",
+        "Turn on Pencil marks (or press P) to enter notes instead. Hold Shift while typing to \
+         switch for one digit.",
+        "A digit repeated in its run turns red, and so does the clue of a full run that \
+         repeats a digit or misses its sum.",
+        "Hint fills the selected square with its answer, or the next empty or wrong square.",
+        "Pick a size above the board for a new puzzle of that size.",
+    ],
+    scoring: &["The puzzle is solved when every white square is filled correctly."],
+    tips: &[
+        "Some clues can be made only one way: 3 in two squares is 1 and 2, 4 is 1 and 3, 16 is \
+         7 and 9, 17 is 8 and 9; 6 in three squares is 1, 2 and 3, and 24 is 7, 8 and 9.",
+        "Where an across run and a down run cross, the square must hold a digit both allow.",
+        "Work from the shortest runs and the most extreme sums first.",
+    ],
+};
+
 pub(crate) const MATH_SUDOKU: HelpContent = HelpContent {
     goal: "Fill the grid so each row and column holds every digit once and every cage hits its \
            target.",

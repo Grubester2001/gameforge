@@ -53,6 +53,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with no digit repeated in a cage. A cage-aware solver keeps giving away squares only
   until the puzzle has one solution, so most start with fewer than five digits filled
   in. A full cage that repeats a digit or misses its sum shows its sum in red.
+- Kakuro in 5x5, 7x7 and 8x8: runs of white squares across and down must hold different
+  digits adding up to the clues in the dark squares beside them. Patterns are
+  point-symmetric with every run two squares or longer, and a few squares are given only
+  where the clues alone would allow two answers. It shares the Sudoku board's pencil
+  marks, hints, keyboard play and undo.
 - Scoring for Solitaire, chosen beside Draw 1 and Draw 3. Standard awards points for
   cards sent to foundations, waste cards played and cards turned up, and charges for
   turning the waste over (100 in Draw 1, 20 in Draw 3). Vegas costs $52 a deal and pays

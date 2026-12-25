@@ -105,6 +105,7 @@ pub enum GameId {
     Sudoku,
     MathSudoku,
     KillerSudoku,
+    Kakuro,
     MemoryMatch,
     CodeBreaker,
     Nonograms,
@@ -209,7 +210,7 @@ const SOLO: &str = "1 player";
 const NETWORK: &str = "1 vs computer, 2 players or LAN";
 
 /// Every game, ordered by [`GameId`] discriminant.
-pub static CATALOG: [GameInfo; 44] = {
+pub static CATALOG: [GameInfo; 45] = {
     use Category::{Board, Brain, Card, LogicPuzzles, Word};
     use GameId as G;
     [
@@ -462,6 +463,14 @@ pub static CATALOG: [GameInfo; 44] = {
             &help::KILLER_SUDOKU,
         ),
         game(
+            G::Kakuro,
+            "Kakuro",
+            Brain,
+            SOLO,
+            "A crossword of digits: runs add up to their clues",
+            &help::KAKURO,
+        ),
+        game(
             G::MemoryMatch,
             "Memory Match",
             Brain,
@@ -587,7 +596,7 @@ mod tests {
     fn every_category_has_games_and_every_game_has_a_category_in_all() {
         let counts: Vec<usize> = Category::ALL.iter().map(|c| c.games().count()).collect();
 
-        assert_eq!(counts, [14, 16, 6, 5, 3]);
+        assert_eq!(counts, [14, 16, 7, 5, 3]);
         assert_eq!(counts.iter().sum::<usize>(), CATALOG.len());
     }
 

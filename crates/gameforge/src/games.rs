@@ -22,6 +22,7 @@ pub mod hangman;
 pub mod hanoi;
 pub mod hearts;
 pub mod hex;
+pub mod kakuro;
 pub mod killer;
 pub mod klondike;
 pub mod lights_out;
