@@ -1,11 +1,11 @@
 //! Tic-Tac-Toe board: opponent picker, painting, clicks and the computer's replies.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Color32, Sense, Stroke, Ui, pos2};
 use gameforge_core::random_seed;
 use gameforge_core::tictactoe::{Mark, TicTacToe};
+use serde::{Deserialize, Serialize};
 
 use super::Opponent;
 use super::computer::Match;

@@ -1,12 +1,12 @@
 //! Dots and Boxes board: click between two dots to draw a line, against the computer or a
 //! second player, on boards of 3x3 to 8x8 boxes.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Align2, Color32, FontId, Pos2, Sense, Stroke, Ui};
 use gameforge_core::dots_and_boxes::{DotsAndBoxes, MAX_SIZE, MIN_SIZE};
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use super::Opponent;
 use super::computer::Match;

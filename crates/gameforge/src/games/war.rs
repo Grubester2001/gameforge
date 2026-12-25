@@ -1,6 +1,5 @@
 //! War table: both piles, the cards of the last round, and an auto-play switch.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -8,6 +7,7 @@ use eframe::egui::{
 };
 use gameforge_core::random_seed;
 use gameforge_core::war::{Battle, Outcome, Player, War};
+use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{card_size, paint_card_back, paint_card_face, paint_empty_slot};
 use crate::game::Game;

@@ -1,6 +1,5 @@
 //! Nonogram board: puzzle picker, clues, and click-or-drag filling and marking.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -8,6 +7,7 @@ use eframe::egui::{
 };
 use gameforge_core::nonogram::{Mark, Nonogram, PICTURES, RANDOM_SIDES};
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
 use crate::grid::GridLayout;

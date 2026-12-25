@@ -1,7 +1,6 @@
 //! Word Guess board: six rows of five letter tiles above an on-screen keyboard. Letters can
 //! also be typed, with Backspace to erase and Enter to guess.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -10,6 +9,7 @@ use eframe::egui::{
 };
 use gameforge_core::random_seed;
 use gameforge_core::word_guess::{GuessError, MAX_GUESSES, Mark, Status, WORD_LENGTH, WordGuess};
+use serde::{Deserialize, Serialize};
 
 use super::{KEY_ROWS, KEY_SIZE, key_row_indent, typed_letters};
 use crate::game::Game;

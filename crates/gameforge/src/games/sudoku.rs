@@ -1,11 +1,11 @@
 //! Sudoku board: level picker on top of the shared number-entry board.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::Ui;
 use gameforge_core::random_seed;
 use gameforge_core::sudoku::{Level, Sudoku};
+use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
 use crate::games::entry_board::EntryBoard;

@@ -1,11 +1,11 @@
 //! Reversi board: opponent picker, legal-move hints, automatic passes and the computer.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Color32, CornerRadius, Painter, Rect, Sense, Shape, Stroke, Ui, vec2};
 use gameforge_core::random_seed;
 use gameforge_core::reversi::{PASS, Reversi, SIZE};
+use serde::{Deserialize, Serialize};
 
 use super::computer::Match;
 use super::{Opponent, Tween, animation_seconds};

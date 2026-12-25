@@ -1,12 +1,12 @@
 //! Connect Four board: opponent picker, falling discs, and a computer that thinks on a
 //! background thread.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Color32, CornerRadius, Painter, Pos2, Sense, Stroke, Ui, pos2};
 use gameforge_core::connect_four::{COLUMNS, ConnectFour, ROWS};
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use super::computer::Match;
 use super::{Opponent, Tween, animation_seconds};

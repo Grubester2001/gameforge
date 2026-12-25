@@ -1,7 +1,6 @@
 //! Sea Battle table: your fleet on the left, the enemy sea on the right to fire at. The
 //! computer's reply follows after a short pause.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -10,6 +9,7 @@ use eframe::egui::{
 };
 use gameforge_core::random_seed;
 use gameforge_core::sea_battle::{COMPUTER, FLEET, Fired, SIZE, SQUARES, SeaBattle, Shot, YOU};
+use serde::{Deserialize, Serialize};
 
 use super::Pacer;
 use crate::game::Game;

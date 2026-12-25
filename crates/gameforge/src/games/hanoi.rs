@@ -1,10 +1,10 @@
 //! Tower of Hanoi: disk-count picker, pegs and click-to-pick, click-to-drop moves.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Color32, CornerRadius, Pos2, Rect, Sense, Ui, pos2, vec2};
 use gameforge_core::hanoi::{Hanoi, PEGS};
+use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
 use crate::keyboard::KeyCursor;

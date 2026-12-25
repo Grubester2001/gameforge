@@ -1,6 +1,5 @@
 //! Code Breaker board: guess rows with feedback pegs, a color palette and keyboard entry.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -11,6 +10,7 @@ use gameforge_core::code_breaker::{
     COLORS, Code, CodeBreaker, Feedback, MAX_GUESSES, PEGS, Status,
 };
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
 use crate::look::{Look, okabe_ito};

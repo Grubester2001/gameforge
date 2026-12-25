@@ -1,6 +1,5 @@
 //! Memory Match board: size and player pickers, face-down cards and painted pictures.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -9,6 +8,7 @@ use eframe::egui::{
 };
 use gameforge_core::memory::{BoardSize, Flip, MemoryMatch};
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use crate::card_painter::paint_card_back;
 use crate::game::Game;

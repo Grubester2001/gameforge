@@ -1,6 +1,5 @@
 //! FreeCell table: numbered deals, painting, clicking and dragging cards.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{self, DragValue, Pos2, Rect, Sense, Ui, Vec2};
@@ -8,6 +7,7 @@ use gameforge_core::freecell::{
     CELLS, COLUMNS, FOUNDATIONS, FreeCell, MAX_DEAL, MoveError, Source, Target,
 };
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{paint_card_face, paint_empty_slot};
 use crate::card_table::{

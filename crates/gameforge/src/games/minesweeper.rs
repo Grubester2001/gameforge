@@ -1,6 +1,5 @@
 //! Minesweeper board: difficulty picker, timer, painting and mouse input.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -9,6 +8,7 @@ use eframe::egui::{
 };
 use gameforge_core::minesweeper::{BoardConfig, Cell, Minesweeper, Status};
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
 use crate::grid::GridLayout;

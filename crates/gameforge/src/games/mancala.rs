@@ -1,12 +1,12 @@
 //! Mancala board: two rows of pits between the stores, with the computer or a second player.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::f32::consts::PI;
 
 use eframe::egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Ui, vec2};
 use gameforge_core::mancala::{Mancala, PITS, Sowing};
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use super::Opponent;
 use super::computer::Match;

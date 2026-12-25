@@ -1,11 +1,11 @@
 //! Lights Out board: a 5x5 grid of lights toggled by clicking.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Color32, CornerRadius, Sense, Stroke, StrokeKind, Ui};
 use gameforge_core::lights_out::{LightsOut, SIZE};
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
 use crate::grid::GridLayout;

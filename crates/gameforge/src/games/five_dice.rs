@@ -1,7 +1,6 @@
 //! Five Dice table: the dice with a Roll button, and both scorecards side by side. The
 //! computer plays its turns step by step so you can follow them.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -10,6 +9,7 @@ use eframe::egui::{
 };
 use gameforge_core::five_dice::{BONUS_THRESHOLD, Category, DICE, FiveDice, PLAYERS};
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use super::Pacer;
 use crate::game::Game;

@@ -6,12 +6,12 @@
 //! The rules work in each player's own frame ("relative" points, 0 being the player's
 //! 1-point), so every rule is written once for both colors.
 
-use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 use rand::seq::IndexedRandom;
 use rand::{Rng, RngExt};
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::ai::Difficulty;

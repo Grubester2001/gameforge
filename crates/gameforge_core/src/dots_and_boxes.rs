@@ -9,11 +9,11 @@
 //! gives boxes away, the board falls apart into chains and loops, and the hard level solves
 //! that endgame exactly, including declining the last boxes of a chain to keep control.
 
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use rand::seq::IndexedRandom;
 use rand::{Rng, RngExt};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::ai::{Difficulty, SearchGame, WIN_SCORE};

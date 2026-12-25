@@ -1,11 +1,11 @@
 //! 15 Puzzle board: size picker, numbered tiles, clicks and arrow keys.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Align2, CornerRadius, FontId, Key, Sense, Stroke, StrokeKind, Ui};
 use gameforge_core::random_seed;
 use gameforge_core::sliding::{Direction, SlidingPuzzle};
+use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
 use crate::grid::GridLayout;

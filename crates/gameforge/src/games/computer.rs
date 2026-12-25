@@ -2,13 +2,13 @@
 //! a background thread so the window keeps drawing (and animating) while a deep search
 //! runs, and opponents on another computer of the local network.
 
-use serde::{Deserialize, Serialize};
 use std::thread::JoinHandle;
 
 use eframe::egui::Ui;
 use gameforge_core::ai::SearchGame;
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
+use serde::{Deserialize, Serialize};
 
 use super::{Opponent, opponent_picker};
 use crate::lan::{self, Lan, Message};

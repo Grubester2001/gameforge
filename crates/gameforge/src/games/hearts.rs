@@ -1,13 +1,13 @@
 //! Hearts table: the three computers to your left, across and right, the trick in the
 //! middle, and your hand along the bottom.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Align2, Button, FontId, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
 use gameforge_core::cards::Card;
 use gameforge_core::hearts::{GAME_OVER_AT, Hearts, PASS_SIZE, PLAYERS, Phase, PlayError};
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{card_size, paint_card_face};
 use crate::game::Game;

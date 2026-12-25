@@ -1,10 +1,10 @@
 //! Playing cards: suits, ranks, cards and a 52-card deck with reproducible shuffles.
 
-use serde::{Deserialize, Serialize};
 use std::fmt;
 
 use rand::Rng;
 use rand::seq::SliceRandom;
+use serde::{Deserialize, Serialize};
 
 /// One of the four French suits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

@@ -1,11 +1,11 @@
 //! Solitaire (Klondike) table: layout, painting, clicking and dragging cards.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{self, Pos2, Rect, Sense, Ui, Vec2, vec2};
 use gameforge_core::klondike::{COLUMNS, Column, DrawMode, FOUNDATIONS, Klondike, Source, Target};
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{paint_card_back, paint_card_face, paint_empty_slot};
 use crate::card_table::{

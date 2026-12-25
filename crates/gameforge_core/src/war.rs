@@ -3,12 +3,12 @@
 //! Won cards go to the bottom of the winner's pile in a random order. A fixed order can
 //! make some deals repeat forever; shuffling the winnings ends every game.
 
-use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cards::{Card, Deck};

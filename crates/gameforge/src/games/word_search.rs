@@ -1,7 +1,6 @@
 //! Word Search board: the letter grid on the left, the word list on the right. Drag from a
 //! word's first letter to its last, or click the two ends one after the other.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -10,6 +9,7 @@ use eframe::egui::{
 };
 use gameforge_core::random_seed;
 use gameforge_core::word_search::{Cell, Size, WordSearch};
+use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
 use crate::games::convex_shape;

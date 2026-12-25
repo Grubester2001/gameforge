@@ -1,12 +1,12 @@
 //! Math Sudoku board: size picker, the shared number-entry board, and cage outlines with
 //! their target labels.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Align2, Color32, FontId, Stroke, Ui, vec2};
 use gameforge_core::math_sudoku::MathSudoku;
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
 use crate::games::entry_board::EntryBoard;

@@ -1,13 +1,13 @@
 //! Crazy Eights table: computer seats across the top, the stock, the discard pile and a
 //! running commentary in the middle, and your hand along the bottom.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Align2, Button, Pos2, Sense, Ui, vec2};
 use gameforge_core::cards::{Rank, Suit};
 use gameforge_core::crazy_eights::{Action, CrazyEights, Event, MAX_PLAYERS, MIN_PLAYERS};
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use crate::card_painter::paint_card_face;
 use crate::game::Game;

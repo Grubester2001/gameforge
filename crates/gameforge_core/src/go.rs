@@ -10,12 +10,12 @@
 //! plays many quick random games from the current position and favours the moves that win
 //! most often.
 
-use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 use rand::rngs::StdRng;
 use rand::{Rng, RngExt, SeedableRng};
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::ai::{Difficulty, SearchGame, WIN_SCORE};

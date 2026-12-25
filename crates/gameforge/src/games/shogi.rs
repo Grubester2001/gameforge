@@ -1,7 +1,6 @@
 //! Shogi board: pieces on the board and in hand, drops, the promotion choice, the move
 //! list and the computer.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::f32::consts::PI;
 
@@ -12,6 +11,7 @@ use eframe::egui::{
 use gameforge_core::ai::SearchGame;
 use gameforge_core::random_seed;
 use gameforge_core::shogi::{GOTE, HAND_KINDS, Kind, Move, Outcome, Piece, SENTE, SIZE, Shogi};
+use serde::{Deserialize, Serialize};
 
 use super::computer::Match;
 use super::{Opponent, convex_shape, numbered_moves};

@@ -1,9 +1,9 @@
 //! Game timer shared by timed games (Minesweeper, Memory Match, ...).
 
-use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 use eframe::egui::Ui;
+use serde::{Deserialize, Serialize};
 
 /// Elapsed play time, measured with egui's frame clock.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]

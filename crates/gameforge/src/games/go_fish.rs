@@ -1,13 +1,13 @@
 //! Go Fish table: computer seats across the top, the pond and a running commentary in the
 //! middle, and your hand along the bottom.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Pos2, Sense, Ui};
 use gameforge_core::cards::Rank;
 use gameforge_core::go_fish::{Event, GoFish, MAX_PLAYERS, MIN_PLAYERS};
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
 use crate::games::Pacer;

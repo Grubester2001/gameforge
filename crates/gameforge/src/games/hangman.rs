@@ -1,7 +1,6 @@
 //! Hangman board: the gallows drawing, the word as blanks, the hint and an on-screen
 //! keyboard. Letters can also be typed on the real keyboard.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -12,6 +11,7 @@ use gameforge_core::hangman::{
     CATEGORIES, GuessError, Hangman, MAX_LENGTH, MAX_MISSES, Status, WordError,
 };
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use super::{KEY_ROWS, KEY_SIZE, key_row_indent, typed_letters};
 use crate::game::Game;

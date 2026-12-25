@@ -1,12 +1,12 @@
 //! Shared pieces of the card tables where you play against computer seats (Go Fish, Crazy
 //! Eights and the like): the layout, the seat panels, the stock, the commentary and your hand.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use gameforge_core::cards::Card;
+use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{card_size, paint_card_back, paint_card_face, paint_empty_slot};
 

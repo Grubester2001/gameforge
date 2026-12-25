@@ -1,7 +1,6 @@
 //! Blackjack table: the dealer's cards on top, your hands below, and the bet and play
 //! buttons above the felt.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -13,6 +12,7 @@ use gameforge_core::blackjack::{
 };
 use gameforge_core::cards::Card;
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{card_size, paint_card_back, paint_card_face};
 use crate::game::Game;

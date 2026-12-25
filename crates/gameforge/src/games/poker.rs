@@ -5,7 +5,6 @@
 //! Both variants share one table, [`PokerGame`], which works with any type implementing
 //! [`Variant`].
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Align2, DragValue, Pos2, Rect, Sense, Ui, vec2};
@@ -16,6 +15,7 @@ use gameforge_core::holdem::{self, HoldEm, Street};
 use gameforge_core::poker::{HandCategory, HandValue, evaluate};
 use gameforge_core::poker_table::{PlayError, PokerTable};
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{paint_card_face, paint_empty_slot};
 use crate::game::Game;

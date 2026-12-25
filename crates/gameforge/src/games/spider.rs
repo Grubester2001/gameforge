@@ -1,12 +1,12 @@
 //! Spider Solitaire table: suit choice, painting, dealing rows, clicking and dragging runs.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{self, Pos2, Rect, Sense, Ui, Vec2, vec2};
 use gameforge_core::cards::{Card, Rank};
 use gameforge_core::random_seed;
 use gameforge_core::spider::{COLUMNS, MoveError, RUNS, Source, Spider, SuitCount};
+use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{paint_card_back, paint_card_face, paint_empty_slot};
 use crate::card_table::{Drag, TableGrid, column_spots, fan_column, paint_column, paint_solved};

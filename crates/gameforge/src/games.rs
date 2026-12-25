@@ -37,11 +37,11 @@ pub mod war;
 pub mod word_guess;
 pub mod word_search;
 
-use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 use eframe::egui::{Color32, Event, Pos2, ScrollArea, Shape, Stroke, Ui};
 use gameforge_core::ai::Difficulty;
+use serde::{Deserialize, Serialize};
 
 /// The on-screen keyboard of the word games, in the familiar typewriter rows.
 pub const KEY_ROWS: [&str; 3] = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];

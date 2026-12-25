@@ -1,6 +1,5 @@
 //! Chess board: click to move, promotion choice, move list, PGN copy and the computer.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::epaint::CircleShape;
@@ -10,6 +9,7 @@ use eframe::egui::{
 use gameforge_core::ai::SearchGame;
 use gameforge_core::chess::{BLACK, Chess, Kind, Move, Outcome, Piece, WHITE};
 use gameforge_core::random_seed;
+use serde::{Deserialize, Serialize};
 
 use super::computer::Match;
 use super::{Opponent, convex_shape, numbered_moves};

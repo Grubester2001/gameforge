@@ -1,6 +1,5 @@
 //! Tile Pairs table: stacked tiles drawn with depth, a selection, Hint and Shuffle.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -9,6 +8,7 @@ use eframe::egui::{
 };
 use gameforge_core::random_seed;
 use gameforge_core::tile_pairs::{Face, PairError, SLOTS, Slot, TILES, TilePairs};
+use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
 use crate::keyboard::KeyCursor;

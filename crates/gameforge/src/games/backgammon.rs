@@ -1,6 +1,5 @@
 //! Backgammon board: dice, click-to-move checkers, the doubling cube and a running score.
 
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -10,6 +9,7 @@ use gameforge_core::backgammon::{Backgammon, CHECKERS, Outcome, Phase, Play, Spo
 use gameforge_core::random_seed;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
+use serde::{Deserialize, Serialize};
 
 use super::{Opponent, opponent_picker};
 use crate::game::Game;
