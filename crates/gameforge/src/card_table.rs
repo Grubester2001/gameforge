@@ -1,10 +1,16 @@
 //! Shared pieces of the solitaire tables: the column grid, fanned columns and dragging cards.
 
+use std::collections::{HashMap, HashSet};
+
 use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Response, Ui, Vec2, pos2, vec2};
 use gameforge_core::cards::{Card, Column};
 use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{card_size, paint_card_back, paint_card_face, paint_empty_slot};
+use crate::games::{Tween, animation_seconds};
+
+/// Seconds a moved card takes to slide to its new place.
+const SLIDE_SECONDS: f64 = 0.16;
 
 /// Widest a card may be drawn, in points, however large the window.
 const MAX_CARD_WIDTH: f32 = 110.0;
@@ -203,14 +209,104 @@ impl<S: Copy> Drag<S> {
         pointer - self.grab_offset + card / 2.0
     }
 
-    /// Paint `cards` (bottom first) fanned under the `cursor`, above everything else.
-    pub fn paint(&self, painter: &Painter, cursor: Pos2, cards: &[Card], card: Vec2) {
+    /// Where `count` dragged cards (bottom first) sit, fanned under the `cursor`.
+    pub fn card_rects(&self, cursor: Pos2, count: usize, card: Vec2) -> impl Iterator<Item = Rect> {
         let origin = cursor - self.grab_offset;
         let step = card.y * FACE_UP_STEP;
-        for (position, face) in cards.iter().enumerate() {
+        (0..count).map(move |position| {
             #[allow(clippy::cast_precision_loss)] // a run holds at most 13 cards
             let offset = vec2(0.0, position as f32 * step);
-            paint_card_face(painter, Rect::from_min_size(origin + offset, card), *face);
+            Rect::from_min_size(origin + offset, card)
+        })
+    }
+
+    /// Paint `cards` (bottom first) fanned under the `cursor`, above everything else.
+    pub fn paint(&self, painter: &Painter, cursor: Pos2, cards: &[Card], card: Vec2) {
+        for (rect, face) in self.card_rects(cursor, cards.len(), card).zip(cards) {
+            paint_card_face(painter, rect, *face);
+        }
+    }
+}
+
+/// Face-up cards sliding from where they were last drawn to where they now belong, for
+/// tables where no two cards are alike (Klondike and FreeCell; Spider's two decks repeat
+/// cards, so it does without).
+///
+/// Each frame: [`Self::begin`], then [`Self::face`] for each face-up card (and
+/// [`Self::hold`] for dragged ones), then [`Self::finish`], which draws the sliding cards
+/// above the rest. Not saved with a game, being animation state.
+#[derive(Debug, Default)]
+pub struct CardSlides {
+    /// Where each card was drawn last frame, or held while dragged.
+    drawn: HashMap<Card, Rect>,
+    /// Cards sliding: from where, to where, and the animation.
+    moving: HashMap<Card, (Rect, Rect, Tween)>,
+    /// Cards drawn this frame; any other card is forgotten, so one that reappears (after
+    /// an undo or a new deal) does not slide in from where it used to be.
+    seen: HashSet<Card>,
+    /// The table area the positions belong to; a resize or zoom starts afresh.
+    area: Option<Rect>,
+}
+
+impl CardSlides {
+    /// Start a frame on a table filling `area`.
+    pub fn begin(&mut self, area: Rect) {
+        self.seen.clear();
+        if self.area != Some(area) {
+            self.drawn.clear();
+            self.moving.clear();
+            self.area = Some(area);
+        }
+    }
+
+    /// Where `card` is drawn at `now`: part way along its slide, or where it was last drawn.
+    fn position(&self, card: Card, now: f64) -> Option<Rect> {
+        match self.moving.get(&card) {
+            Some((from, to, tween)) => Some(from.lerp_towards(to, tween.eased(now))),
+            None => self.drawn.get(&card).copied(),
+        }
+    }
+
+    /// Paint `card` face up at `rect`; if it has just moved there, it slides there instead,
+    /// drawn by [`Self::finish`].
+    pub fn face(&mut self, ui: &Ui, card: Card, rect: Rect) {
+        self.seen.insert(card);
+        let now = ui.input(|input| input.time);
+        let from = self.position(card, now);
+        let moved = from.is_some_and(|from| from != rect)
+            && !self.moving.get(&card).is_some_and(|(_, to, _)| *to == rect);
+        if let Some(from) = from.filter(|_| moved) {
+            match Tween::new(now, animation_seconds(ui, SLIDE_SECONDS)) {
+                Some(tween) => self.moving.insert(card, (from, rect, tween)),
+                None => self.moving.remove(&card),
+            };
+        }
+        self.drawn.insert(card, rect);
+        if !self.moving.contains_key(&card) {
+            paint_card_face(ui.painter(), rect, card);
+        }
+    }
+
+    /// Note that `card` is being dragged at `rect`, so once dropped it slides on from there.
+    pub fn hold(&mut self, card: Card, rect: Rect) {
+        self.seen.insert(card);
+        self.drawn.insert(card, rect);
+        self.moving.remove(&card);
+    }
+
+    /// Paint the sliding cards above everything else; the screen keeps repainting while
+    /// any slide.
+    pub fn finish(&mut self, ui: &Ui) {
+        let now = ui.input(|input| input.time);
+        let seen = &self.seen;
+        self.drawn.retain(|card, _| seen.contains(card));
+        self.moving
+            .retain(|card, (_, _, tween)| seen.contains(card) && tween.is_running(now));
+        for (card, (from, to, tween)) in &self.moving {
+            paint_card_face(ui.painter(), from.lerp_towards(to, tween.eased(now)), *card);
+        }
+        if !self.moving.is_empty() {
+            ui.ctx().request_repaint();
         }
     }
 }
@@ -218,8 +314,67 @@ impl<S: Copy> Drag<S> {
 #[cfg(test)]
 mod tests {
     use eframe::egui::Pos2;
+    use egui_kittest::Harness;
+    use gameforge_core::cards::{Rank, Suit};
 
     use super::*;
+
+    const ACE: Card = Card::new(Rank::Ace, Suit::Spades);
+
+    /// The slides, where the ace is this frame (if drawn at all), and the table area.
+    type SlideState = (CardSlides, Option<Rect>, Rect);
+
+    /// A harness drawing the ace through `CardSlides`, with animations on.
+    fn slide_harness() -> Harness<'static, SlideState> {
+        let table = Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0));
+        let harness = Harness::new_ui_state(
+            |ui, (slides, ace, area): &mut SlideState| {
+                slides.begin(*area);
+                if let Some(rect) = *ace {
+                    slides.face(ui, ACE, rect);
+                }
+                slides.finish(ui);
+            },
+            (CardSlides::default(), None, table),
+        );
+        harness.ctx.all_styles_mut(|style| style.animation_time = 0.1);
+        harness
+    }
+
+    fn card_at(x: f32) -> Rect {
+        Rect::from_min_size(pos2(x, 10.0), vec2(50.0, 70.0))
+    }
+
+    #[test]
+    fn a_moved_card_slides_from_where_it_was() {
+        let mut harness = slide_harness();
+        harness.state_mut().1 = Some(card_at(10.0));
+        harness.step();
+        assert!(harness.state().0.moving.is_empty(), "a card first drawn does not slide");
+
+        harness.state_mut().1 = Some(card_at(200.0));
+        harness.step();
+
+        let (from, to, _) = harness.state().0.moving[&ACE];
+        assert_eq!((from, to), (card_at(10.0), card_at(200.0)));
+    }
+
+    #[test]
+    fn a_resize_or_a_card_leaving_the_table_starts_afresh() {
+        let mut harness = slide_harness();
+        harness.state_mut().1 = Some(card_at(10.0));
+        harness.step();
+        harness.state_mut().1 = None;
+        harness.step();
+        harness.state_mut().1 = Some(card_at(200.0));
+        harness.step();
+        assert!(harness.state().0.moving.is_empty(), "a card that left is forgotten");
+
+        harness.state_mut().2 = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
+        harness.state_mut().1 = Some(card_at(300.0));
+        harness.step();
+        assert!(harness.state().0.moving.is_empty(), "a resize moves every card at once");
+    }
 
     #[test]
     fn grid_slots_sit_side_by_side_inside_the_area() {

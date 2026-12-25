@@ -7,9 +7,9 @@ use gameforge_core::klondike::{COLUMNS, Column, DrawMode, FOUNDATIONS, Klondike,
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
-use crate::card_painter::{paint_card_back, paint_card_face, paint_empty_slot};
+use crate::card_painter::{paint_card_back, paint_empty_slot};
 use crate::card_table::{
-    AUTO_COMPLETE_INTERVAL, Drag, TableGrid, column_spots, fan_column, paint_column, paint_solved,
+    AUTO_COMPLETE_INTERVAL, CardSlides, Drag, TableGrid, column_spots, fan_column, paint_solved,
 };
 use crate::game::Game;
 use crate::games::Pacer;
@@ -127,6 +127,9 @@ pub struct KlondikeGame {
     drag: Option<Drag<Source>>,
     auto_complete: Pacer,
     layout: Option<TableLayout>,
+    /// Cards sliding to where they were moved. Not saved.
+    #[serde(skip)]
+    slides: CardSlides,
 }
 
 impl KlondikeGame {
@@ -140,6 +143,7 @@ impl KlondikeGame {
             drag: None,
             auto_complete: Pacer::default(),
             layout: None,
+            slides: CardSlides::default(),
         }
     }
 
@@ -198,10 +202,11 @@ impl KlondikeGame {
         }
     }
 
-    fn paint(&self, ui: &Ui, layout: &TableLayout, cursor: Option<Pos2>) {
+    fn paint(&mut self, ui: &Ui, layout: &TableLayout, cursor: Option<Pos2>) {
         let painter = ui.painter();
         let slot_color = ui.visuals().weak_text_color();
         let dragged = self.drag.map(|drag| drag.source);
+        self.slides.begin(ui.max_rect());
 
         if self.game.stock().is_empty() {
             paint_empty_slot(painter, layout.stock, slot_color);
@@ -214,7 +219,7 @@ impl KlondikeGame {
         for (rect, card) in waste_rects.iter().zip(&self.game.waste()[waste_top..]) {
             let is_dragged_top = dragged == Some(Source::Waste) && Some(rect) == waste_rects.last();
             if !is_dragged_top {
-                paint_card_face(painter, *rect, *card);
+                self.slides.face(ui, *card, *rect);
             }
         }
 
@@ -222,7 +227,7 @@ impl KlondikeGame {
             let rect = layout.foundations[index];
             let lifted = usize::from(dragged == Some(Source::Foundation(index)));
             match foundation.iter().rev().nth(lifted) {
-                Some(card) => paint_card_face(painter, rect, *card),
+                Some(card) => self.slides.face(ui, *card, rect),
                 None => paint_empty_slot(painter, rect, slot_color),
             }
         }
@@ -235,13 +240,18 @@ impl KlondikeGame {
                 }) if from == column => index,
                 _ => cards.cards().len(),
             };
-            paint_column(
-                ui,
-                layout.columns[column],
-                &layout.column_cards(column, cards),
-                cards,
-                lifted_from,
-            );
+            if cards.cards().is_empty() {
+                paint_empty_slot(painter, layout.columns[column], slot_color);
+            }
+            let rects = layout.column_cards(column, cards);
+            let shown = rects.iter().zip(cards.cards()).take(lifted_from);
+            for (position, (rect, card)) in shown.enumerate() {
+                if position < cards.face_down() {
+                    paint_card_back(painter, *rect);
+                } else {
+                    self.slides.face(ui, *card, *rect);
+                }
+            }
         }
 
         // Dragged cards last, so they float above everything else.
@@ -249,7 +259,11 @@ impl KlondikeGame {
             && let Ok(cards) = self.game.cards_at(drag.source)
         {
             drag.paint(painter, pos, cards, layout.card);
+            for (rect, card) in drag.card_rects(pos, cards.len(), layout.card).zip(cards) {
+                self.slides.hold(*card, rect);
+            }
         }
+        self.slides.finish(ui);
 
         if self.game.is_won() {
             paint_solved(painter, ui.max_rect(), layout.card);

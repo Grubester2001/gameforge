@@ -22,8 +22,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   use blue and orange, so they need no change.
 
 - Animations: in Chess, Shogi and Checkers the moved piece glides to its square (hop by
-  hop for a multiple jump in Checkers), and in Go the stones a move captures fade away.
-  They follow the Play animations setting.
+  hop for a multiple jump in Checkers), in Go the stones a move captures fade away, and in
+  Solitaire and FreeCell moved cards slide to their new place, drops included. They follow
+  the Play animations setting.
 
 ### Changed
 

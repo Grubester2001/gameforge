@@ -112,6 +112,16 @@ impl Tween {
         ((now - self.started) / self.seconds).clamp(0.0, 1.0)
     }
 
+    /// [`Self::progress`] eased to start and stop gently (smoothstep), as an `f32` for
+    /// drawing.
+    #[must_use]
+    pub fn eased(self, now: f64) -> f32 {
+        // The progress is between 0 and 1, so f32 is plenty.
+        #[allow(clippy::cast_possible_truncation)]
+        let t = self.progress(now) as f32;
+        t * t * (3.0 - 2.0 * t)
+    }
+
     /// Whether it is still playing at `now`.
     #[must_use]
     pub fn is_running(self, now: f64) -> bool {
@@ -177,10 +187,7 @@ impl<M> Motion<M> {
             .as_ref()
             .filter(|(_, tween)| tween.is_running(now))?;
         ui.ctx().request_repaint();
-        // Smoothstep: slow at both ends. The progress is between 0 and 1, so f32 is plenty.
-        #[allow(clippy::cast_possible_truncation)]
-        let t = tween.progress(now) as f32;
-        Some((latest, t * t * (3.0 - 2.0 * t)))
+        Some((latest, tween.eased(now)))
     }
 }
 

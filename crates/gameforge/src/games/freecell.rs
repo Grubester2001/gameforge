@@ -9,9 +9,9 @@ use gameforge_core::freecell::{
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
-use crate::card_painter::{paint_card_face, paint_empty_slot};
+use crate::card_painter::paint_empty_slot;
 use crate::card_table::{
-    AUTO_COMPLETE_INTERVAL, Drag, TableGrid, column_spots, fan_column, paint_solved,
+    AUTO_COMPLETE_INTERVAL, CardSlides, Drag, TableGrid, column_spots, fan_column, paint_solved,
 };
 use crate::game::Game;
 use crate::games::Pacer;
@@ -106,6 +106,9 @@ pub struct FreeCellGame {
     drag: Option<Drag<Source>>,
     auto_complete: Pacer,
     layout: Option<TableLayout>,
+    /// Cards sliding to where they were moved. Not saved.
+    #[serde(skip)]
+    slides: CardSlides,
 }
 
 impl FreeCellGame {
@@ -120,6 +123,7 @@ impl FreeCellGame {
             drag: None,
             auto_complete: Pacer::default(),
             layout: None,
+            slides: CardSlides::default(),
         }
     }
 
@@ -198,15 +202,16 @@ impl FreeCellGame {
         }
     }
 
-    fn paint(&self, ui: &Ui, layout: &TableLayout, cursor: Option<Pos2>) {
+    fn paint(&mut self, ui: &Ui, layout: &TableLayout, cursor: Option<Pos2>) {
         let painter = ui.painter();
         let slot_color = ui.visuals().weak_text_color();
         let dragged = self.drag.map(|drag| drag.source);
+        self.slides.begin(ui.max_rect());
 
         for (cell, card) in self.game.cells().iter().enumerate() {
             match card {
                 Some(card) if dragged != Some(Source::Cell(cell)) => {
-                    paint_card_face(painter, layout.cells[cell], *card);
+                    self.slides.face(ui, *card, layout.cells[cell]);
                 }
                 _ => paint_empty_slot(painter, layout.cells[cell], slot_color),
             }
@@ -216,7 +221,7 @@ impl FreeCellGame {
             match top {
                 // A dragged foundation card shows the empty slot; the card below is implied.
                 Some(card) if dragged != Some(Source::Foundation(index)) => {
-                    paint_card_face(painter, layout.foundations[index], *card);
+                    self.slides.face(ui, *card, layout.foundations[index]);
                 }
                 _ => paint_empty_slot(painter, layout.foundations[index], slot_color),
             }
@@ -238,7 +243,7 @@ impl FreeCellGame {
                 .iter()
                 .zip(&cards[..lifted_from])
             {
-                paint_card_face(painter, *rect, *card);
+                self.slides.face(ui, *card, *rect);
             }
         }
 
@@ -247,7 +252,11 @@ impl FreeCellGame {
             && let Ok(cards) = self.game.cards_at(drag.source)
         {
             drag.paint(painter, pos, cards, layout.card);
+            for (rect, card) in drag.card_rects(pos, cards.len(), layout.card).zip(cards) {
+                self.slides.hold(*card, rect);
+            }
         }
+        self.slides.finish(ui);
 
         if self.game.is_won() {
             paint_solved(painter, ui.max_rect(), layout.card);
