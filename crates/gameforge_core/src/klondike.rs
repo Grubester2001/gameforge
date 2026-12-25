@@ -1,4 +1,5 @@
-//! Klondike solitaire rules: dealing, legal moves, drawing, undo and auto-complete.
+//! Klondike solitaire rules: dealing, legal moves, drawing, scoring, undo and
+//! auto-complete.
 //!
 //! The state lives in [`Klondike`]; the user interface only reads it and calls its methods,
 //! so every rule is unit-tested here without a window.
@@ -34,6 +35,53 @@ impl DrawMode {
             Self::Three => 3,
         }
     }
+}
+
+/// How a game is scored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Scoring {
+    /// Points for good moves, less for turning the waste over; never below 0. Unlimited
+    /// passes through the stock.
+    #[default]
+    Standard,
+    /// Money: each deal costs [`VEGAS_STAKE`] and each card sent to a foundation pays
+    /// [`VEGAS_PER_CARD`]. One pass through the stock in Draw 1, three in Draw 3.
+    Vegas,
+}
+
+impl Scoring {
+    /// Every way of scoring, in the order offered.
+    pub const ALL: [Self; 2] = [Self::Standard, Self::Vegas];
+
+    /// The name shown on the scoring choice.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Standard => "Standard",
+            Self::Vegas => "Vegas",
+        }
+    }
+}
+
+/// What a deal costs under [`Scoring::Vegas`].
+pub const VEGAS_STAKE: i32 = 52;
+
+/// What each card sent to a foundation pays under [`Scoring::Vegas`].
+pub const VEGAS_PER_CARD: i32 = 5;
+
+/// Something that changes the score.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Scored {
+    /// A card left the waste for the tableau.
+    WasteToTableau,
+    /// A card reached a foundation.
+    ToFoundation,
+    /// A face-down tableau card was turned up.
+    Turned,
+    /// A card came back off a foundation.
+    FromFoundation,
+    /// The waste was turned over to make a new stock.
+    Recycled,
 }
 
 /// Where a moved card or run comes from.
@@ -82,6 +130,9 @@ pub enum MoveError {
     /// Both the stock and the waste are empty.
     #[error("the stock and waste are both empty")]
     NothingToDraw,
+    /// The stock is empty and Vegas scoring allows no more passes through it.
+    #[error("no more passes through the stock are allowed")]
+    NoPassesLeft,
     /// There is no earlier position to return to.
     #[error("there is nothing to undo")]
     NothingToUndo,
@@ -95,6 +146,12 @@ struct Table {
     foundations: [Vec<Card>; FOUNDATIONS],
     tableau: [Column; COLUMNS],
     moves: u32,
+    /// The score so far. `default` lets games saved before scoring existed load, at 0.
+    #[serde(default)]
+    score: i32,
+    /// Times the waste has been turned over.
+    #[serde(default)]
+    recycles: u8,
 }
 
 /// A game of Klondike solitaire.
@@ -102,6 +159,8 @@ struct Table {
 pub struct Klondike {
     table: Table,
     draw_mode: DrawMode,
+    #[serde(default)]
+    scoring: Scoring,
     history: Vec<Table>,
 }
 
@@ -138,10 +197,84 @@ impl Klondike {
                 foundations: Default::default(),
                 tableau,
                 moves: 0,
+                score: 0,
+                recycles: 0,
             },
             draw_mode,
+            scoring: Scoring::Standard,
             history: Vec::new(),
         }
+    }
+
+    /// The same deal scored by `scoring`, from its first move.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use gameforge_core::klondike::{DrawMode, Klondike, Scoring, VEGAS_STAKE};
+    ///
+    /// let game = Klondike::new(1, DrawMode::Three).with_scoring(Scoring::Vegas);
+    /// assert_eq!(game.score(), -VEGAS_STAKE);
+    /// assert_eq!(game.redeals_left(), Some(2));
+    /// ```
+    #[must_use]
+    pub fn with_scoring(mut self, scoring: Scoring) -> Self {
+        self.scoring = scoring;
+        self.table.score = match scoring {
+            Scoring::Standard => 0,
+            Scoring::Vegas => -VEGAS_STAKE,
+        };
+        self
+    }
+
+    /// How this game is scored.
+    #[must_use]
+    pub const fn scoring(&self) -> Scoring {
+        self.scoring
+    }
+
+    /// The score so far: points under [`Scoring::Standard`], money won (negative while
+    /// behind the stake) under [`Scoring::Vegas`].
+    #[must_use]
+    pub const fn score(&self) -> i32 {
+        self.table.score
+    }
+
+    /// Times the waste may still be turned over, or `None` when there is no limit.
+    #[must_use]
+    pub const fn redeals_left(&self) -> Option<u8> {
+        match self.scoring {
+            Scoring::Standard => None,
+            Scoring::Vegas => {
+                let allowed: u8 = match self.draw_mode {
+                    DrawMode::One => 0,
+                    DrawMode::Three => 2,
+                };
+                Some(allowed.saturating_sub(self.table.recycles))
+            }
+        }
+    }
+
+    /// Change the score for `event`.
+    fn score_for(&mut self, event: Scored) {
+        let points = match (self.scoring, event) {
+            (Scoring::Standard, Scored::WasteToTableau | Scored::Turned) => 5,
+            (Scoring::Standard, Scored::ToFoundation) => 10,
+            (Scoring::Standard, Scored::FromFoundation) => -15,
+            (Scoring::Standard, Scored::Recycled) => match self.draw_mode {
+                DrawMode::One => -100,
+                DrawMode::Three => -20,
+            },
+            (Scoring::Vegas, Scored::ToFoundation) => VEGAS_PER_CARD,
+            (Scoring::Vegas, Scored::FromFoundation) => -VEGAS_PER_CARD,
+            (Scoring::Vegas, Scored::WasteToTableau | Scored::Turned | Scored::Recycled) => 0,
+        };
+        let score = self.table.score + points;
+        self.table.score = match self.scoring {
+            // Standard points never drop below 0.
+            Scoring::Standard => score.max(0),
+            Scoring::Vegas => score,
+        };
     }
 
     /// Face-down cards left to draw, bottom first.
@@ -209,22 +342,32 @@ impl Klondike {
     ///
     /// # Errors
     ///
-    /// Returns [`MoveError::NothingToDraw`] when both piles are empty.
+    /// Returns [`MoveError::NothingToDraw`] when both piles are empty, and
+    /// [`MoveError::NoPassesLeft`] when the stock is empty and the scoring allows no more
+    /// passes.
     pub fn draw(&mut self) -> Result<(), MoveError> {
         if self.table.stock.is_empty() && self.table.waste.is_empty() {
             return Err(MoveError::NothingToDraw);
         }
+        let recycling = self.table.stock.is_empty();
+        if recycling && self.redeals_left() == Some(0) {
+            return Err(MoveError::NoPassesLeft);
+        }
         self.history.push(self.table.clone());
         let table = &mut self.table;
-        if table.stock.is_empty() {
+        if recycling {
             // Turning the waste over puts its bottom card back on top of the stock.
             table.stock.extend(table.waste.drain(..).rev());
+            table.recycles = table.recycles.saturating_add(1);
         } else {
             let take = self.draw_mode.count().min(table.stock.len());
             let split = table.stock.len() - take;
             table.waste.extend(table.stock.drain(split..).rev());
         }
         table.moves += 1;
+        if recycling {
+            self.score_for(Scored::Recycled);
+        }
         Ok(())
     }
 
@@ -274,6 +417,7 @@ impl Klondike {
         }
         self.history.push(self.table.clone());
         let table = &mut self.table;
+        let mut turned = false;
         let moved: Vec<Card> = match source {
             Source::Waste => table.waste.split_off(table.waste.len() - count),
             Source::Foundation(index) => {
@@ -283,7 +427,9 @@ impl Klondike {
             Source::Tableau { column, index } => {
                 let column = &mut table.tableau[column];
                 let moved = column.cards.split_off(index);
+                let face_down = column.face_down;
                 column.reveal_top();
+                turned = column.face_down < face_down;
                 moved
             }
         };
@@ -292,6 +438,19 @@ impl Klondike {
             Target::Tableau(column) => table.tableau[column].cards.extend(moved),
         }
         table.moves += 1;
+        let scored = match (source, target) {
+            (Source::Waste, Target::Tableau(_)) => Some(Scored::WasteToTableau),
+            (Source::Foundation(_), Target::Tableau(_)) => Some(Scored::FromFoundation),
+            (Source::Waste | Source::Tableau { .. }, Target::Foundation(_)) => {
+                Some(Scored::ToFoundation)
+            }
+            (Source::Foundation(_), Target::Foundation(_))
+            | (Source::Tableau { .. }, Target::Tableau(_)) => None,
+        };
+        // `chain` adds the turned-up card, when there is one, to the move's own score.
+        for event in scored.into_iter().chain(turned.then_some(Scored::Turned)) {
+            self.score_for(event);
+        }
         Ok(())
     }
 
@@ -341,7 +500,13 @@ impl Klondike {
             return Some(Hint::Move(source, target));
         }
         let targets = foundations.chain(columns);
-        let worth_drawing = table.stock.iter().chain(&table.waste).any(|card| {
+        // Waste cards come round again only if the waste may be turned over.
+        let waste: &[Card] = if self.redeals_left() == Some(0) {
+            &[]
+        } else {
+            &table.waste
+        };
+        let worth_drawing = table.stock.iter().chain(waste).any(|card| {
             // `from_ref` views one card as a one-card slice, without copying it.
             targets
                 .clone()
@@ -446,6 +611,7 @@ mod tests {
         Klondike {
             table,
             draw_mode: DrawMode::One,
+            scoring: Scoring::Standard,
             history: Vec::new(),
         }
     }
@@ -457,7 +623,80 @@ mod tests {
             foundations: Default::default(),
             tableau: Default::default(),
             moves: 0,
+            score: 0,
+            recycles: 0,
         }
+    }
+
+    #[test]
+    fn standard_scoring_rewards_progress_and_charges_for_recycling() {
+        let mut table = empty_table();
+        table.tableau[0] = Column {
+            cards: vec![card(Rank::Two, Suit::Clubs), card(Rank::Ace, Suit::Hearts)],
+            face_down: 1,
+        };
+        table.tableau[1] = face_up(&[card(Rank::Three, Suit::Hearts)]);
+        table.waste = vec![card(Rank::King, Suit::Spades)];
+        let mut game = with_table(table);
+
+        game.move_cards(
+            Source::Tableau {
+                column: 0,
+                index: 1,
+            },
+            Target::Foundation(0),
+        )
+        .expect("an Ace to a foundation");
+        assert_eq!(
+            game.score(),
+            15,
+            "10 for the foundation, 5 for the turned card"
+        );
+        game.move_cards(Source::Foundation(0), Target::Tableau(0))
+            .expect("the Ace back on the Two");
+        assert_eq!(game.score(), 0);
+        game.undo().expect("the move back");
+        assert_eq!(game.score(), 15);
+
+        game.draw().expect("turning the waste over");
+        assert_eq!(game.score(), 0, "the charge stops at 0");
+    }
+
+    #[test]
+    fn vegas_scoring_pays_per_card_and_limits_passes() {
+        let mut game = Klondike::new(2, DrawMode::One).with_scoring(Scoring::Vegas);
+        assert_eq!(game.score(), -VEGAS_STAKE);
+        while !game.stock().is_empty() {
+            game.draw().expect("a stock card");
+        }
+        assert_eq!(game.redeals_left(), Some(0));
+        assert_eq!(game.draw(), Err(MoveError::NoPassesLeft));
+
+        let mut table = empty_table();
+        table.waste = vec![card(Rank::Ace, Suit::Clubs)];
+        let mut vegas = with_table(table).with_scoring(Scoring::Vegas);
+        vegas
+            .move_cards(Source::Waste, Target::Foundation(0))
+            .expect("an Ace to a foundation");
+        assert_eq!(vegas.score(), VEGAS_PER_CARD - VEGAS_STAKE);
+
+        // Draw 3 allows three passes: two turns of the waste.
+        let mut three = Klondike::new(2, DrawMode::Three).with_scoring(Scoring::Vegas);
+        for _ in 0..2 {
+            while !three.stock().is_empty() {
+                three.draw().expect("a stock card");
+            }
+            three.draw().expect("a pass is left");
+        }
+        while !three.stock().is_empty() {
+            three.draw().expect("a stock card");
+        }
+        assert_eq!(three.draw(), Err(MoveError::NoPassesLeft));
+        assert_eq!(
+            three.score(),
+            -VEGAS_STAKE,
+            "turning the waste costs nothing"
+        );
     }
 
     fn face_up(cards: &[Card]) -> Column {

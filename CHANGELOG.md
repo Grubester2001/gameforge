@@ -18,6 +18,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   card when nothing plays. Each play scores the length of the run it extends. Covered
   cards stay face down until freed, and the Hint starts the longest run the face-up cards
   allow, so it never peeks.
+- Scoring for Solitaire, chosen beside Draw 1 and Draw 3. Standard awards points for
+  cards sent to foundations, waste cards played and cards turned up, and charges for
+  turning the waste over (100 in Draw 1, 20 in Draw 3). Vegas costs $52 a deal and pays
+  $5 a foundation card, allows one pass through the stock in Draw 1 and three in Draw 3,
+  and carries the money from deal to deal. Undo takes the points back, and games saved
+  before this version load with Standard scoring.
 - Save and resume: leaving an unfinished game, or closing the app, saves it, and opening
   that game again picks up where it was left, timer and undo history included. Each game
   keeps one saved game; daily challenges and network games are not saved, and a resumed

@@ -110,9 +110,20 @@ pub(crate) const KLONDIKE: HelpContent = HelpContent {
         "Drag a card or a face-up run onto another pile to move it.",
         "Click a face-up card to send it to the best legal spot, a foundation first.",
         "Choose Draw 1 or Draw 3 above the table; changing it deals a new game.",
+        "Choose Standard or Vegas scoring beside it; changing it deals a new game too.",
         "Once every card is face up and the stock is empty, the game finishes itself.",
     ],
-    scoring: &["You win when all four foundations reach King."],
+    scoring: &[
+        "You win when all four foundations reach King.",
+        "Standard: 10 points for each card sent to a foundation, 5 for each waste card \
+         played to the table and for each card turned face up, less 15 for a card taken \
+         back off a foundation. Turning the waste over costs 100 points in Draw 1 and 20 in \
+         Draw 3. The score never drops below 0.",
+        "Vegas: each deal costs $52 and each card sent to a foundation pays $5, so 11 cards \
+         break even. Draw 1 allows one pass through the stock and Draw 3 three. The money \
+         carries over from deal to deal until the scoring is changed.",
+        "Undo takes back the points of the move it undoes.",
+    ],
     tips: &[
         "Uncover face-down cards early, starting with the longest columns.",
         "Empty a column only when you have a King ready to move into it.",

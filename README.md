@@ -5,12 +5,13 @@ into categories (Card, Board, Brain, Logic Puzzles and Word Games). Each game ha
 for new players.
 
 Status: 1.1.0. All 37 games in the catalog are playable: Solitaire, FreeCell, Spider
-Solitaire, Pyramid, Three Peaks, War, Go Fish, Crazy Eights, Blackjack, Hearts, Poker (Five-Card Draw),
-Texas Hold 'em, Hangman, Word Search, Word Guess, Minesweeper, Sudoku, Math Sudoku, Memory
-Match, Code Breaker, Nonograms, Tic-Tac-Toe, Connect Four, Chess, Shogi, Reversi, Checkers,
-Mancala, Dots and Boxes, Backgammon, Five Dice, Sea Battle, Go (9 x 9), Lights Out, the 15
-Puzzle, Tower of Hanoi and Tile Pairs. Downloads for Windows and Linux are on the GitHub
-Releases page. The roadmap lives in the "GameForge roadmap" Claude document.
+Solitaire, Pyramid, Three Peaks, War, Go Fish, Crazy Eights, Blackjack, Hearts, Poker
+(Five-Card Draw), Texas Hold 'em, Hangman, Word Search, Word Guess, Minesweeper, Sudoku,
+Math Sudoku, Memory Match, Code Breaker, Nonograms, Tic-Tac-Toe, Connect Four, Chess,
+Shogi, Reversi, Checkers, Mancala, Dots and Boxes, Backgammon, Five Dice, Sea Battle, Go
+(9 x 9), Lights Out, the 15 Puzzle, Tower of Hanoi and Tile Pairs. Downloads for Windows
+and Linux are on the GitHub Releases page. The roadmap lives in the "GameForge roadmap"
+Claude document.
 
 ## Using the launcher
 

@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use eframe::egui::{self, Pos2, Rect, Sense, Ui, Vec2, vec2};
 use gameforge_core::klondike::{
-    COLUMNS, Column, DrawMode, FOUNDATIONS, Hint, Klondike, Source, Target,
+    COLUMNS, Column, DrawMode, FOUNDATIONS, Hint, Klondike, Scoring, Source, Target,
 };
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
@@ -135,26 +135,49 @@ pub struct KlondikeGame {
     slides: CardSlides,
     #[serde(skip)]
     hint: HintRequest,
+    /// Money won or lost in earlier Vegas deals of this run of Vegas games.
+    #[serde(default)]
+    vegas_banked: i32,
+}
+
+/// `amount` as money, such as "$15" or "-$37".
+fn money(amount: i32) -> String {
+    let sign = if amount < 0 { "-" } else { "" };
+    format!("{sign}${}", amount.unsigned_abs())
 }
 
 impl KlondikeGame {
-    /// Deal a game from `seed`.
+    /// Deal a game from `seed`, with standard scoring.
     #[must_use]
     pub fn new(seed: u64, draw_mode: DrawMode) -> Self {
+        Self::from_game(seed, Klondike::new(seed, draw_mode))
+    }
+
+    /// Host `game`, dealt from `seed`.
+    fn from_game(seed: u64, game: Klondike) -> Self {
         Self {
             cursor: KeyCursor::default(),
-            game: Klondike::new(seed, draw_mode),
+            game,
             seed,
             drag: None,
             auto_complete: Pacer::default(),
             layout: None,
             slides: CardSlides::default(),
             hint: HintRequest::default(),
+            vegas_banked: 0,
         }
     }
 
-    fn redeal(&mut self, draw_mode: DrawMode) {
-        *self = Self::new(random_seed(), draw_mode);
+    /// Deal a new game. Under Vegas scoring the money from this deal carries over to the
+    /// next; any change of scoring starts afresh.
+    fn redeal(&mut self, draw_mode: DrawMode, scoring: Scoring) {
+        let banked = match (self.game.scoring(), scoring) {
+            (Scoring::Vegas, Scoring::Vegas) => self.vegas_banked + self.game.score(),
+            (Scoring::Standard | Scoring::Vegas, _) => 0,
+        };
+        let seed = random_seed();
+        *self = Self::from_game(seed, Klondike::new(seed, draw_mode).with_scoring(scoring));
+        self.vegas_banked = banked;
     }
 
     /// The spots the keyboard cursor visits: stock, waste, foundations and face-up cards.
@@ -354,7 +377,7 @@ impl Game for KlondikeGame {
     }
 
     fn new_game(&mut self) {
-        self.redeal(self.game.draw_mode());
+        self.redeal(self.game.draw_mode(), self.game.scoring());
     }
 
     fn can_undo(&self) -> bool {
@@ -367,15 +390,27 @@ impl Game for KlondikeGame {
     }
 
     fn status(&self) -> Cow<'_, str> {
+        let (moves, score) = (self.game.moves(), self.game.score());
+        let scored = match self.game.scoring() {
+            Scoring::Standard => format!("Score: {score}"),
+            Scoring::Vegas => format!(
+                "This deal: {}    In all: {}",
+                money(score),
+                money(self.vegas_banked + score)
+            ),
+        };
         if self.game.is_won() {
-            Cow::Owned(format!("Solved in {} moves", self.game.moves()))
-        } else {
-            Cow::Owned(format!(
-                "Moves: {}    Stock: {}",
-                self.game.moves(),
-                self.game.stock().len()
-            ))
+            return Cow::Owned(format!("Solved in {moves} moves!    {scored}"));
         }
+        let passes = self
+            .game
+            .redeals_left()
+            .map(|left| format!("    Redeals left: {left}"))
+            .unwrap_or_default();
+        Cow::Owned(format!(
+            "{scored}    Moves: {moves}    Stock: {}{passes}",
+            self.game.stock().len()
+        ))
     }
 
     fn ui(&mut self, ui: &mut Ui) {
@@ -383,7 +418,28 @@ impl Game for KlondikeGame {
             for (mode, label) in [(DrawMode::One, "Draw 1"), (DrawMode::Three, "Draw 3")] {
                 let selected = self.game.draw_mode() == mode;
                 if ui.selectable_label(selected, label).clicked() && !selected {
-                    self.redeal(mode);
+                    self.redeal(mode, self.game.scoring());
+                }
+            }
+            ui.separator();
+            for scoring in Scoring::ALL {
+                let selected = self.game.scoring() == scoring;
+                let tip = match scoring {
+                    Scoring::Standard => {
+                        "Points for each good move, less for turning the waste over"
+                    }
+                    Scoring::Vegas => {
+                        "Each deal costs $52 and each card on a foundation pays $5; one pass \
+                         through the stock in Draw 1, three in Draw 3"
+                    }
+                };
+                if ui
+                    .selectable_label(selected, scoring.label())
+                    .on_hover_text(tip)
+                    .clicked()
+                    && !selected
+                {
+                    self.redeal(self.game.draw_mode(), scoring);
                 }
             }
             ui.separator();
@@ -546,5 +602,29 @@ mod tests {
         assert_eq!(game.game.draw_mode(), DrawMode::Three);
         assert_eq!(game.game.moves(), 0);
         assert!(!game.can_undo());
+    }
+
+    #[test]
+    fn vegas_money_carries_over_from_deal_to_deal() {
+        let mut harness = harness(KlondikeGame::new(4, DrawMode::Three));
+        harness.run();
+
+        harness.get_by_label("Vegas").click();
+        harness.run();
+        assert_eq!(
+            harness.state().status(),
+            "This deal: -$52    In all: -$52    Moves: 0    Stock: 24    Redeals left: 2"
+        );
+
+        harness.state_mut().new_game();
+        assert!(
+            harness
+                .state()
+                .status()
+                .starts_with("This deal: -$52    In all: -$104")
+        );
+        harness.get_by_label("Standard").click();
+        harness.run();
+        assert!(harness.state().status().starts_with("Score: 0    Moves: 0"));
     }
 }
