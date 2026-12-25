@@ -6,6 +6,16 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Spades, with you and a computer partner against two computers: bid Nil or 1 to 13
+  tricks, follow suit with spades as trump (they cannot be led until one is played), and
+  score 10 a trick bid when your team makes its bid, 1 a bag for each extra trick, 100 for
+  a Nil kept, and lose 100 for every ten bags. The first team to 500 wins. The computers
+  bid from Aces, guarded honors and spade length, play low behind a partner who has the
+  trick, cover a partner's Nil, and duck when they bid Nil themselves; Hint shows their
+  choice of bid or card for you.
+
 ## [1.2.0] - 2026-12-25
 
 New: fourteen more games (Pyramid, Three Peaks, Gin Rummy, Cribbage, Nine Men's Morris,

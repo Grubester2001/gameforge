@@ -3,86 +3,21 @@
 
 use std::borrow::Cow;
 
-use eframe::egui::{
-    Align2, Button, FontId, Pos2, Rect, Role, Sense, Ui, Vec2, WidgetInfo, pos2, vec2,
-};
+use eframe::egui::{Button, Pos2, Sense, Ui};
 use gameforge_core::cards::Card;
-use gameforge_core::hearts::{GAME_OVER_AT, Hearts, PASS_SIZE, PLAYERS, Phase, PlayError};
+use gameforge_core::hearts::{GAME_OVER_AT, Hearts, PASS_SIZE, Phase, PlayError};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
-use crate::card_painter::{card_size, paint_card_face};
 use crate::game::Game;
 use crate::games::{Pacer, hint_button, paint_hint};
-use crate::keyboard::{KeyCursor, label_region};
+use crate::keyboard::KeyCursor;
 use crate::seat_table::{
-    Holding, hand_card_at, hand_card_rect, hand_height, hand_spots, paint_hand, paint_seat_panel,
-    seat_name, seat_panel_height,
+    Holding, hand_card_at, hand_card_rect, hand_spots, paint_hand, paint_seat_panel, seat_name,
 };
 use crate::sound::{Cue, on_ok};
 use crate::stats::Outcome;
-
-/// Widest a card may be drawn, in points.
-const MAX_CARD_WIDTH: f32 = 100.0;
-/// Seconds between computer cards, so you can follow the trick.
-const COMPUTER_DELAY: f64 = 0.7;
-/// Seconds a finished trick stays on the table before the next lead.
-const TRICK_PAUSE: f64 = 1.4;
-
-/// Screen positions of the table, computed fresh each frame from the available area.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-struct TableLayout {
-    card: Vec2,
-    /// Panels for seats 1 (left), 2 (across) and 3 (right).
-    seats: [Rect; PLAYERS - 1],
-    /// The center of the trick.
-    center: Pos2,
-    hand: Rect,
-}
-
-impl TableLayout {
-    fn new(area: Rect) -> Self {
-        let card = card_size(
-            (area.height() * 0.2 / card_size(1.0).y)
-                .min(area.width() / 10.0)
-                .min(MAX_CARD_WIDTH),
-        );
-        let margin = card.x * 0.2;
-        let panel = vec2(area.width() * 0.26, seat_panel_height(card));
-        let hand_top = area.bottom() - hand_height(card);
-        let top = Rect::from_center_size(
-            pos2(area.center().x, area.top() + margin + panel.y / 2.0),
-            panel,
-        );
-        let middle = f32::midpoint(top.bottom(), hand_top);
-        let left = Rect::from_min_size(pos2(area.left() + margin, middle - panel.y / 2.0), panel);
-        let right = Rect::from_min_size(
-            pos2(area.right() - margin - panel.x, middle - panel.y / 2.0),
-            panel,
-        );
-        Self {
-            card,
-            seats: [left, top, right],
-            center: pos2(area.center().x, middle),
-            hand: Rect::from_min_max(
-                pos2(area.left() + margin, hand_top),
-                pos2(area.right() - margin, area.bottom()),
-            ),
-        }
-    }
-
-    /// Where the card `seat` plays to the trick lies: below, left of, above or right of the
-    /// center, toward the player.
-    fn trick_card(&self, seat: usize) -> Rect {
-        let shift = match seat {
-            0 => vec2(0.0, self.card.y * 0.45),
-            1 => vec2(-self.card.x * 0.75, 0.0),
-            2 => vec2(0.0, -self.card.y * 0.45),
-            _ => vec2(self.card.x * 0.75, 0.0),
-        };
-        Rect::from_center_size(self.center + shift, self.card)
-    }
-}
+use crate::trick_table::{TrickLayout, computer_delay};
 
 /// The Hearts game as hosted by the launcher.
 #[derive(Debug, Serialize, Deserialize)]
@@ -96,7 +31,7 @@ pub struct HeartsGame {
     #[serde(skip)]
     refusal: Option<PlayError>,
     pacer: Pacer,
-    layout: Option<TableLayout>,
+    layout: Option<TrickLayout>,
     /// Whether Hint was pressed for this pass or turn. Not saved.
     #[serde(skip)]
     hinting: bool,
@@ -177,7 +112,7 @@ impl HeartsGame {
         ui.separator();
     }
 
-    fn handle_click(&mut self, layout: &TableLayout, pos: Pos2) {
+    fn handle_click(&mut self, layout: &TrickLayout, pos: Pos2) {
         let hand = self.game.hand(0);
         let Some(index) = hand_card_at(layout.hand, layout.card, hand.len(), pos) else {
             return;
@@ -200,7 +135,7 @@ impl HeartsGame {
     }
 
     /// Nodes for screen readers: your cards (through the keyboard cursor) and the trick.
-    fn label_table(&self, ui: &Ui, layout: &TableLayout, targets: &[Pos2]) {
+    fn label_table(&self, ui: &Ui, layout: &TrickLayout, targets: &[Pos2]) {
         let hand = self.game.hand(0);
         let hint = self.hint();
         let your_turn = self.game.phase() == Phase::Playing && self.game.current() == 0;
@@ -224,21 +159,7 @@ impl HeartsGame {
                 };
                 format!("Your {card}{chosen}{hinted}")
             });
-        let trick: Vec<String> = self
-            .game
-            .trick()
-            .iter()
-            .map(|(seat, card)| format!("{} played the {card}", seat_name(*seat)))
-            .collect();
-        let text = if trick.is_empty() {
-            Cow::Borrowed("Trick: no cards yet")
-        } else {
-            Cow::Owned(format!("Trick: {}", trick.join(", ")))
-        };
-        let rect = Rect::from_center_size(layout.center, layout.card * 2.0);
-        label_region(ui, rect, "trick", || {
-            WidgetInfo::labeled(Role::Label, true, text.as_ref())
-        });
+        layout.label_trick(ui, self.game.trick(), seat_name);
     }
 
     fn run_computers(&mut self, ui: &Ui) {
@@ -246,12 +167,7 @@ impl HeartsGame {
             self.pacer.hold(ui);
             return;
         }
-        // Leave a finished trick on view a little longer before the next lead.
-        let delay = if self.game.trick().is_empty() && self.game.last_trick().is_some() {
-            TRICK_PAUSE
-        } else {
-            COMPUTER_DELAY
-        };
+        let delay = computer_delay(self.game.trick(), self.game.last_trick().is_some());
         if self.pacer.ready(ui, delay)
             && let Some(card) = self.game.computer_card()
         {
@@ -260,7 +176,7 @@ impl HeartsGame {
         }
     }
 
-    fn paint(&self, ui: &Ui, layout: &TableLayout) {
+    fn paint(&self, ui: &Ui, layout: &TrickLayout) {
         let scores = self.game.scores();
         let taken = self.game.hand_points();
         let playing = self.game.phase() == Phase::Playing;
@@ -282,37 +198,19 @@ impl HeartsGame {
             );
         }
 
-        // The trick in progress, or the last one while the next lead is awaited.
-        let shown: Vec<(usize, Card)> = if self.game.trick().is_empty() {
-            self.game
-                .last_trick()
-                .map(|trick| trick.cards.to_vec())
-                .unwrap_or_default()
-        } else {
-            self.game.trick().to_vec()
-        };
-        for (seat, card) in shown {
-            paint_card_face(ui.painter(), layout.trick_card(seat), card);
-        }
-        if self.game.trick().is_empty()
-            && let Some(trick) = self.game.last_trick()
-        {
-            let caption = format!(
-                "{} took the trick{}",
-                seat_name(trick.winner),
-                match trick.points {
-                    0 => Cow::Borrowed(""),
-                    points => Cow::Owned(format!(" ({points} points)")),
-                }
-            );
-            ui.painter().text(
-                layout.trick_card(0).center_bottom() + vec2(0.0, 4.0),
-                Align2::CENTER_TOP,
-                caption,
-                FontId::proportional((layout.card.x * 0.17).max(13.0)),
-                ui.visuals().text_color(),
-            );
-        }
+        let caption = self.game.last_trick().map(|trick| {
+            let points = match trick.points {
+                0 => Cow::Borrowed(""),
+                points => Cow::Owned(format!(" ({points} points)")),
+            };
+            format!("{} took the trick{points}", seat_name(trick.winner))
+        });
+        let last = self
+            .game
+            .last_trick()
+            .zip(caption.as_deref())
+            .map(|(trick, caption)| (trick.cards.as_slice(), caption));
+        layout.paint_trick(ui, self.game.trick(), last);
 
         let your_turn = playing && self.game.current() == 0;
         let passing = self.game.phase() == Phase::Passing;
@@ -389,7 +287,7 @@ impl Game for HeartsGame {
     fn ui(&mut self, ui: &mut Ui) {
         self.controls(ui);
         let area = ui.available_rect_before_wrap();
-        let layout = TableLayout::new(area);
+        let layout = TrickLayout::new(area);
         let response = ui.allocate_rect(area, Sense::click());
         let targets = hand_spots(layout.hand, layout.card, self.game.hand(0).len());
         if let Some(press) = self.cursor.press(ui, &response, &targets) {
@@ -424,19 +322,8 @@ mod tests {
         harness.step();
     }
 
-    fn layout(harness: &Harness<'_, HeartsGame>) -> TableLayout {
+    fn layout(harness: &Harness<'_, HeartsGame>) -> TrickLayout {
         harness.state().layout.expect("laid out")
-    }
-
-    #[test]
-    fn layout_keeps_seats_trick_and_hand_apart() {
-        let layout = TableLayout::new(Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 650.0)));
-
-        let [left, top, right] = layout.seats;
-        assert!(left.right() < layout.trick_card(1).left());
-        assert!(right.left() > layout.trick_card(3).right());
-        assert!(top.bottom() < layout.trick_card(2).top());
-        assert!(layout.trick_card(0).bottom() < layout.hand.top());
     }
 
     #[test]

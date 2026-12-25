@@ -21,6 +21,7 @@ mod settings;
 mod sound;
 mod stats;
 mod stopwatch;
+mod trick_table;
 mod tutorial;
 mod widgets;
 

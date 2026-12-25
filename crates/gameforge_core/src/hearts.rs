@@ -10,9 +10,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cards::{Card, Deck, Rank, Suit};
-
-/// Players at the table.
-pub const PLAYERS: usize = 4;
+use crate::tricks::{PLAYERS, sort_by_suits, winner};
 
 /// Cards passed before each hand, except on hold hands.
 pub const PASS_SIZE: usize = 3;
@@ -402,13 +400,13 @@ impl Hearts {
 
     fn finish_trick(&mut self) {
         let led = self.trick[0].1.suit();
-        let (winner, _) = self
-            .trick
-            .iter()
-            .filter(|(_, card)| card.suit() == led)
-            .max_by_key(|(_, card)| card.rank().high_value())
-            .copied()
-            .unwrap_or(self.trick[0]);
+        let winner = winner(&self.trick, |card| {
+            if card.suit() == led {
+                card.rank().high_value()
+            } else {
+                0
+            }
+        });
         let points: u32 = self.trick.iter().map(|&(_, card)| points(card)).sum();
         self.hand_points[winner] += points;
         let mut cards = [self.trick[0]; PLAYERS];
@@ -551,15 +549,10 @@ fn computer_pass(hand: &[Card]) -> [Card; PASS_SIZE] {
 
 /// Sort a hand by suit (clubs, diamonds, spades, hearts), then rank with Aces high.
 fn sort_hand(hand: &mut [Card]) {
-    hand.sort_by_key(|card| {
-        let suit = match card.suit() {
-            Suit::Clubs => 0,
-            Suit::Diamonds => 1,
-            Suit::Spades => 2,
-            Suit::Hearts => 3,
-        };
-        (suit, card.rank().high_value())
-    });
+    sort_by_suits(
+        hand,
+        [Suit::Clubs, Suit::Diamonds, Suit::Spades, Suit::Hearts],
+    );
 }
 
 #[cfg(test)]

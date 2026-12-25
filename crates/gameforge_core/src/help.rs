@@ -423,6 +423,49 @@ pub(crate) const HEARTS: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const SPADES: HelpContent = HelpContent {
+    goal: "Be the first team to reach 500 points. You and the computer across the table \
+           (your partner) play against the computers on your left and right.",
+    setup: &[
+        "Four players receive 13 cards each. The deal passes to the left after every hand.",
+        "Starting left of the dealer, each player bids the number of tricks they expect to \
+         take, from 1 to 13, or Nil, a promise to take none.",
+        "Partners add their bids together: the team must take at least that many tricks.",
+    ],
+    how_to_play: &[
+        "The player left of the dealer leads any card to the first trick.",
+        "Follow the suit that was led if you can; otherwise play any card, a spade included.",
+        "Spades are trump: the highest spade wins the trick, or, if no spade was played, the \
+         highest card of the led suit. The winner leads next.",
+        "Spades cannot be led until a spade has been played, unless you hold only spades.",
+    ],
+    controls: &[
+        "To bid, press Nil or a number above the table when it is your turn.",
+        "On your turn, the cards you may play are raised. Click one to play it.",
+        "The status bar explains why a card is not allowed.",
+        "Each panel shows a player's bid and the tricks taken so far; the bar above the table \
+         shows both teams' scores and bags.",
+        "Hint frames the bid or card the computer would choose for you.",
+        "Press Next hand when a hand is scored.",
+    ],
+    scoring: &[
+        "A team that takes at least its bid scores 10 points per trick bid, plus 1 for each \
+         extra trick (a bag). A team that falls short loses 10 points per trick bid.",
+        "Every 10 bags a team collects costs it 100 points, so taking far more than the bid \
+         is risky.",
+        "Nil scores 100 if that player takes no tricks, and loses 100 if they take any. Tricks \
+         taken by a Nil bidder count as bags and do not help their partner's bid.",
+        "The game ends after a hand in which a team reaches 500, if the scores are not tied. \
+         A team that falls to -200 loses.",
+    ],
+    tips: &[
+        "Count Aces, guarded Kings and high spades when you bid; long spades win tricks late \
+         in the hand.",
+        "When your partner is already winning a trick, play low and save your high cards.",
+        "If your partner bid Nil, try to win the tricks they might otherwise take.",
+    ],
+};
+
 pub(crate) const GIN_RUMMY: HelpContent = HelpContent {
     goal: "Be first to 100 points by forming melds and catching the computer with deadwood.",
     setup: &[

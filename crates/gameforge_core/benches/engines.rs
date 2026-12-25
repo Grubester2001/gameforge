@@ -30,6 +30,7 @@ use gameforge_core::poker::{Spot, equity, evaluate};
 use gameforge_core::reversi::Reversi;
 use gameforge_core::shogi::Shogi;
 use gameforge_core::sliding::SlidingPuzzle;
+use gameforge_core::spades::{Phase, Spades};
 use gameforge_core::sudoku::{self, Level};
 use gameforge_core::tile_pairs::TilePairs;
 use gameforge_core::word_search::{Size, WordSearch};
@@ -162,6 +163,22 @@ fn benchmarks(criterion: &mut Criterion) {
 
 /// `game` after `plies` random legal moves: a typical middle game, where searches are
 /// slowest.
+/// Computer players in the trick-taking games.
+fn trick_games(criterion: &mut Criterion) {
+    criterion.bench_function("spades hand bid and played by computers", |bencher| {
+        bencher.iter(|| {
+            let mut game = Spades::new(black_box(1));
+            while let Some(bid) = game.computer_bid() {
+                let _ = game.bid(bid);
+            }
+            while let Some(card) = game.computer_card() {
+                let _ = game.play(card);
+            }
+            black_box(game.phase() == Phase::HandOver)
+        });
+    });
+}
+
 fn middle_game<G: SearchGame>(mut game: G, plies: usize) -> G {
     let mut rng = StdRng::seed_from_u64(7);
     for _ in 0..plies {
@@ -273,7 +290,7 @@ fn hard_moves(criterion: &mut Criterion) {
     });
 }
 
-criterion_group!(card_benches, benchmarks);
+criterion_group!(card_benches, benchmarks, trick_games);
 criterion_group! {
     name = ai_benches;
     // Searches on Hard take up to 1.5 s, so ten samples each keep the run short.
