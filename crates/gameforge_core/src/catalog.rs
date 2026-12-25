@@ -95,6 +95,7 @@ pub enum GameId {
     ConnectFour,
     Backgammon,
     Mancala,
+    NineMensMorris,
     TicTacToe,
     DotsAndBoxes,
     Minesweeper,
@@ -204,7 +205,7 @@ const SOLO: &str = "1 player";
 const NETWORK: &str = "1 vs computer, 2 players or LAN";
 
 /// Every game, ordered by [`GameId`] discriminant.
-pub static CATALOG: [GameInfo; 39] = {
+pub static CATALOG: [GameInfo; 40] = {
     use Category::{Board, Brain, Card, LogicPuzzles, Word};
     use GameId as G;
     [
@@ -377,6 +378,14 @@ pub static CATALOG: [GameInfo; 39] = {
             &help::MANCALA,
         ),
         game(
+            G::NineMensMorris,
+            "Nine Men's Morris",
+            Board,
+            NETWORK,
+            "Form mills of three to capture pieces",
+            &help::NINE_MENS_MORRIS,
+        ),
+        game(
             G::TicTacToe,
             "Tic-Tac-Toe",
             Board,
@@ -542,7 +551,7 @@ mod tests {
     fn every_category_has_games_and_every_game_has_a_category_in_all() {
         let counts: Vec<usize> = Category::ALL.iter().map(|c| c.games().count()).collect();
 
-        assert_eq!(counts, [14, 12, 5, 5, 3]);
+        assert_eq!(counts, [14, 13, 5, 5, 3]);
         assert_eq!(counts.iter().sum::<usize>(), CATALOG.len());
     }
 
@@ -593,7 +602,7 @@ mod tests {
             .filter(|info| info.network_play())
             .map(GameInfo::id)
             .collect();
-        assert_eq!(networked.len(), 10);
+        assert_eq!(networked.len(), 11);
         assert!(GameId::Backgammon.info().network_play());
         assert!(GameId::Go.info().network_play());
     }

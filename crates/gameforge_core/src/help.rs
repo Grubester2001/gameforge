@@ -731,6 +731,42 @@ pub(crate) const CONNECT_FOUR: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const NINE_MENS_MORRIS: HelpContent = HelpContent {
+    goal: "Leave your opponent with only two pieces, or with no move to make.",
+    setup: &[
+        "The board has 24 points on three nested squares, joined by lines at the middle of \
+         each side. It starts empty, and each player holds nine pieces.",
+    ],
+    how_to_play: &[
+        "Take turns placing one piece on any empty point until both players have placed all \
+         nine.",
+        "Then take turns sliding one of your pieces along a line to an empty neighboring \
+         point.",
+        "Three of your pieces in a row along a line form a mill. Forming one lets you remove \
+         an opposing piece that is not in a mill, or any piece if all of them are.",
+        "With only three pieces left, your pieces may fly to any empty point.",
+        "A player reduced to two pieces, or with no legal move, loses. Fifty moves in a row \
+         with no piece removed, once all pieces are placed, draw the game.",
+    ],
+    controls: &[
+        "While placing, click an empty point. Later, click one of your pieces, then a dotted \
+         point to move it there.",
+        "When a move forms a mill, the pieces you may remove are ringed in red: click one.",
+        "You play White and move first. Pick Easy, Medium or Hard for a computer opponent, \
+         2 players to take turns at one computer, or LAN to play over the network.",
+        "Undo takes back your last move and the computer's reply.",
+    ],
+    scoring: &[],
+    tips: &[
+        "The midpoints of the middle square touch four points: they are the strongest \
+         places early on.",
+        "Do not fill the board in a hurry: a piece that cannot move is no help later.",
+        "A running mill, one piece that slides out and back in, removes a piece every second \
+         turn.",
+        "Block two in a row before your opponent can complete it.",
+    ],
+};
+
 pub(crate) const BACKGAMMON: HelpContent = HelpContent {
     goal: "Be first to move all 15 of your checkers home and bear them off the board.",
     setup: &[

@@ -20,6 +20,7 @@ use gameforge_core::lights_out::LightsOut;
 use gameforge_core::mancala::Mancala;
 use gameforge_core::math_sudoku::MathSudoku;
 use gameforge_core::minesweeper::{BoardConfig, Minesweeper};
+use gameforge_core::morris::Morris;
 use gameforge_core::poker::{Spot, equity, evaluate};
 use gameforge_core::reversi::Reversi;
 use gameforge_core::shogi::Shogi;
@@ -209,6 +210,18 @@ fn hard_moves(criterion: &mut Criterion) {
         "mancala",
         &middle_game(Mancala::new(), 6),
         Mancala::ai_settings,
+    );
+    bench_hard_move(
+        criterion,
+        "nine men's morris (placing)",
+        &middle_game(Morris::new(), 8),
+        Morris::ai_settings,
+    );
+    bench_hard_move(
+        criterion,
+        "nine men's morris (moving)",
+        &middle_game(Morris::new(), 24),
+        Morris::ai_settings,
     );
     bench_hard_move(
         criterion,

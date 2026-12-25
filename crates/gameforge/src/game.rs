@@ -38,6 +38,7 @@ use crate::games::mancala::MancalaGame;
 use crate::games::math_sudoku::MathSudokuGame;
 use crate::games::memory::MemoryGame;
 use crate::games::minesweeper::MinesweeperGame;
+use crate::games::morris::MorrisGame;
 use crate::games::nonogram::NonogramGame;
 use crate::games::peaks::PeaksGame;
 use crate::games::poker::{DrawPokerGame, HoldEmGame};
@@ -164,6 +165,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
             false,
         )),
         GameId::Mancala => Box::new(MancalaGame::new(random_seed(), Opponent::default())),
+        GameId::NineMensMorris => Box::new(MorrisGame::new(random_seed(), Opponent::default())),
         GameId::DotsAndBoxes => Box::new(DotsAndBoxesGame::new(
             dots_and_boxes::DEFAULT_SIZE,
             random_seed(),
@@ -230,6 +232,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::Checkers => load::<CheckersGame>(saved),
         GameId::Backgammon => load::<BackgammonGame>(saved),
         GameId::Mancala => load::<MancalaGame>(saved),
+        GameId::NineMensMorris => load::<MorrisGame>(saved),
         GameId::DotsAndBoxes => load::<DotsAndBoxesGame>(saved),
         GameId::LightsOut => load::<LightsOutGame>(saved),
         GameId::FifteenPuzzle => load::<SlidingGame>(saved),

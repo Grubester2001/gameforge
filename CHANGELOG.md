@@ -29,6 +29,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   crib in the show. The commentary explains every point. The computer keeps the four
   cards that score best on average over every starter it might see; Hint shows its pick
   for your hand.
+- Nine Men's Morris, against the computer, a second player or over the network: place
+  nine pieces each, then slide them along the lines, flying anywhere once down to three.
+  Every mill of three removes an opposing piece, and the pieces a mill may take are ringed
+  for you to choose. Hard searches seven moves ahead. Hint frames the suggested move and
+  capture.
 - Scoring for Solitaire, chosen beside Draw 1 and Draw 3. Standard awards points for
   cards sent to foundations, waste cards played and cards turned up, and charges for
   turning the waste over (100 in Draw 1, 20 in Draw 3). Vegas costs $52 a deal and pays

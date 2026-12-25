@@ -37,6 +37,7 @@ pub mod mancala;
 pub mod math_sudoku;
 pub mod memory;
 pub mod minesweeper;
+pub mod morris;
 pub mod nonogram;
 pub mod peaks;
 pub mod plan;
