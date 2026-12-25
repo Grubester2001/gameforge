@@ -7,8 +7,8 @@ use gameforge_core::checkers::{Checkers, Move, Piece, SIZE};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
-use super::Opponent;
 use super::computer::Match;
+use super::{Opponent, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -124,6 +124,10 @@ impl CheckersGame {
                 centers,
                 Stroke::new(cell * 0.08, HIGHLIGHT.gamma_multiply(0.5)),
             );
+        }
+        // A hint frames every square of the suggested move's path, jumps included.
+        for &square in self.game.hint().iter().flat_map(Move::path) {
+            paint_hint(painter, self.square_rect(layout, square));
         }
         // The latest move's piece glides along its path, hop by hop for a multiple jump.
         let gliding = self.game.motion(ui).map(|(mv, t)| {

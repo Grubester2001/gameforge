@@ -8,8 +8,8 @@ use gameforge_core::dots_and_boxes::{DotsAndBoxes, MAX_SIZE, MIN_SIZE};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
-use super::Opponent;
 use super::computer::Match;
+use super::{HINT_COLOR, Opponent};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -139,6 +139,8 @@ impl DotsAndBoxesGame {
                 LAST_LINE_COLOR
             } else if board.is_drawn(line) {
                 LINE_COLOR
+            } else if self.game.hint() == Some(line) {
+                HINT_COLOR
             } else if preview == Some(line) {
                 PLAYER_COLORS[usize::from(board.to_move())].gamma_multiply(0.6)
             } else {

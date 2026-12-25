@@ -9,7 +9,7 @@ use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
 use super::computer::Match;
-use super::{Opponent, Tween, animation_seconds};
+use super::{Opponent, Tween, animation_seconds, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -157,6 +157,12 @@ impl ConnectFourGame {
                     paint_disc(painter, center, radius, player, 1.0);
                 }
             }
+        }
+        if let Some(column) = self.game.hint() {
+            let column_rect = layout
+                .cell_rect(column, 0)
+                .union(layout.cell_rect(column, ROWS));
+            paint_hint(painter, column_rect);
         }
         if let Some(line) = self.board().winning_line()
             && !self.is_falling(now)

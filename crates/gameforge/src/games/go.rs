@@ -7,8 +7,8 @@ use gameforge_core::go::{BLACK, Go, KOMI, PASS, POINTS, SIZE, move_name};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
-use super::Opponent;
 use super::computer::Match;
+use super::{Opponent, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -139,6 +139,14 @@ impl GoGame {
                 );
             }
         }
+        if let Some(point) = self
+            .game
+            .hint()
+            .map(usize::from)
+            .filter(|&point| point < POINTS)
+        {
+            paint_hint(painter, layout.cell_rect(point % SIZE, point / SIZE));
+        }
         // The last-move dot belongs to the game as it stands, not to an earlier position.
         if let Some(point) = self
             .last_move
@@ -213,7 +221,11 @@ impl Game for GoGame {
             if ui
                 .add_enabled(
                     self.game.awaiting_human(),
-                    eframe::egui::Button::new("Pass"),
+                    eframe::egui::Button::new(if self.game.hint() == Some(PASS) {
+                        "Pass (hint)"
+                    } else {
+                        "Pass"
+                    }),
                 )
                 .clicked()
             {

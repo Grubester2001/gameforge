@@ -7,8 +7,8 @@ use gameforge_core::random_seed;
 use gameforge_core::tictactoe::{Mark, TicTacToe};
 use serde::{Deserialize, Serialize};
 
-use super::Opponent;
 use super::computer::Match;
+use super::{Opponent, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -53,6 +53,10 @@ impl TicTacToeGame {
             let y = layout.cell_rect(0, line).top();
             painter.line_segment([pos2(x, board.top()), pos2(x, board.bottom())], grid);
             painter.line_segment([pos2(board.left(), y), pos2(board.right(), y)], grid);
+        }
+
+        if let Some(square) = self.game.hint() {
+            paint_hint(painter, layout.cell_rect(square % 3, square / 3));
         }
 
         let mark_stroke = cell * 0.09;
@@ -148,6 +152,7 @@ impl Game for TicTacToeGame {
 #[cfg(test)]
 mod tests {
     use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
     use gameforge_core::ai::Difficulty;
 
     use eframe::egui::Key;
@@ -174,6 +179,29 @@ mod tests {
         harness.drop_at(pos);
         // Fixed steps: the window keeps repainting while the computer thinks.
         harness.run_steps(2);
+    }
+
+    #[test]
+    fn hint_marks_the_winning_square_until_a_move_is_made() {
+        let mut harness = harness(Opponent::Human);
+        harness.run();
+        // X holds 0 and 1, so 2 wins at once.
+        for square in [0, 3, 1, 4] {
+            click_square(&mut harness, square);
+        }
+
+        harness.get_by_label("Hint").click();
+        for _ in 0..1000 {
+            if harness.state().game.hint().is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            harness.step();
+        }
+
+        assert_eq!(harness.state().game.hint(), Some(2));
+        click_square(&mut harness, 8);
+        assert_eq!(harness.state().game.hint(), None);
     }
 
     #[test]

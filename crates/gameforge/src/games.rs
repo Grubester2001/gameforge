@@ -39,7 +39,10 @@ pub mod word_search;
 
 use std::time::Duration;
 
-use eframe::egui::{Color32, Event, Pos2, RichText, ScrollArea, Shape, Stroke, Ui};
+use eframe::egui::{
+    Color32, CornerRadius, Event, Painter, Pos2, Rect, RichText, ScrollArea, Shape, Stroke,
+    StrokeKind, Ui,
+};
 use gameforge_core::ai::Difficulty;
 use serde::{Deserialize, Serialize};
 
@@ -267,6 +270,21 @@ pub fn opponent_picker(ui: &mut Ui, current: Opponent, with_lan: bool) -> Option
         }
     });
     chosen
+}
+
+/// Color of the mark on a suggested move: Okabe-Ito bluish green, apart from the blue
+/// keyboard highlight and the red or yellow last-move marks.
+pub const HINT_COLOR: Color32 = crate::look::okabe_ito::BLUISH_GREEN;
+
+/// Frame `rect`, a square, point or pit of a board, as part of a suggested move.
+pub fn paint_hint(painter: &Painter, rect: Rect) {
+    let width = rect.width().min(rect.height()) * 0.08;
+    painter.rect_stroke(
+        rect.shrink(width),
+        CornerRadius::same(4),
+        Stroke::new(width, HINT_COLOR),
+        StrokeKind::Middle,
+    );
 }
 
 /// The moves of a game as a numbered list, two to a line (the first player's move, then

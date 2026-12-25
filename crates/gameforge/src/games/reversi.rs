@@ -8,7 +8,7 @@ use gameforge_core::reversi::{PASS, Reversi, SIZE};
 use serde::{Deserialize, Serialize};
 
 use super::computer::Match;
-use super::{Opponent, Tween, animation_seconds};
+use super::{Opponent, Tween, animation_seconds, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -148,6 +148,9 @@ impl ReversiGame {
             } else if hints & (1 << square) != 0 {
                 let hint = DISC_COLORS[usize::from(self.board().to_move())].gamma_multiply(0.45);
                 painter.circle_filled(rect.center(), cell * 0.12, hint);
+            }
+            if self.game.hint() == Some(square) {
+                paint_hint(painter, rect);
             }
             if self.last_move == Some(square) {
                 painter.circle_filled(rect.center(), cell * 0.07, LAST_MOVE_COLOR);

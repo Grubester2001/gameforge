@@ -28,6 +28,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   points by column letter and row, such as C7). Clicking a move shows the position after
   it, and Back to the game, or clicking the latest move, returns to play; no move can be
   made while looking back.
+- Hint for the nine two-player board games (Tic-Tac-Toe, Connect Four, Chess, Shogi,
+  Reversi, Checkers, Mancala, Dots and Boxes and Go): it runs the computer's Hard search
+  for the side to move and frames the suggested move in green until a move is made. Go
+  marks a suggested pass on its Pass button. Network games have no hints.
 
 ### Changed
 

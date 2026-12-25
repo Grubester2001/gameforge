@@ -12,7 +12,7 @@ use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
 use super::computer::Match;
-use super::{Opponent, convex_shape};
+use super::{Opponent, convex_shape, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -307,6 +307,7 @@ impl ChessGame {
             .squares((LIGHT_SQUARE, DARK_SQUARE));
         let flipped = self.flipped();
         let gliding = self.game.motion(ui).map(|(mv, t)| (*mv, t));
+        let hint = self.game.hint();
         for square in 0..64u8 {
             let (column, row) = cell_of(square, flipped);
             let rect = layout.cell_rect(column, row);
@@ -320,6 +321,9 @@ impl ChessGame {
             }
             if checked_king == Some(square) {
                 painter.circle_filled(rect.center(), cell * 0.48, CHECK_TINT);
+            }
+            if hint.is_some_and(|mv| mv.from == square || mv.to == square) {
+                paint_hint(painter, rect);
             }
             if let Some(piece) = position.piece(square)
                 && gliding.is_none_or(|(mv, _)| mv.to != square)

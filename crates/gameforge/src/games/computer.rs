@@ -5,8 +5,8 @@
 use std::borrow::Cow;
 use std::thread::JoinHandle;
 
-use eframe::egui::Ui;
-use gameforge_core::ai::SearchGame;
+use eframe::egui::{Button, Ui};
+use gameforge_core::ai::{Difficulty, SearchGame};
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 use serde::{Deserialize, Serialize};
@@ -102,6 +102,12 @@ pub struct Match<G: SearchGame> {
     /// Not saved: a resumed game shows the game as it stands.
     #[serde(skip)]
     review: Option<(usize, G)>,
+    /// The move the computer suggests to the person to move, once found. Not saved.
+    #[serde(skip)]
+    hint: Option<G::Move>,
+    /// The search for a hint while it runs. Not saved.
+    #[serde(skip)]
+    hint_search: Option<Thinking<G::Move>>,
 }
 
 /// Serialize a game's missing network connection as nothing, and refuse to write out a
@@ -154,6 +160,8 @@ where
             key: std::any::type_name::<G>().to_owned(),
             motion: Motion::default(),
             review: None,
+            hint: None,
+            hint_search: None,
         }
     }
 
@@ -275,11 +283,18 @@ where
             ),
             None => self.turns.push(self.played.len()),
         }
+        self.advance(mv);
+        self.start_computer();
+        true
+    }
+
+    /// Make `mv`, whoever played it, and forget any hint for the position before it.
+    fn advance(&mut self, mv: G::Move) {
         self.position = self.position.play(mv);
         self.played.push(mv);
         sound::cue(Cue::Piece);
-        self.start_computer();
-        true
+        self.hint = None;
+        self.hint_search = None;
     }
 
     fn start_computer(&mut self) {
@@ -300,6 +315,12 @@ where
     ///
     /// The move played, or `None` while it is still thinking (or not its turn).
     pub fn poll_computer(&mut self) -> Option<G::Move> {
+        if let Some(search) = self.hint_search.take() {
+            match search.try_finish() {
+                Ok(hint) => self.hint = hint,
+                Err(still_running) => self.hint_search = Some(still_running),
+            }
+        }
         if self.lan.is_some() {
             return self.poll_remote();
         }
@@ -309,9 +330,7 @@ where
         }
         match self.thinking.take()?.try_finish() {
             Ok(Some(mv)) => {
-                self.position = self.position.play(mv);
-                self.played.push(mv);
-                sound::cue(Cue::Piece);
+                self.advance(mv);
                 // Games with extra turns may hand the computer another move.
                 self.start_computer();
                 Some(mv)
@@ -343,14 +362,12 @@ where
             lan.fail_out_of_step();
             return None;
         };
-        self.position = self.position.play(mv);
-        self.played.push(mv);
-        sound::cue(Cue::Piece);
+        self.advance(mv);
         Some(mv)
     }
 
-    /// The opponent picker, and below it the network setup when playing over the network.
-    /// Call it every frame in place of [`opponent_picker`].
+    /// The opponent picker with a Hint button, and below them the network setup when
+    /// playing over the network. Call it every frame in place of [`opponent_picker`].
     ///
     /// # Returns
     ///
@@ -358,13 +375,54 @@ where
     pub fn controls(&mut self, ui: &mut Ui) -> Option<Opponent> {
         self.motion
             .update(ui, self.played.len(), self.played.last().copied());
-        let chosen = opponent_picker(ui, self.opponent, true);
+        let chosen = ui
+            .horizontal(|ui| {
+                let chosen = opponent_picker(ui, self.opponent, true);
+                ui.separator();
+                self.hint_button(ui);
+                chosen
+            })
+            .inner;
+        if self.hint_search.is_some() {
+            // Keep drawing until the hint search finishes.
+            ui.ctx().request_repaint();
+        }
         if let Some(lan) = &mut self.lan {
             lan.ui(ui);
             // Check for the other computer's messages even while nothing else happens.
             ui.ctx().request_repaint_after(lan::POLL_INTERVAL);
         }
         chosen
+    }
+
+    /// The Hint button: it starts the computer's strongest search for the person to move.
+    /// A network game has no hints, as the other player cannot see them.
+    fn hint_button(&mut self, ui: &mut Ui) {
+        let can_hint = self.lan.is_none()
+            && self.awaiting_human()
+            && self.hint.is_none()
+            && self.hint_search.is_none();
+        let label = if self.hint_search.is_some() {
+            "Thinking..."
+        } else {
+            "Hint"
+        };
+        if ui
+            .add_enabled(can_hint, Button::new(label))
+            .on_hover_text("Mark the move the computer would play here")
+            .clicked()
+        {
+            let settings = G::ai_settings(Difficulty::Hard);
+            let seed = self.rng.random();
+            self.hint_search = Some(Thinking::start(self.position.clone(), settings, seed));
+        }
+    }
+
+    /// The suggested move to mark on the board, once the Hint search has found it; `None`
+    /// while looking back at an earlier position.
+    #[must_use]
+    pub fn hint(&self) -> Option<G::Move> {
+        self.hint.filter(|_| self.review.is_none())
     }
 
     /// Hand over the network connection, to carry it into a new game with
@@ -465,6 +523,8 @@ where
             self.thinking = None;
             self.motion = Motion::default();
             self.review = None;
+            self.hint = None;
+            self.hint_search = None;
         }
     }
 
@@ -577,6 +637,17 @@ mod tests {
         assert!(!game.is_reviewing());
         assert_eq!(*game.shown(), TicTacToe::new().play(0));
         assert!(game.play_human(8));
+    }
+
+    #[test]
+    fn a_hint_is_forgotten_after_undo() {
+        let mut game = Match::new(TicTacToe::new(), Opponent::Human, 1);
+        assert!(game.play_human(0));
+        game.hint = Some(4);
+
+        game.undo();
+
+        assert_eq!(game.hint(), None);
     }
 
     #[test]

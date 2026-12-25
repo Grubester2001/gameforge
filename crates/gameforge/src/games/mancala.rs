@@ -8,8 +8,8 @@ use gameforge_core::mancala::{Mancala, PITS, Sowing};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
-use super::Opponent;
 use super::computer::Match;
+use super::{Opponent, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -140,6 +140,9 @@ impl MancalaGame {
                 outline,
                 eframe::egui::StrokeKind::Inside,
             );
+            if is_pit && player == mover && self.game.hint() == u8::try_from(offset).ok() {
+                paint_hint(painter, rect);
+            }
             Self::paint_seeds(painter, rect, seeds, cell);
             painter.text(
                 rect.center_bottom() - vec2(0.0, cell * 0.04),

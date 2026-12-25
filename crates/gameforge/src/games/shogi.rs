@@ -14,7 +14,7 @@ use gameforge_core::shogi::{GOTE, HAND_KINDS, Kind, Move, Outcome, Piece, SENTE,
 use serde::{Deserialize, Serialize};
 
 use super::computer::Match;
-use super::{Opponent, convex_shape};
+use super::{Opponent, convex_shape, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -261,18 +261,19 @@ impl ShogiGame {
             Move::Step { from, to, .. } => Some((from, to, t)),
             Move::Drop { .. } => None,
         });
+        let hint = self.game.hint();
         for square in 0..u8::try_from(SIZE * SIZE).unwrap_or(0) {
             let (column, row) = Self::square_cell(square);
             let (shown_column, shown_row) = self.shown((column, row));
             let rect = layout.cell_rect(shown_column, shown_row);
-            let moved_here = last.is_some_and(|mv| {
-                mv.to() == square || matches!(mv, Move::Step { from, .. } if from == square)
-            });
-            if moved_here {
+            if last.is_some_and(|mv| touches(mv, square)) {
                 painter.rect_filled(rect.shrink(1.0), 0.0, LAST_MOVE_TINT);
             }
             if self.selected == Some(Selection::Board(square)) {
                 painter.rect_filled(rect.shrink(1.0), 0.0, SELECTED_TINT);
+            }
+            if hint.is_some_and(|mv| touches(mv, square)) {
+                paint_hint(painter, rect);
             }
             if let Some(piece) = position.piece(square) {
                 if piece.kind == Kind::King && piece.owner == mover && position.in_check() {
@@ -360,6 +361,11 @@ impl ShogiGame {
                 if owner == mover && self.selected == Some(Selection::Hand(kind)) {
                     painter.rect_filled(rect.shrink(cell * 0.08), 2.0, SELECTED_TINT);
                 }
+                if owner == mover
+                    && matches!(self.game.hint(), Some(Move::Drop { kind: dropped, .. }) if dropped == kind)
+                {
+                    paint_hint(painter, rect);
+                }
                 let piece = Piece { owner, kind };
                 paint_piece(painter, rect.shrink(cell * 0.14), piece, self.flipped());
                 if count > 1 {
@@ -374,6 +380,11 @@ impl ShogiGame {
             }
         }
     }
+}
+
+/// Whether `mv` leaves or lands on `square`.
+fn touches(mv: Move, square: u8) -> bool {
+    mv.to() == square || matches!(mv, Move::Step { from, .. } if from == square)
 }
 
 impl Game for ShogiGame {
