@@ -337,7 +337,9 @@ mod tests {
             },
             (CardSlides::default(), None, table),
         );
-        harness.ctx.all_styles_mut(|style| style.animation_time = 0.1);
+        harness
+            .ctx
+            .all_styles_mut(|style| style.animation_time = 0.1);
         harness
     }
 
@@ -350,7 +352,10 @@ mod tests {
         let mut harness = slide_harness();
         harness.state_mut().1 = Some(card_at(10.0));
         harness.step();
-        assert!(harness.state().0.moving.is_empty(), "a card first drawn does not slide");
+        assert!(
+            harness.state().0.moving.is_empty(),
+            "a card first drawn does not slide"
+        );
 
         harness.state_mut().1 = Some(card_at(200.0));
         harness.step();
@@ -368,12 +373,18 @@ mod tests {
         harness.step();
         harness.state_mut().1 = Some(card_at(200.0));
         harness.step();
-        assert!(harness.state().0.moving.is_empty(), "a card that left is forgotten");
+        assert!(
+            harness.state().0.moving.is_empty(),
+            "a card that left is forgotten"
+        );
 
         harness.state_mut().2 = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
         harness.state_mut().1 = Some(card_at(300.0));
         harness.step();
-        assert!(harness.state().0.moving.is_empty(), "a resize moves every card at once");
+        assert!(
+            harness.state().0.moving.is_empty(),
+            "a resize moves every card at once"
+        );
     }
 
     #[test]
