@@ -24,6 +24,9 @@ roadmap" Claude document.
 - Every game plays from the keyboard: arrow keys move a blue highlight between squares,
   cards or piles, Enter or Space acts on it like a click, and F does a right-click's job
   (flag a mine, mark a square empty). Tab reaches the buttons. Each Help window lists these.
+- Game controllers work the same way: the D-pad or left stick moves the highlight, A acts
+  like Enter, X like F, B goes back like Escape, and the shoulder buttons move between
+  buttons like Tab and Shift+Tab.
 - Screen readers can read every board: each square, card, pile, peg or die says what is on
   it ("e4: white knight", "Column 3: Queen of hearts, top card"), and the one under the
   keyboard highlight is marked selected. Tricks, the poker board, seat panels, guess rows
@@ -51,8 +54,9 @@ roadmap" Claude document.
   player presses Host and reads out the address shown, the other types it and presses
   Join. The host moves first (in Backgammon the host plays White and the opening roll
   decides, with both computers rolling the same dice from a seed the host sends); Chess,
-  Shogi and Checkers turn the board around for the second player. Hosting listens on TCP port 47474 (or a free port, which
-  the address then includes) only until someone joins, and your firewall may ask first.
+  Shogi and Checkers turn the board around for the second player. Hosting listens on TCP
+  port 47474 (or a free port, which the address then includes) only until someone joins,
+  and your firewall may ask first.
 - Achievements lists eleven goals across games and when each was earned.
 - Stats keeps every game's wins, losses, draws, win rate and win streaks between sessions,
   with a reset for one game or all of them. Hand-by-hand games such as Blackjack and
@@ -64,12 +68,12 @@ roadmap" Claude document.
 
 - Rust 1.95 or newer (`rustup update stable`)
 - Windows x86-64, Linux x86-64 or Linux ARM64
-- Linux only: X11 or Wayland development libraries, and ALSA's for sound, for example on
-  Debian or Ubuntu:
+- Linux only: X11 or Wayland development libraries, ALSA's for sound and udev's for game
+  controllers, for example on Debian or Ubuntu:
 
   ```sh
   sudo apt-get install libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
-    libasound2-dev
+    libasound2-dev libudev-dev
   ```
 
 ## Build and run

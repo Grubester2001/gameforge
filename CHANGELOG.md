@@ -81,10 +81,15 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   both computers roll the same numbers; the host plays White, and the opening roll decides
   who moves first, as usual. The doubling cube setting is fixed once the two connect, and
   a guest's New game asks the host to deal one. Network games have no hints.
+- Game controllers: the D-pad or left stick moves the keyboard highlight, A acts like
+  Enter, X like F, B like Escape (back), and the shoulder buttons like Tab and Shift+Tab,
+  so every screen and board works with a controller. Controllers plugged in while the
+  app runs are picked up too.
 
 ### Changed
 
-- Building on Linux now also needs ALSA's development files (`libasound2-dev`), for sound.
+- Building on Linux now also needs ALSA's development files (`libasound2-dev`), for sound,
+  and udev's (`libudev-dev`), for game controllers.
 
 ## [1.1.0] - 2026-12-24
 

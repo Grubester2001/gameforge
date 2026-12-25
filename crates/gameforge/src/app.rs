@@ -6,6 +6,7 @@ use gameforge_core::{APP_NAME, CATALOG, Category, GameId, GameInfo};
 use crate::achievements::{self, Achievements, Progress};
 use crate::daily::{self, Daily, Day};
 use crate::game::{Game, create_game};
+use crate::gamepad::Gamepads;
 use crate::look::{BoardTheme, CardBack};
 use crate::saved_games::SavedGames;
 use crate::settings::{AppTheme, MAX_ZOOM, MIN_ZOOM, Settings, clamp_zoom};
@@ -29,6 +30,8 @@ pub struct GameForgeApp {
     speaker: Speaker,
     /// The latest achievement notice, while it shows.
     notice: Option<Notice>,
+    /// Presses from game controllers, fed in as key presses.
+    gamepads: Gamepads,
 }
 
 /// A short notice of newly earned achievements.
@@ -141,6 +144,7 @@ impl GameForgeApp {
             saved: SavedGames::load(creation_context.storage),
             speaker: Speaker::default(),
             notice: None,
+            gamepads: Gamepads::start(&creation_context.egui_ctx),
         };
         // Records saved before achievements existed earn theirs quietly.
         app.update_achievements();
@@ -240,6 +244,10 @@ impl GameForgeApp {
 }
 
 impl eframe::App for GameForgeApp {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.gamepads.feed(raw_input);
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.sync_zoom(ctx);
     }
@@ -422,11 +430,13 @@ fn game_screen(ui: &mut Ui, active: &mut ActiveGame) -> Option<Navigation> {
 }
 
 /// Keyboard controls shared by every game, listed at the end of each Help window.
-const KEYBOARD_HELP: [&str; 4] = [
+const KEYBOARD_HELP: [&str; 5] = [
     "Arrow keys show a blue highlight and move it between squares, cards or piles.",
     "Enter or Space acts on the highlighted spot, just like clicking it.",
     "F does what a right-click does, such as flagging a mine or marking a square empty.",
     "Tab moves between buttons and Enter presses them; Escape goes back.",
+    "On a game controller the D-pad or left stick moves the highlight, A acts like Enter, \
+     X like F, B goes back, and the shoulder buttons move between buttons.",
 ];
 
 /// How to play against someone on another computer, listed in the Help window of each
@@ -478,7 +488,7 @@ fn help_window(ctx: &egui::Context, info: &GameInfo, open: &mut bool) {
                 }
             }
             ui.add_space(8.0);
-            ui.heading("Keyboard");
+            ui.heading("Keyboard and controller");
             for line in KEYBOARD_HELP {
                 ui.label(format!("- {line}"));
             }

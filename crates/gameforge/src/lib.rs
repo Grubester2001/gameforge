@@ -9,6 +9,7 @@ mod card_painter;
 mod card_table;
 mod daily;
 mod game;
+mod gamepad;
 mod games;
 mod grid;
 mod keyboard;
