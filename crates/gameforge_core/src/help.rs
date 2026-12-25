@@ -1509,6 +1509,36 @@ pub(crate) const WORD_GUESS: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const ANAGRAM: HelpContent = HelpContent {
+    goal: "Find the word that uses all seven letters, and as many shorter words as you can.",
+    setup: &[
+        "Seven scrambled letters spell at least one seven-letter word and many shorter ones.",
+        "The words to find are listed by length as blanks.",
+    ],
+    how_to_play: &[
+        "Spell a word of three or more letters from the tiles; each tile is used at most \
+         once per word.",
+        "A listed word fills in its blanks. A rarer real word that is not listed still scores \
+         as a bonus word.",
+        "You win as soon as you find a seven-letter word; keep going to fill the list.",
+        "Give up shows every word and ends the puzzle.",
+    ],
+    controls: &[
+        "Type letters, or click the tiles; Backspace or Back removes the last letter.",
+        "Enter checks the word; Clear empties it; Shuffle mixes the tiles.",
+        "Hint shows one more letter of the shortest word you have not found.",
+    ],
+    scoring: &[
+        "A three-letter word scores 1 point, and each extra letter one more.",
+        "A seven-letter word scores 5 and a 5-point bonus.",
+    ],
+    tips: &[
+        "Shuffle often: a new order brings new words to mind.",
+        "Look for endings such as -S, -ED, -ER and -ING, and try adding them to words you found.",
+        "Swap two letters of a word you found to see if it makes another.",
+    ],
+};
+
 pub(crate) const WORD_SEARCH: HelpContent = HelpContent {
     goal: "Find every word from the list hidden in the letter grid.",
     setup: &["Words run across, down or diagonally, either forward or backward."],

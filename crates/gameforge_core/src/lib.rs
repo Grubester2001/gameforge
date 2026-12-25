@@ -5,6 +5,7 @@
 //! of GUI code lets the game rules be unit-tested and benchmarked on their own.
 
 pub mod ai;
+pub mod anagram;
 pub mod backgammon;
 pub mod betting;
 pub mod blackjack;
@@ -17,6 +18,7 @@ pub mod connect_four;
 pub mod crazy_eights;
 pub mod cribbage;
 mod deep_search;
+pub mod dictionary;
 pub mod dominoes;
 pub mod dots_and_boxes;
 pub mod draw_poker;

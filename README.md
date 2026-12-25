@@ -4,15 +4,15 @@ GameForge is a desktop command center for classic games. The home screen groups 
 into categories (Card, Board, Brain, Logic Puzzles and Word Games). Each game has a Help menu
 for new players.
 
-Status: 1.1.0. All 47 games in the catalog are playable: Solitaire, FreeCell, Spider
+Status: 1.1.0. All 48 games in the catalog are playable: Solitaire, FreeCell, Spider
 Solitaire, Pyramid, Three Peaks, War, Go Fish, Crazy Eights, Blackjack, Hearts, Gin Rummy,
 Cribbage, Poker (Five-Card Draw), Texas Hold 'em, Hangman, Word Search, Word Guess,
-Minesweeper, Sudoku, Math Sudoku, Killer Sudoku, Kakuro, Memory Match, Code Breaker,
-Nonograms, Slitherlink, Tic-Tac-Toe, Connect Four, Chess, Shogi, Reversi, Checkers,
-Mancala, Nine Men's Morris, Gomoku, Hex, Dominoes, Dots and Boxes, Backgammon, Five Dice,
-Sea Battle, Go (9 x 9), Lights Out, the 15 Puzzle, Number Merge, Tower of Hanoi and Tile
-Pairs. Downloads for Windows and Linux are on the GitHub Releases page. The roadmap lives
-in the "GameForge roadmap" Claude document.
+Anagram, Minesweeper, Sudoku, Math Sudoku, Killer Sudoku, Kakuro, Memory Match, Code
+Breaker, Nonograms, Slitherlink, Tic-Tac-Toe, Connect Four, Chess, Shogi, Reversi,
+Checkers, Mancala, Nine Men's Morris, Gomoku, Hex, Dominoes, Dots and Boxes, Backgammon,
+Five Dice, Sea Battle, Go (9 x 9), Lights Out, the 15 Puzzle, Number Merge, Tower of Hanoi
+and Tile Pairs. Downloads for Windows and Linux are on the GitHub Releases page. The
+roadmap lives in the "GameForge roadmap" Claude document.
 
 ## Using the launcher
 
@@ -107,6 +107,7 @@ CI runs these checks on Windows x86-64, Linux x86-64 and Linux ARM64 for every p
 | --- | --- |
 | `crates/gameforge` | The executable: window, screens, navigation, `egui_kittest` UI tests |
 | `crates/gameforge_core` | Shared engines with no GUI code: cards, boards, grids, AI |
+| `crates/gameforge_core/data/words` | Built-in English word lists for the word games |
 | `assets/` | Application icon (`icon.png` for the window, `icon.ico` embedded in the Windows `.exe`) |
 
 ## License
@@ -117,3 +118,7 @@ Licensed under either of
 - MIT license ([LICENSE-MIT](LICENSE-MIT))
 
 at your option.
+
+The word lists in `crates/gameforge_core/data/words` are derived from SCOWL, Copyright
+2000-2018 by Kevin Atkinson, and are distributed under its permission notice in
+[SCOWL-COPYRIGHT.txt](crates/gameforge_core/data/words/SCOWL-COPYRIGHT.txt).

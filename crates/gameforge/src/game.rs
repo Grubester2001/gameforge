@@ -15,6 +15,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::games::Opponent;
+use crate::games::anagram::AnagramGame;
 use crate::games::backgammon::BackgammonGame;
 use crate::games::blackjack::BlackjackGame;
 use crate::games::checkers::CheckersGame;
@@ -190,6 +191,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::TowerOfHanoi => Box::new(HanoiGame::new(Hanoi::MIN_DISKS)),
         GameId::WordSearch => Box::new(WordSearchGame::new(Size::default(), random_seed())),
         GameId::WordGuess => Box::new(WordGuessGame::new(random_seed())),
+        GameId::Anagram => Box::new(AnagramGame::new(random_seed())),
         GameId::FiveDice => Box::new(FiveDiceGame::new(random_seed())),
         GameId::SeaBattle => Box::new(SeaBattleGame::new(random_seed())),
         GameId::Go => Box::new(GoGame::new(random_seed(), Opponent::default())),
@@ -260,6 +262,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::TowerOfHanoi => load::<HanoiGame>(saved),
         GameId::WordSearch => load::<WordSearchGame>(saved),
         GameId::WordGuess => load::<WordGuessGame>(saved),
+        GameId::Anagram => load::<AnagramGame>(saved),
         GameId::FiveDice => load::<FiveDiceGame>(saved),
         GameId::SeaBattle => load::<SeaBattleGame>(saved),
         GameId::Go => load::<GoGame>(saved),

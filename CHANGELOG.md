@@ -67,6 +67,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as they grow, the newest tile is outlined, and the best score carries over to new
   games. Hint draws an arrow for the slide a short look-ahead rates best; following it
   alone reaches 2048 in most games.
+- Anagram: spell words of three or more letters from seven scrambled tiles, by typing or
+  clicking. The words to find are listed by length as blanks; finding one that uses all
+  seven letters wins, and rarer real words score as bonus words. Shuffle, a Hint that
+  shows one more letter of the shortest missing word, and Give up to see every answer.
+- A built-in English dictionary for the word games, derived from SCOWL (word lists by
+  Kevin Atkinson), with common and rarer words graded apart and slurs left out.
 - Scoring for Solitaire, chosen beside Draw 1 and Draw 3. Standard awards points for
   cards sent to foundations, waste cards played and cards turned up, and charges for
   turning the waste over (100 in Draw 1, 20 in Draw 3). Vegas costs $52 a deal and pays

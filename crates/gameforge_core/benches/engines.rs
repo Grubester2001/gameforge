@@ -6,6 +6,7 @@ use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use gameforge_core::ai::{Difficulty, SearchGame};
+use gameforge_core::anagram::Anagram;
 use gameforge_core::backgammon::{Backgammon, Board};
 use gameforge_core::cards::{Card, Deck};
 use gameforge_core::checkers::Checkers;
@@ -136,6 +137,9 @@ fn benchmarks(criterion: &mut Criterion) {
     let lights = LightsOut::new(1);
     criterion.bench_function("lights out hint", |bencher| {
         bencher.iter(|| black_box(black_box(&lights).hint()));
+    });
+    criterion.bench_function("anagram new puzzle", |bencher| {
+        bencher.iter(|| black_box(Anagram::new(black_box(1))));
     });
     let merge = NumberMerge::new(6, 1);
     criterion.bench_function("number merge 6x6 hint", |bencher| {
