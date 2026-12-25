@@ -3,12 +3,17 @@
 //! Every card is dealt face up, so the game is pure planning. A run of cards may move as one
 //! "supermove" when the empty free cells and columns could carry it one card at a time.
 
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cards::{Card, Deck, Rank};
+use crate::plan::Plan;
 
 /// Number of tableau columns.
 pub const COLUMNS: usize = 8;
@@ -71,9 +76,14 @@ pub enum MoveError {
     NothingToUndo,
 }
 
-/// Everything that changes during play, kept separate so undo can snapshot it.
+/// Most positions [`FreeCell::plan`] looks at before giving up, which bounds its time and
+/// memory.
+const PLAN_SEARCH_LIMIT: usize = 200_000;
+
+/// Everything that changes during play, kept separate so undo can snapshot it. Public
+/// only so a [`Plan`] can be followed: see [`FreeCell::table`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct Table {
+pub struct Table {
     cells: [Option<Card>; CELLS],
     /// The top card of each foundation; the cards below it are implied by the rules.
     foundations: [Option<Card>; FOUNDATIONS],
@@ -273,30 +283,133 @@ impl FreeCell {
     pub fn move_cards(&mut self, source: Source, target: Target) -> Result<(), MoveError> {
         self.check_move(source, target)?;
         self.history.push(self.table.clone());
-        let table = &mut self.table;
-        let moved: Vec<Card> = match source {
-            Source::Cell(index) => table.cells[index].take().into_iter().collect(),
-            Source::Foundation(index) => {
-                let top = table.foundations[index];
-                // The card below the top is the same suit one rank lower, or nothing for an Ace.
-                table.foundations[index] = top.and_then(|card| {
-                    Rank::ALL
-                        .iter()
-                        .position(|&rank| rank == card.rank())
-                        .and_then(|position| position.checked_sub(1))
-                        .map(|below| Card::new(Rank::ALL[below], card.suit()))
-                });
-                top.into_iter().collect()
-            }
-            Source::Column { column, index } => table.columns[column].split_off(index),
-        };
-        match target {
-            Target::Cell(index) => table.cells[index] = moved.first().copied(),
-            Target::Foundation(index) => table.foundations[index] = moved.first().copied(),
-            Target::Column(column) => table.columns[column].extend(moved),
-        }
-        table.moves += 1;
+        self.table.shift(source, target);
         Ok(())
+    }
+
+    /// The position as it stands, to follow a [`Plan`] with [`Plan::next_move`].
+    #[must_use]
+    pub const fn table(&self) -> &Table {
+        &self.table
+    }
+
+    /// A way to win from here, for hints, or `None` when the game is won or no win was
+    /// found within the search limit (a few deals cannot be won at all).
+    ///
+    /// A greedy best-first search: it always carries on from the most promising position
+    /// seen so far, judged by the cards still off the foundations, the cards buried above
+    /// a lower card of their column, and the free cells in use. Positions that differ only
+    /// in the order of their columns or free cells count as one.
+    #[must_use]
+    pub fn plan(&self) -> Option<Plan<Table, (Source, Target)>> {
+        if self.is_won() {
+            return None;
+        }
+        // Each position reached: the one it came from and the move that led to it.
+        let mut routes: Vec<(usize, (Source, Target))> = Vec::new();
+        // The positions waiting to be looked at, by index; taken out once they are.
+        let mut waiting: Vec<Option<Table>> = vec![Some(self.table.clone())];
+        let mut seen = HashSet::from([self.table.layout_hash()]);
+        // `Reverse` turns Rust's max-heap into a min-heap on the score.
+        let mut frontier = BinaryHeap::from([(Reverse(self.table.score()), 0)]);
+        while let Some((_, index)) = frontier.pop() {
+            if seen.len() > PLAN_SEARCH_LIMIT {
+                return None;
+            }
+            let Some(table) = waiting[index].take() else {
+                continue;
+            };
+            let game = Self {
+                table,
+                deal: self.deal,
+                history: Vec::new(),
+            };
+            for step in game.candidate_moves() {
+                let mut next = game.table.clone();
+                next.shift(step.0, step.1);
+                if !seen.insert(next.layout_hash()) {
+                    continue;
+                }
+                routes.push((index, step));
+                let next_index = routes.len();
+                let score = next.score();
+                if score == 0 {
+                    return Some(self.replay(&routes, next_index));
+                }
+                waiting.push(Some(next));
+                frontier.push((Reverse(score), next_index));
+            }
+        }
+        None
+    }
+
+    /// The legal moves worth trying in a search: never off a foundation, a free cell to
+    /// another cell, or a whole column into an empty one, and only the first empty free
+    /// cell or column, as the others are alike.
+    fn candidate_moves(&self) -> Vec<(Source, Target)> {
+        let table = &self.table;
+        let first_empty_cell = table.cells.iter().position(Option::is_none);
+        let first_empty_column = table.columns.iter().position(Vec::is_empty);
+        let mut sources: Vec<Source> = (0..CELLS)
+            .filter(|&cell| table.cells[cell].is_some())
+            .map(Source::Cell)
+            .collect();
+        for (column, cards) in table.columns.iter().enumerate() {
+            // Every run on top of the column, shortest first.
+            let runs = (0..cards.len())
+                .rev()
+                .take_while(|&index| index + 1 == cards.len() || is_run(&cards[index..]));
+            sources.extend(runs.map(|index| Source::Column { column, index }));
+        }
+        let targets: Vec<Target> = (0..FOUNDATIONS)
+            .map(Target::Foundation)
+            .chain(
+                (0..COLUMNS)
+                    .filter(|&column| {
+                        !table.columns[column].is_empty() || Some(column) == first_empty_column
+                    })
+                    .map(Target::Column),
+            )
+            .chain(first_empty_cell.map(Target::Cell))
+            .collect();
+        sources
+            .into_iter()
+            .flat_map(|source| targets.iter().map(move |&target| (source, target)))
+            .filter(|&(source, target)| match (source, target) {
+                (Source::Cell(_), Target::Cell(_)) => false,
+                (Source::Column { column, index: 0 }, Target::Column(to)) => {
+                    !table.columns[to].is_empty() || table.columns[column].is_empty()
+                }
+                _ => true,
+            })
+            .filter(|&(source, target)| self.can_move(source, target))
+            .collect()
+    }
+
+    /// The plan that ends at search position `end`, with each position on the way.
+    fn replay(
+        &self,
+        routes: &[(usize, (Source, Target))],
+        end: usize,
+    ) -> Plan<Table, (Source, Target)> {
+        let mut moves = Vec::new();
+        let mut index = end;
+        while index > 0 {
+            let (from, step) = routes[index - 1];
+            moves.push(step);
+            index = from;
+        }
+        moves.reverse();
+        let mut table = self.table.clone();
+        let steps = moves
+            .into_iter()
+            .map(|step| {
+                let before = table.clone();
+                table.shift(step.0, step.1);
+                (before, step)
+            })
+            .collect();
+        Plan::new(steps)
     }
 
     /// The best place to send the cards at `source` with a single click: a foundation, then a
@@ -377,6 +490,88 @@ impl FreeCell {
     }
 }
 
+impl Table {
+    /// Make a move already found legal.
+    fn shift(&mut self, source: Source, target: Target) {
+        let table = self;
+        let moved: Vec<Card> = match source {
+            Source::Cell(index) => table.cells[index].take().into_iter().collect(),
+            Source::Foundation(index) => {
+                let top = table.foundations[index];
+                // The card below the top is the same suit one rank lower, or nothing for an Ace.
+                table.foundations[index] = top.and_then(|card| {
+                    Rank::ALL
+                        .iter()
+                        .position(|&rank| rank == card.rank())
+                        .and_then(|position| position.checked_sub(1))
+                        .map(|below| Card::new(Rank::ALL[below], card.suit()))
+                });
+                top.into_iter().collect()
+            }
+            Source::Column { column, index } => table.columns[column].split_off(index),
+        };
+        match target {
+            Target::Cell(index) => table.cells[index] = moved.first().copied(),
+            Target::Foundation(index) => table.foundations[index] = moved.first().copied(),
+            Target::Column(column) => table.columns[column].extend(moved),
+        }
+        table.moves += 1;
+    }
+
+    /// How far the position looks from won, for [`FreeCell::plan`]; 0 when won. Each card
+    /// off the foundations counts, plus each card above a lower card of its column (it has
+    /// to move before that card can go home), plus each free cell in use.
+    fn score(&self) -> usize {
+        let home: usize = self
+            .foundations
+            .iter()
+            .flatten()
+            .map(|card| usize::from(card.rank().value()))
+            .sum();
+        let buried: usize = self
+            .columns
+            .iter()
+            .map(|cards| {
+                let mut lowest = u8::MAX;
+                cards
+                    .iter()
+                    .filter(|card| {
+                        let value = card.rank().value();
+                        let above_lower = value > lowest;
+                        lowest = lowest.min(value);
+                        above_lower
+                    })
+                    .count()
+            })
+            .sum();
+        let in_cells = self.cells.iter().flatten().count();
+        (52 - home) + buried + in_cells
+    }
+
+    /// A fingerprint of the position that ignores the order of the columns and of the free
+    /// cells, and the move count, so search positions alike in play count as one.
+    fn layout_hash(&self) -> u64 {
+        let hash_of = |value: &dyn Fn(&mut DefaultHasher)| {
+            let mut hasher = DefaultHasher::new();
+            value(&mut hasher);
+            hasher.finish()
+        };
+        let mut columns: Vec<u64> = self
+            .columns
+            .iter()
+            .map(|cards| hash_of(&|hasher| cards.hash(hasher)))
+            .collect();
+        columns.sort_unstable();
+        let mut cells: Vec<u64> = self
+            .cells
+            .iter()
+            .map(|cell| hash_of(&|hasher| cell.hash(hasher)))
+            .collect();
+        cells.sort_unstable();
+        hash_of(&|hasher| (&columns, &cells, &self.foundations).hash(hasher))
+    }
+}
+
 /// Whether `card` may sit on `below` in a column: one rank lower and the other color.
 fn stacks_on(card: Card, below: Card) -> bool {
     card.suit().color() != below.suit().color() && card.rank().next() == Some(below.rank())
@@ -420,6 +615,38 @@ mod tests {
             deal: 0,
             history: Vec::new(),
         }
+    }
+
+    #[test]
+    fn following_the_plan_wins_the_deal() {
+        let mut game = FreeCell::new(1);
+        let plan = game.plan().expect("deal 1 can be won");
+
+        while let Some((source, target)) = plan.next_move(game.table()) {
+            game.move_cards(source, target)
+                .expect("the plan's moves are legal");
+        }
+
+        assert!(game.is_won());
+        assert_eq!(game.plan(), None, "a won game needs no plan");
+    }
+
+    #[test]
+    fn undoing_along_the_plan_stays_on_it_but_leaving_it_does_not() {
+        let mut game = FreeCell::new(1);
+        let plan = game.plan().expect("deal 1 can be won");
+        let (source, target) = plan.next_move(game.table()).expect("a first move");
+        game.move_cards(source, target).expect("legal");
+
+        game.undo().expect("one move to undo");
+        assert_eq!(plan.next_move(game.table()), Some((source, target)));
+        let off_plan = game
+            .candidate_moves()
+            .into_iter()
+            .find(|&step| step != (source, target))
+            .expect("a deal offers more than one move");
+        game.move_cards(off_plan.0, off_plan.1).expect("legal");
+        assert_eq!(plan.next_move(game.table()), None);
     }
 
     /// A five-card run from black 9 down to black 5.

@@ -3,7 +3,6 @@
 //! runs, and opponents on another computer of the local network.
 
 use std::borrow::Cow;
-use std::thread::JoinHandle;
 
 use eframe::egui::{Button, Ui};
 use gameforge_core::ai::{Difficulty, SearchGame};
@@ -11,54 +10,34 @@ use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 use serde::{Deserialize, Serialize};
 
-use super::{Motion, Opponent, move_list, opponent_picker};
+use super::{Background, Motion, Opponent, move_list, opponent_picker};
 use crate::lan::{self, Lan, Message};
 use crate::sound::{self, Cue};
 use crate::stats::Outcome;
 
-/// A computer move being searched on its own thread.
+/// Start choosing a move in `game` for its side to move, on its own thread; the result is
+/// `None` when there is no move.
 ///
-/// Dropping it abandons the result; the thread finishes its search and exits on its own.
-#[derive(Debug)]
-pub struct Thinking<M> {
-    handle: JoinHandle<Option<M>>,
+/// # Arguments
+///
+/// * `game` - The position, moved to the search thread.
+/// * `(depth, random_chance)` - Search settings, as from a game's `ai_settings`.
+/// * `seed` - Seeds the random choices, so tests can repeat a game.
+fn think<G>(game: G, (depth, random_chance): (u32, f64), seed: u64) -> Search<G::Move>
+where
+    // `'static` means the position owns all its data, so it can move to another thread;
+    // `SearchGame` already requires `Send + Sync`.
+    G: SearchGame + 'static,
+{
+    Background::spawn(move || {
+        let mut rng = StdRng::seed_from_u64(seed);
+        game.choose_move(depth, random_chance, &mut rng)
+    })
 }
 
-impl<M: Send + 'static> Thinking<M> {
-    /// Start choosing a move in `game` for its side to move.
-    ///
-    /// # Arguments
-    ///
-    /// * `game` - The position, moved to the search thread.
-    /// * `(depth, random_chance)` - Search settings, as from a game's `ai_settings`.
-    /// * `seed` - Seeds the random choices, so tests can repeat a game.
-    pub fn start<G>(game: G, (depth, random_chance): (u32, f64), seed: u64) -> Self
-    where
-        // `'static` means the position owns all its data, so it can move to another
-        // thread; `SearchGame` already requires `Send + Sync`.
-        G: SearchGame<Move = M> + 'static,
-    {
-        let handle = std::thread::spawn(move || {
-            let mut rng = StdRng::seed_from_u64(seed);
-            game.choose_move(depth, random_chance, &mut rng)
-        });
-        Self { handle }
-    }
-
-    /// The search result if the thread is done, or the still-running search back.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Err(self)` while the search is still running, so the caller can keep it.
-    pub fn try_finish(self) -> Result<Option<M>, Self> {
-        if self.handle.is_finished() {
-            // A search that panicked counts as having no move.
-            Ok(self.handle.join().ok().flatten())
-        } else {
-            Err(self)
-        }
-    }
-}
+/// A computer move being searched on its own thread, from [`think`]. Its result is `None`
+/// when there is no move.
+type Search<M> = Background<Option<M>>;
 
 /// A game between the player and the computer, a second player at the same computer, or
 /// a second player on another computer of the network.
@@ -88,7 +67,7 @@ pub struct Match<G: SearchGame> {
     rng: StdRng,
     /// Not saved: a resumed game starts the search again (see [`Match::poll_computer`]).
     #[serde(skip)]
-    thinking: Option<Thinking<G::Move>>,
+    thinking: Option<Search<G::Move>>,
     /// The network game, when playing over the network. A network game is never saved:
     /// writing one out fails, so the launcher keeps no copy of it.
     #[serde(serialize_with = "refuse_network", skip_deserializing)]
@@ -107,7 +86,7 @@ pub struct Match<G: SearchGame> {
     hint: Option<G::Move>,
     /// The search for a hint while it runs. Not saved.
     #[serde(skip)]
-    hint_search: Option<Thinking<G::Move>>,
+    hint_search: Option<Search<G::Move>>,
 }
 
 /// Serialize a game's missing network connection as nothing, and refuse to write out a
@@ -304,7 +283,7 @@ where
         {
             let settings = G::ai_settings(difficulty);
             let seed = self.rng.random();
-            self.thinking = Some(Thinking::start(self.position.clone(), settings, seed));
+            self.thinking = Some(think(self.position.clone(), settings, seed));
         }
     }
 
@@ -317,7 +296,8 @@ where
     pub fn poll_computer(&mut self) -> Option<G::Move> {
         if let Some(search) = self.hint_search.take() {
             match search.try_finish() {
-                Ok(hint) => self.hint = hint,
+                // A search that panicked counts as having no move.
+                Ok(hint) => self.hint = hint.flatten(),
                 Err(still_running) => self.hint_search = Some(still_running),
             }
         }
@@ -328,7 +308,7 @@ where
             // A game resumed on the computer's turn has no search running yet.
             self.start_computer();
         }
-        match self.thinking.take()?.try_finish() {
+        match self.thinking.take()?.try_finish().map(Option::flatten) {
             Ok(Some(mv)) => {
                 self.advance(mv);
                 // Games with extra turns may hand the computer another move.
@@ -414,7 +394,7 @@ where
         {
             let settings = G::ai_settings(Difficulty::Hard);
             let seed = self.rng.random();
-            self.hint_search = Some(Thinking::start(self.position.clone(), settings, seed));
+            self.hint_search = Some(think(self.position.clone(), settings, seed));
         }
     }
 
@@ -552,11 +532,11 @@ mod tests {
         let game = [0, 4, 1]
             .into_iter()
             .fold(TicTacToe::new(), |game, square| game.play(square));
-        let mut thinking = Thinking::start(game, (9, 0.0), 1);
+        let mut thinking = think(game, (9, 0.0), 1);
 
         let reply = loop {
             match thinking.try_finish() {
-                Ok(reply) => break reply,
+                Ok(reply) => break reply.flatten(),
                 Err(still_running) => {
                     thinking = still_running;
                     std::thread::yield_now();

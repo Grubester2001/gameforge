@@ -37,6 +37,7 @@ pub mod war;
 pub mod word_guess;
 pub mod word_search;
 
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use eframe::egui::{
@@ -270,6 +271,41 @@ pub fn opponent_picker(ui: &mut Ui, current: Opponent, with_lan: bool) -> Option
         }
     });
     chosen
+}
+
+/// Work running on its own thread, such as a computer's search, so the window keeps
+/// drawing (and animating) meanwhile.
+///
+/// Dropping it abandons the result; the thread finishes its work and exits on its own.
+#[derive(Debug)]
+pub struct Background<T> {
+    handle: JoinHandle<T>,
+}
+
+impl<T: Send + 'static> Background<T> {
+    /// Start `work` on a new thread.
+    ///
+    /// `Send + 'static` means the closure owns everything it uses and may move to
+    /// another thread.
+    pub fn spawn(work: impl FnOnce() -> T + Send + 'static) -> Self {
+        Self {
+            handle: std::thread::spawn(work),
+        }
+    }
+
+    /// The result once the work is done (`None` if it panicked), or the still-running
+    /// work back.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err(self)` while the work is still running, so the caller can keep it.
+    pub fn try_finish(self) -> Result<Option<T>, Self> {
+        if self.handle.is_finished() {
+            Ok(self.handle.join().ok())
+        } else {
+            Err(self)
+        }
+    }
 }
 
 /// Color of the mark on a suggested move: Okabe-Ito bluish green, apart from the blue

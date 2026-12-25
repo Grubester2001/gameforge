@@ -61,6 +61,15 @@ pub enum Target {
     Tableau(usize),
 }
 
+/// A suggested next step, from [`Klondike::hint`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hint {
+    /// Move the card or run at the source onto the target.
+    Move(Source, Target),
+    /// Turn over the stock (or, when it is empty, the waste back into it).
+    Draw,
+}
+
 /// Why a move was refused. The game state is unchanged after any error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum MoveError {
@@ -297,6 +306,50 @@ impl Klondike {
             .find(|&target| self.can_move(source, target))
     }
 
+    /// A good next step, or `None` when nothing helps (or the game is won). In order of
+    /// preference: a card to a foundation, since it never has to come back; a run that
+    /// uncovers a face-down card; the waste card onto the tableau; and drawing, when some
+    /// card in the stock or waste fits somewhere.
+    #[must_use]
+    pub fn hint(&self) -> Option<Hint> {
+        if self.is_won() {
+            return None;
+        }
+        let table = &self.table;
+        let foundations = (0..FOUNDATIONS).map(Target::Foundation);
+        let columns = (0..COLUMNS).map(Target::Tableau);
+        let column_tops = (0..COLUMNS).filter_map(|column| {
+            let index = table.tableau[column].cards.len().checked_sub(1)?;
+            Some(Source::Tableau { column, index })
+        });
+        let to_foundation = std::iter::once(Source::Waste)
+            .chain(column_tops)
+            .flat_map(|source| foundations.clone().map(move |target| (source, target)));
+        let uncovering = (0..COLUMNS)
+            .filter(|&column| table.tableau[column].face_down > 0)
+            .map(|column| Source::Tableau {
+                column,
+                index: table.tableau[column].face_down,
+            })
+            .flat_map(|source| columns.clone().map(move |target| (source, target)));
+        let from_waste = columns.clone().map(|target| (Source::Waste, target));
+        if let Some((source, target)) = to_foundation
+            .chain(uncovering)
+            .chain(from_waste)
+            .find(|&(source, target)| self.can_move(source, target))
+        {
+            return Some(Hint::Move(source, target));
+        }
+        let targets = foundations.chain(columns);
+        let worth_drawing = table.stock.iter().chain(&table.waste).any(|card| {
+            // `from_ref` views one card as a one-card slice, without copying it.
+            targets
+                .clone()
+                .any(|target| self.accepts(target, std::slice::from_ref(card)))
+        });
+        worth_drawing.then_some(Hint::Draw)
+    }
+
     /// Whether the game can finish itself: every card is face up and the stock and waste are
     /// empty, so only foundation moves remain.
     #[must_use]
@@ -424,6 +477,46 @@ mod tests {
             .chain(table.tableau.iter().flat_map(|column| &column.cards))
             .copied()
             .collect()
+    }
+
+    #[test]
+    fn hint_prefers_a_foundation_move_then_uncovering_a_card() {
+        let mut table = empty_table();
+        table.tableau[0] = Column {
+            cards: vec![card(Rank::Two, Suit::Clubs), card(Rank::Nine, Suit::Hearts)],
+            face_down: 1,
+        };
+        table.tableau[1] = face_up(&[card(Rank::Ten, Suit::Spades)]);
+        table.waste = vec![card(Rank::Ace, Suit::Diamonds)];
+        let mut game = with_table(table);
+
+        assert_eq!(
+            game.hint(),
+            Some(Hint::Move(Source::Waste, Target::Foundation(0)))
+        );
+        game.table.waste.clear();
+        assert_eq!(
+            game.hint(),
+            Some(Hint::Move(
+                Source::Tableau {
+                    column: 0,
+                    index: 1
+                },
+                Target::Tableau(1)
+            ))
+        );
+    }
+
+    #[test]
+    fn hint_draws_only_when_a_hidden_card_fits_somewhere() {
+        let mut table = empty_table();
+        table.tableau[0] = face_up(&[card(Rank::Five, Suit::Clubs)]);
+        table.stock = vec![card(Rank::Four, Suit::Hearts)];
+        let mut game = with_table(table);
+
+        assert_eq!(game.hint(), Some(Hint::Draw));
+        game.table.stock = vec![card(Rank::Four, Suit::Spades)];
+        assert_eq!(game.hint(), None);
     }
 
     #[test]

@@ -4,8 +4,9 @@ use std::borrow::Cow;
 
 use eframe::egui::{self, DragValue, Pos2, Rect, Sense, Ui, Vec2};
 use gameforge_core::freecell::{
-    CELLS, COLUMNS, FOUNDATIONS, FreeCell, MAX_DEAL, MoveError, Source, Target,
+    CELLS, COLUMNS, FOUNDATIONS, FreeCell, MAX_DEAL, MoveError, Source, Table, Target,
 };
+use gameforge_core::plan::Plan;
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
@@ -14,7 +15,7 @@ use crate::card_table::{
     AUTO_COMPLETE_INTERVAL, CardSlides, Drag, TableGrid, column_spots, fan_column, paint_solved,
 };
 use crate::game::Game;
-use crate::games::Pacer;
+use crate::games::{Background, HintRequest, Pacer, paint_hint};
 use crate::keyboard::{KeyCursor, Press};
 use crate::sound::{self, Cue, on_ok};
 use crate::stats::Outcome;
@@ -92,6 +93,62 @@ impl TableLayout {
     }
 }
 
+/// A way to win, as a plan of moves.
+type WinPlan = Plan<Table, (Source, Target)>;
+
+/// Hints, read from a way to win that is worked out on a background thread (it can take
+/// a moment) and kept while the player follows it. Not saved.
+#[derive(Debug, Default)]
+struct Hints {
+    request: HintRequest,
+    plan: Option<WinPlan>,
+    planning: Option<Background<Option<WinPlan>>>,
+    /// The last search found no way to win from where it started.
+    no_win: bool,
+}
+
+impl Hints {
+    /// The Hint button: it starts a search when the current plan does not cover `game`.
+    fn button(&mut self, ui: &mut Ui, game: &FreeCell) {
+        let moves = usize::try_from(game.moves()).unwrap_or(usize::MAX);
+        let enabled = !game.is_won() && self.planning.is_none();
+        if self.request.button(ui, enabled, moves) && self.next_move(game).is_none() {
+            let game = game.clone();
+            self.no_win = false;
+            self.planning = Some(Background::spawn(move || game.plan()));
+        }
+    }
+
+    /// Take the search result once it is ready; keep the window drawing until then.
+    fn poll(&mut self, ui: &Ui) {
+        let Some(planning) = self.planning.take() else {
+            return;
+        };
+        match planning.try_finish() {
+            Ok(plan) => {
+                // A search that panicked counts as finding nothing.
+                self.plan = plan.flatten();
+                self.no_win = self.plan.is_none();
+            }
+            Err(still_running) => {
+                self.planning = Some(still_running);
+                ui.ctx().request_repaint();
+            }
+        }
+    }
+
+    /// The plan's move from where `game` stands.
+    fn next_move(&self, game: &FreeCell) -> Option<(Source, Target)> {
+        self.plan.as_ref()?.next_move(game.table())
+    }
+
+    /// Whether the player asked for a hint since the last move.
+    fn asked(&self, game: &FreeCell) -> bool {
+        self.request
+            .showing(usize::try_from(game.moves()).unwrap_or(usize::MAX))
+    }
+}
+
 /// The FreeCell game as hosted by the launcher.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct FreeCellGame {
@@ -109,6 +166,8 @@ pub struct FreeCellGame {
     /// Cards sliding to where they were moved. Not saved.
     #[serde(skip)]
     slides: CardSlides,
+    #[serde(skip)]
+    hints: Hints,
 }
 
 impl FreeCellGame {
@@ -124,6 +183,7 @@ impl FreeCellGame {
             auto_complete: Pacer::default(),
             layout: None,
             slides: CardSlides::default(),
+            hints: Hints::default(),
         }
     }
 
@@ -152,8 +212,41 @@ impl FreeCellGame {
             {
                 *self = Self::new(self.chosen_deal);
             }
+            ui.separator();
+            self.hints.button(ui, &self.game);
         });
         ui.separator();
+    }
+
+    /// Frame the cards of the hinted move and where they go.
+    fn paint_hint(&self, ui: &Ui, layout: &TableLayout) {
+        let Some((source, target)) = self
+            .hints
+            .next_move(&self.game)
+            .filter(|_| self.hints.asked(&self.game))
+        else {
+            return;
+        };
+        let moving = match source {
+            Source::Cell(index) => Some(layout.cells[index]),
+            Source::Foundation(index) => Some(layout.foundations[index]),
+            Source::Column { column, index } => layout
+                .column_cards(&self.game, column)
+                .get(index..)
+                .and_then(|run| Some(run.first()?.union(*run.last()?))),
+        };
+        let landing = match target {
+            Target::Cell(index) => layout.cells[index],
+            Target::Foundation(index) => layout.foundations[index],
+            Target::Column(column) => layout
+                .column_cards(&self.game, column)
+                .last()
+                .copied()
+                .unwrap_or(layout.columns[column]),
+        };
+        for rect in moving.into_iter().chain([landing]) {
+            paint_hint(ui.painter(), rect);
+        }
     }
 
     /// The spots the keyboard cursor visits: free cells, foundations and every card.
@@ -286,14 +379,22 @@ impl Game for FreeCellGame {
     fn status(&self) -> Cow<'_, str> {
         let deal = self.game.deal();
         let moves = self.game.moves();
+        let asked = self.hints.asked(&self.game);
         Cow::Owned(match (self.game.is_won(), self.refusal) {
             (true, _) => format!("Deal #{deal} solved in {moves} moves"),
             (false, Some(refusal)) => format!("Deal #{deal}: {refusal}"),
+            (false, None) if asked && self.hints.planning.is_some() => {
+                format!("Deal #{deal}: looking for a way to win...")
+            }
+            (false, None) if asked && self.hints.no_win => {
+                format!("Deal #{deal}: no way to win was found from here")
+            }
             (false, None) => format!("Deal #{deal}    Moves: {moves}"),
         })
     }
 
     fn ui(&mut self, ui: &mut Ui) {
+        self.hints.poll(ui);
         self.controls(ui);
         let area = ui.available_rect_before_wrap();
         let layout = TableLayout::new(area);
@@ -310,6 +411,7 @@ impl Game for FreeCellGame {
             sound::cue(Cue::Card);
         }
         self.paint(ui, &layout, pointer);
+        self.paint_hint(ui, &layout);
         self.cursor.paint(ui, &targets, layout.card.x * 0.7);
         self.layout = Some(layout);
     }
@@ -318,6 +420,7 @@ impl Game for FreeCellGame {
 #[cfg(test)]
 mod tests {
     use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
 
     use super::*;
 
@@ -400,6 +503,35 @@ mod tests {
         assert!((1..=MAX_DEAL).contains(&game.game.deal()));
         assert_eq!(game.chosen_deal, game.game.deal());
         assert!(!game.can_undo());
+    }
+
+    #[test]
+    fn hint_searches_in_the_background_then_frames_a_move() {
+        let mut harness = harness(FreeCellGame::new(1));
+        harness.run();
+
+        harness.get_by_label("Hint").click();
+        // Fixed steps: the window keeps repainting while the search runs.
+        harness.run_steps(2);
+        for _ in 0..5000 {
+            if harness.state().hints.planning.is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            harness.step();
+        }
+
+        let state = harness.state();
+        assert!(state.hints.asked(&state.game));
+        let (source, target) = state.hints.next_move(&state.game).expect("deal 1 is won");
+        harness.state_mut().try_move(source, target);
+        harness.run();
+        let state = harness.state();
+        assert!(!state.hints.asked(&state.game), "hidden after the move");
+        assert!(
+            state.hints.next_move(&state.game).is_some(),
+            "the plan goes on"
+        );
     }
 
     #[test]

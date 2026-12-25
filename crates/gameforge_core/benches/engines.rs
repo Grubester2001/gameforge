@@ -12,6 +12,7 @@ use gameforge_core::checkers::Checkers;
 use gameforge_core::chess::{Chess, Position};
 use gameforge_core::connect_four::ConnectFour;
 use gameforge_core::dots_and_boxes::{DotsAndBoxes, MAX_SIZE};
+use gameforge_core::freecell::FreeCell;
 use gameforge_core::go::Go;
 use gameforge_core::hanoi::Hanoi;
 use gameforge_core::lights_out::LightsOut;
@@ -110,6 +111,10 @@ fn benchmarks(criterion: &mut Criterion) {
     let sliding = SlidingPuzzle::new(5, 1);
     criterion.bench_function("sliding puzzle 5x5 solving plan", |bencher| {
         bencher.iter(|| black_box(black_box(&sliding).plan()));
+    });
+    let freecell = FreeCell::new(1);
+    criterion.bench_function("freecell deal 1 winning plan", |bencher| {
+        bencher.iter(|| black_box(black_box(&freecell).plan()));
     });
     let lights = LightsOut::new(1);
     criterion.bench_function("lights out hint", |bencher| {

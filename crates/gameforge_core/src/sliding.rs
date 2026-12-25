@@ -9,6 +9,8 @@ use rand::rngs::StdRng;
 use rand::seq::IndexedRandom;
 use serde::{Deserialize, Serialize};
 
+use crate::plan::Plan;
+
 /// A direction a tile can slide, as seen on screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Direction {
@@ -180,7 +182,7 @@ impl SlidingPuzzle {
     /// fewest slides that put its tile in place while every earlier one ends in place too.
     /// Not the shortest solution overall, but found in moments even on the 5x5 board.
     #[must_use]
-    pub fn plan(&self) -> Option<SolvePlan> {
+    pub fn plan(&self) -> Option<Plan<Vec<u8>, usize>> {
         if self.is_solved() {
             return None;
         }
@@ -188,18 +190,15 @@ impl SlidingPuzzle {
             history: Vec::new(),
             ..self.clone()
         };
-        let mut slides = Vec::new();
+        let mut steps = Vec::new();
         let order = solving_order(self.size);
         for stage in 0..order.len() {
             for position in puzzle.stage_slides(&order[..=stage])? {
+                steps.push((puzzle.tiles.clone(), position));
                 puzzle.swap_with_gap(position);
-                slides.push(position);
             }
         }
-        Some(SolvePlan {
-            start: self.tiles.clone(),
-            slides,
-        })
+        Some(Plan::new(steps))
     }
 
     /// The fewest slides (each the position of the tile slid) that bring the tile of every
@@ -281,37 +280,6 @@ fn route_to(best: &HashMap<u128, (usize, u128)>, end: u128, start: u128) -> Vec<
     }
     slides.reverse();
     slides
-}
-
-/// A worked-out solution from [`SlidingPuzzle::plan`]: the board it starts from and the
-/// slides that solve it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SolvePlan {
-    start: Vec<u8>,
-    slides: Vec<usize>,
-}
-
-impl SolvePlan {
-    /// The plan's next slide for `puzzle` (the position of the tile to slide), when the
-    /// puzzle stands at a step of the plan; `None` once it has left the plan, so a new
-    /// plan is needed.
-    ///
-    /// The stages of a plan can pass the same board twice; the slide after its last
-    /// visit is the one given, which skips the detour and always moves the plan on.
-    #[must_use]
-    pub fn next_slide(&self, puzzle: &SlidingPuzzle) -> Option<usize> {
-        let mut tiles = self.start.clone();
-        let mut gap = tiles.iter().position(|&tile| tile == 0)?;
-        let mut next = None;
-        for &position in &self.slides {
-            if tiles == puzzle.tiles {
-                next = Some(position);
-            }
-            tiles.swap(gap, position);
-            gap = position;
-        }
-        next
-    }
 }
 
 /// Positions orthogonally next to `cell` on a `size` x `size` board.
@@ -409,7 +377,7 @@ mod tests {
                 let mut puzzle = SlidingPuzzle::new(size, seed);
                 let plan = puzzle.plan().expect("a shuffle has a plan");
 
-                while let Some(position) = plan.next_slide(&puzzle) {
+                while let Some(position) = plan.next_move(puzzle.tiles()) {
                     assert!(puzzle.slide(position), "size {size} seed {seed}: bad slide");
                 }
 
@@ -425,7 +393,7 @@ mod tests {
 
         let plan = puzzle.plan().expect("unsolved");
 
-        assert_eq!(plan.next_slide(&puzzle), Some(8));
+        assert_eq!(plan.next_move(puzzle.tiles()), Some(8));
     }
 
     #[test]
@@ -434,12 +402,12 @@ mod tests {
         let plan = puzzle.plan().expect("unsolved");
         let off_plan = puzzle
             .gap_neighbors()
-            .find(|&position| Some(position) != plan.next_slide(&puzzle))
+            .find(|&position| Some(position) != plan.next_move(puzzle.tiles()))
             .expect("the gap has two or more neighbours");
 
         puzzle.slide(off_plan);
 
-        assert_eq!(plan.next_slide(&puzzle), None);
+        assert_eq!(plan.next_move(puzzle.tiles()), None);
     }
 
     #[test]

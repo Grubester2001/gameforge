@@ -35,6 +35,7 @@ pub mod math_sudoku;
 pub mod memory;
 pub mod minesweeper;
 pub mod nonogram;
+pub mod plan;
 pub mod poker;
 pub mod poker_table;
 pub mod reversi;

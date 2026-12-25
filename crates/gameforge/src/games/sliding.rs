@@ -3,8 +3,9 @@
 use std::borrow::Cow;
 
 use eframe::egui::{Align2, CornerRadius, FontId, Key, Sense, Stroke, StrokeKind, Ui};
+use gameforge_core::plan::Plan;
 use gameforge_core::random_seed;
-use gameforge_core::sliding::{Direction, SlidingPuzzle, SolvePlan};
+use gameforge_core::sliding::{Direction, SlidingPuzzle};
 use serde::{Deserialize, Serialize};
 
 use super::{HintRequest, paint_hint};
@@ -22,7 +23,7 @@ pub struct SlidingGame {
     hint: HintRequest,
     /// The solution hints come from, kept while the player follows it. Not saved.
     #[serde(skip)]
-    plan: Option<SolvePlan>,
+    plan: Option<Plan<Vec<u8>, usize>>,
     layout: Option<GridLayout>,
 }
 
@@ -49,7 +50,7 @@ impl SlidingGame {
         self.plan
             .as_ref()
             .filter(|_| self.hint.showing(self.moves()))?
-            .next_slide(&self.puzzle)
+            .next_move(self.puzzle.tiles())
     }
 
     fn handle_keys(&mut self, ui: &Ui) {
@@ -108,7 +109,7 @@ impl Game for SlidingGame {
             let off_plan = self
                 .plan
                 .as_ref()
-                .is_none_or(|plan| plan.next_slide(&self.puzzle).is_none());
+                .is_none_or(|plan| plan.next_move(self.puzzle.tiles()).is_none());
             if self.hint.button(ui, !self.puzzle.is_solved(), moves) && off_plan {
                 // Planning takes a few milliseconds, so it runs only when asked.
                 self.plan = self.puzzle.plan();

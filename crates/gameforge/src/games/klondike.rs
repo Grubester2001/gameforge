@@ -3,7 +3,9 @@
 use std::borrow::Cow;
 
 use eframe::egui::{self, Pos2, Rect, Sense, Ui, Vec2, vec2};
-use gameforge_core::klondike::{COLUMNS, Column, DrawMode, FOUNDATIONS, Klondike, Source, Target};
+use gameforge_core::klondike::{
+    COLUMNS, Column, DrawMode, FOUNDATIONS, Hint, Klondike, Source, Target,
+};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
@@ -12,7 +14,7 @@ use crate::card_table::{
     AUTO_COMPLETE_INTERVAL, CardSlides, Drag, TableGrid, column_spots, fan_column, paint_solved,
 };
 use crate::game::Game;
-use crate::games::Pacer;
+use crate::games::{HintRequest, Pacer, paint_hint};
 use crate::keyboard::{KeyCursor, Press};
 use crate::sound::{self, Cue, on_ok};
 use crate::stats::Outcome;
@@ -130,6 +132,8 @@ pub struct KlondikeGame {
     /// Cards sliding to where they were moved. Not saved.
     #[serde(skip)]
     slides: CardSlides,
+    #[serde(skip)]
+    hint: HintRequest,
 }
 
 impl KlondikeGame {
@@ -144,6 +148,7 @@ impl KlondikeGame {
             auto_complete: Pacer::default(),
             layout: None,
             slides: CardSlides::default(),
+            hint: HintRequest::default(),
         }
     }
 
@@ -191,6 +196,12 @@ impl KlondikeGame {
                 let _ = on_ok(self.game.move_cards(source, target), Cue::Card);
             }
         }
+    }
+
+    /// Moves so far, as a count for [`HintRequest`].
+    fn moves(&self) -> usize {
+        // A `u32` always fits in `usize` on the 32- and 64-bit targets the app supports.
+        usize::try_from(self.game.moves()).unwrap_or(usize::MAX)
     }
 
     fn auto_complete(&mut self, ui: &Ui) {
@@ -271,6 +282,31 @@ impl KlondikeGame {
     }
 }
 
+/// Where the hint frames go: the cards to move and the pile they go to, or the stock.
+fn hint_rects(layout: &TableLayout, game: &Klondike, hint: Hint) -> Vec<Rect> {
+    match hint {
+        Hint::Draw => vec![layout.stock],
+        Hint::Move(source, target) => {
+            let moving = match source {
+                Source::Tableau { column, index } => layout
+                    .column_cards(column, &game.tableau()[column])
+                    .get(index..)
+                    .and_then(|run| Some(run.first()?.union(*run.last()?))),
+                Source::Waste | Source::Foundation(_) => source_rect(layout, game, source),
+            };
+            let landing = match target {
+                Target::Foundation(index) => layout.foundations[index],
+                Target::Tableau(column) => layout
+                    .column_cards(column, &game.tableau()[column])
+                    .last()
+                    .copied()
+                    .unwrap_or(layout.columns[column]),
+            };
+            moving.into_iter().chain([landing]).collect()
+        }
+    }
+}
+
 /// The rectangle of the bottom card that `source` would pick up.
 fn source_rect(layout: &TableLayout, game: &Klondike, source: Source) -> Option<Rect> {
     match source {
@@ -325,6 +361,9 @@ impl Game for KlondikeGame {
                     self.redeal(mode);
                 }
             }
+            ui.separator();
+            let moves = self.moves();
+            self.hint.button(ui, !self.game.is_won(), moves);
         });
         ui.separator();
 
@@ -337,6 +376,11 @@ impl Game for KlondikeGame {
         self.handle_input(&response, &layout, pointer, press);
         self.auto_complete(ui);
         self.paint(ui, &layout, pointer);
+        if let Some(hint) = self.game.hint().filter(|_| self.hint.showing(self.moves())) {
+            for rect in hint_rects(&layout, &self.game, hint) {
+                paint_hint(ui.painter(), rect);
+            }
+        }
         self.cursor.paint(ui, &targets, layout.card.x * 0.7);
         self.layout = Some(layout);
     }
@@ -345,6 +389,7 @@ impl Game for KlondikeGame {
 #[cfg(test)]
 mod tests {
     use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
 
     use super::*;
 
@@ -390,6 +435,25 @@ mod tests {
 
         assert_eq!(rects.len(), 7);
         assert!(rects.iter().all(|rect| rect.bottom() <= 400.0 + 0.01));
+    }
+
+    #[test]
+    fn hint_frames_its_cards_until_the_next_move() {
+        let mut harness = harness(KlondikeGame::new(1, DrawMode::One));
+        harness.run();
+
+        harness.get_by_label("Hint").click();
+        harness.run();
+
+        assert!(harness.state().hint.showing(0));
+        let game = &harness.state().game;
+        let hint = game.hint().expect("a fresh deal has a next step");
+        // A move frames its cards and their destination; a draw frames the stock.
+        let frames = if hint == Hint::Draw { 1 } else { 2 };
+        assert_eq!(hint_rects(&layout(&harness), game, hint).len(), frames);
+        harness.state_mut().game.draw().expect("the stock is full");
+        harness.run();
+        assert!(!harness.state().hint.showing(harness.state().moves()));
     }
 
     #[test]
