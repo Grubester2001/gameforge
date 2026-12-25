@@ -63,6 +63,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   trick, cover a partner's Nil, and duck when they bid Nil themselves; Hint shows their
   choice of bid or card for you.
 
+### Changed
+
+- The computer now waits half a second before answering a move in the two-player board
+  games and Backgammon, so your own move is seen landing before the reply.
+
 ## [1.2.0] - 2026-12-25
 
 New: fourteen more games (Pyramid, Three Peaks, Gin Rummy, Cribbage, Nine Men's Morris,

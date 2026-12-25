@@ -263,6 +263,11 @@ impl Pacer {
     }
 }
 
+/// Seconds the computer waits before replying to a move in the two-player board games,
+/// so the person sees their own move land before the answer comes. Tests run with no
+/// wait, so they stay quick; a test of the wait sets one itself.
+pub const REPLY_SECONDS: f64 = if cfg!(test) { 0.0 } else { 0.5 };
+
 /// Who the player faces in a two-player game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Opponent {

@@ -16,7 +16,7 @@ use rand::rngs::StdRng;
 use serde::{Deserialize, Serialize};
 
 use super::computer::refuse_network;
-use super::{Opponent, opponent_picker, paint_hint};
+use super::{Opponent, Pacer, REPLY_SECONDS, opponent_picker, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -212,6 +212,10 @@ pub struct BackgammonGame {
     selected: Option<Spot>,
     /// The computer's last turn: its dice and play, for the status line.
     computer_turn: Option<([u8; 2], Play)>,
+    /// Spaces the computer's turn out from the person's last action. Games saved before
+    /// it existed load with a fresh one.
+    #[serde(default)]
+    pacer: Pacer,
     /// Points won by each side over the games played in this session.
     score: [u32; 2],
     layout: Option<GridLayout>,
@@ -238,6 +242,7 @@ impl BackgammonGame {
             rng,
             selected: None,
             computer_turn: None,
+            pacer: Pacer::default(),
             score: [0; 2],
             layout: None,
             hint: None,
@@ -405,8 +410,8 @@ impl BackgammonGame {
         true
     }
 
-    /// Make `action` for the person here, if it is theirs to make: tell the other computer
-    /// in a network game, then let the computer reply in a game against it.
+    /// Make `action` for the person here, if it is theirs to make, and tell the other
+    /// computer in a network game. The computer replies from [`Game::ui`], after a pause.
     fn act(&mut self, action: Action) {
         if !self.may_act() {
             return;
@@ -423,7 +428,6 @@ impl BackgammonGame {
             });
             network.ply += 1;
         }
-        self.run_computer_and_score();
     }
 
     /// The name of the game in a network greeting: both computers must play the same
@@ -948,7 +952,10 @@ impl Game for BackgammonGame {
             ui.ctx().request_repaint_after(lan::POLL_INTERVAL);
         }
         self.poll_network();
-        if self.computer_acts() {
+        if !self.computer_acts() {
+            // The pause before the computer's turn starts once the person is done.
+            self.pacer.hold(ui);
+        } else if self.pacer.ready(ui, REPLY_SECONDS) {
             self.run_computer_and_score();
         }
         self.action_bar(ui);

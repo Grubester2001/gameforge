@@ -3,6 +3,7 @@
 //! runs, and opponents on another computer of the local network.
 
 use std::borrow::Cow;
+use std::time::{Duration, Instant};
 
 use eframe::egui::{Button, Ui};
 use gameforge_core::ai::{Difficulty, SearchGame};
@@ -10,7 +11,7 @@ use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 use serde::{Deserialize, Serialize};
 
-use super::{Background, Motion, Opponent, move_list, opponent_picker};
+use super::{Background, Motion, Opponent, REPLY_SECONDS, move_list, opponent_picker};
 use crate::lan::{self, Lan, Message};
 use crate::sound::{self, Cue};
 use crate::stats::Outcome;
@@ -68,6 +69,13 @@ pub struct Match<G: SearchGame> {
     /// Not saved: a resumed game starts the search again (see [`Match::poll_computer`]).
     #[serde(skip)]
     thinking: Option<Search<G::Move>>,
+    /// The earliest moment the computer's move may be played, so it never answers the
+    /// instant a move lands. Not saved, like the search.
+    #[serde(skip)]
+    reply_due: Option<Instant>,
+    /// How long the computer waits before playing: [`REPLY_SECONDS`]. Not saved.
+    #[serde(skip, default = "reply_delay")]
+    reply_delay: Duration,
     /// The network game, when playing over the network. A network game is never saved:
     /// writing one out fails, so the launcher keeps no copy of it.
     #[serde(serialize_with = "refuse_network", skip_deserializing)]
@@ -108,6 +116,11 @@ pub(super) fn refuse_network<T, S: serde::Serializer>(
 // `for<'a>`: whatever the borrow, the notation may live as long as both arguments.
 pub type Notation<G> = for<'a> fn(&'a G, &'a [<G as SearchGame>::Move]) -> Cow<'a, [String]>;
 
+/// The computer's usual wait before playing, from [`REPLY_SECONDS`].
+fn reply_delay() -> Duration {
+    Duration::from_secs_f64(REPLY_SECONDS)
+}
+
 /// The side the computer plays; the player always has side 0 and moves first.
 const COMPUTER_SIDE: u8 = 1;
 
@@ -134,6 +147,8 @@ where
             opponent,
             rng: StdRng::seed_from_u64(seed),
             thinking: None,
+            reply_due: None,
+            reply_delay: reply_delay(),
             lan: (opponent == Opponent::Lan).then(Lan::default),
             // `type_name` is the same on both computers when they run the same version.
             key: std::any::type_name::<G>().to_owned(),
@@ -288,6 +303,7 @@ where
             let settings = G::ai_settings(difficulty);
             let seed = self.rng.random();
             self.thinking = Some(think(self.position.clone(), settings, seed));
+            self.reply_due = Some(Instant::now() + self.reply_delay);
         }
     }
 
@@ -311,6 +327,11 @@ where
         if self.thinking.is_none() {
             // A game resumed on the computer's turn has no search running yet.
             self.start_computer();
+        }
+        if self.reply_due.is_some_and(|due| Instant::now() < due) {
+            // The search may be done, but the move waits its turn; the game keeps
+            // repainting while the computer is thinking.
+            return None;
         }
         match self.thinking.take()?.try_finish().map(Option::flatten) {
             Ok(Some(mv)) => {
@@ -586,6 +607,24 @@ mod tests {
         game.undo();
         assert_eq!(*game.position(), TicTacToe::new());
         assert!(!game.can_undo());
+    }
+
+    #[test]
+    fn the_computer_waits_before_replying() {
+        let mut game = Match::new(TicTacToe::new(), Opponent::Computer(Difficulty::Easy), 1);
+        let delay = Duration::from_millis(150);
+        game.reply_delay = delay;
+        let moved = Instant::now();
+
+        assert!(game.play_human(4));
+        wait_for_reply(&mut game);
+
+        assert!(
+            moved.elapsed() >= delay,
+            "replied after {:?}",
+            moved.elapsed()
+        );
+        assert_eq!(reply_delay(), Duration::ZERO, "tests run without the wait");
     }
 
     #[test]
