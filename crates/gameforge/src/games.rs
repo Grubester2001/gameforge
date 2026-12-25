@@ -12,6 +12,7 @@ pub mod dots_and_boxes;
 pub mod entry_board;
 pub mod five_dice;
 pub mod freecell;
+pub mod gin;
 pub mod go;
 pub mod go_fish;
 pub mod hangman;

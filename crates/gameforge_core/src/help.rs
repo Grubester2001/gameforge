@@ -423,6 +423,48 @@ pub(crate) const HEARTS: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const GIN_RUMMY: HelpContent = HelpContent {
+    goal: "Be first to 100 points by forming melds and catching the computer with deadwood.",
+    setup: &[
+        "Each player gets 10 cards. One card starts the discard pile and the rest form the \
+         stock.",
+        "The players take turns to go first, hand by hand.",
+    ],
+    how_to_play: &[
+        "On your turn, draw the top card of the stock or take the top card of the discard \
+         pile, then discard one card. A card just taken from the pile cannot go straight \
+         back.",
+        "Melds are sets of three or four cards of one rank and runs of three or more cards \
+         in a row in one suit, Ace low (Queen-King-Ace is not a run).",
+        "Cards in no meld are deadwood: Aces count 1, number cards their number and Jacks, \
+         Queens and Kings 10.",
+        "With 10 or less deadwood after your discard you may knock: the hands are shown and \
+         the other player lays deadwood off on your melds, extending your runs and sets.",
+        "If the stock runs down to two cards with no knock, the hand is drawn.",
+    ],
+    controls: &[
+        "Click the stock to draw, or the discard pile to take its card.",
+        "Then click a card in your hand to discard it. Your hand is grouped into melds, and \
+         raised cards are deadwood.",
+        "To knock, press Knock, then click the card to discard; the cards you can knock with \
+         are raised. Press Knock again to change your mind.",
+        "Next hand deals again once a hand is over.",
+    ],
+    scoring: &[
+        "A knock scores the difference between the two players' deadwood.",
+        "If the other player's deadwood is not higher than the knocker's, that is an \
+         undercut: they score the difference plus 25.",
+        "Knocking with no deadwood is gin: 25 points plus all the other player's deadwood, \
+         and nothing may be laid off.",
+        "The first player to reach 100 points wins the game. Stats count each hand.",
+    ],
+    tips: &[
+        "Keep low cards: they cost little if you are caught.",
+        "Watch what the computer takes from the pile and avoid discarding cards it can use.",
+        "Knocking early with a little deadwood often beats waiting for gin.",
+    ],
+};
+
 pub(crate) const BLACKJACK: HelpContent = HelpContent {
     goal: "Beat the dealer by finishing closer to 21 without going over.",
     setup: &[

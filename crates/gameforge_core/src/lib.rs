@@ -21,6 +21,7 @@ pub mod draw_poker;
 pub mod entry;
 pub mod five_dice;
 pub mod freecell;
+pub mod gin;
 pub mod go;
 pub mod go_fish;
 mod guessing;

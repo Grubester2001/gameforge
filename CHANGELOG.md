@@ -18,6 +18,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   card when nothing plays. Each play scores the length of the run it extends. Covered
   cards stay face down until freed, and the Hint starts the longest run the face-up cards
   allow, so it never peeks.
+- Gin Rummy against the computer: draw from the stock or take the discard, form sets and
+  runs, and knock with 10 or less deadwood, or go gin with none. The defender lays off on
+  the knocker's melds; undercuts and gin earn 25 extra, and the game runs to 100. Your
+  hand is grouped into melds with the deadwood raised. The computer takes a discard only
+  when it lowers its deadwood and avoids discarding cards it has seen you collect; Hint
+  shows its choice for your hand. Stats count each hand.
 - Scoring for Solitaire, chosen beside Draw 1 and Draw 3. Standard awards points for
   cards sent to foundations, waste cards played and cards turned up, and charges for
   turning the waste over (100 in Draw 1, 20 in Draw 3). Vegas costs $52 a deal and pays
