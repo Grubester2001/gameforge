@@ -196,7 +196,6 @@ const fn game(
 }
 
 const SOLO: &str = "1 player";
-const VERSUS: &str = "1 vs computer, or 2 players";
 /// Two-player games that can also be played between two computers on the local network.
 const NETWORK: &str = "1 vs computer, 2 players or LAN";
 
@@ -329,7 +328,7 @@ pub static CATALOG: [GameInfo; 35] = {
             G::Backgammon,
             "Backgammon",
             Board,
-            VERSUS,
+            NETWORK,
             "Race your checkers home with the dice",
             &help::BACKGAMMON,
         ),
@@ -552,14 +551,14 @@ mod tests {
     }
 
     #[test]
-    fn the_board_games_but_backgammon_play_over_the_network() {
+    fn every_two_player_board_game_plays_over_the_network() {
         let networked: Vec<GameId> = CATALOG
             .iter()
             .filter(|info| info.network_play())
             .map(GameInfo::id)
             .collect();
-        assert_eq!(networked.len(), 9);
-        assert!(!GameId::Backgammon.info().network_play());
+        assert_eq!(networked.len(), 10);
+        assert!(GameId::Backgammon.info().network_play());
         assert!(GameId::Go.info().network_play());
     }
 }

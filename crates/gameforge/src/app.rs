@@ -436,10 +436,11 @@ const NETWORK_HELP: [&str; 5] = [
      GameForge.",
     "One player presses Host and reads out the address shown; the other types it after \
      \"or join at\" and presses Join.",
-    "The host moves first. For the other player, Chess, Shogi and Checkers boards turn \
-     around so their own pieces are at the bottom.",
+    "The host moves first; in Backgammon the host plays White and the opening roll \
+     decides. For the other player, Chess, Shogi and Checkers boards turn around so their \
+     own pieces are at the bottom.",
     "New game on either computer starts a new game on both. There is no Undo over the \
-     network.",
+     network, except taking back a Backgammon step before pressing Done.",
     "Hosting may make your firewall ask whether GameForge may accept connections: allow \
      it on private networks only.",
 ];
