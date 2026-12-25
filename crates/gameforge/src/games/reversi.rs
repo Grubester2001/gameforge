@@ -27,7 +27,7 @@ const LAST_MOVE_COLOR: Color32 = Color32::from_rgb(229, 57, 53);
 const FLIP_SECONDS: f64 = 0.3;
 
 /// The discs the last move captured, turning over.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Flip {
     /// Bit `square` is set for each captured disc.
     squares: u64,
@@ -48,7 +48,9 @@ pub struct ReversiGame {
     cursor: KeyCursor,
     game: Match<Reversi>,
     last_move: Option<u8>,
-    /// Discs captured by the last move, while they turn over.
+    /// Discs captured by the last move, while they turn over. Not saved: a resumed game
+    /// shows its discs at rest.
+    #[serde(skip)]
     flip: Option<Flip>,
     /// How long a disc takes to turn over: zero with animations turned off.
     flip_seconds: f64,

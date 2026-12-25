@@ -11,7 +11,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Save and resume: leaving an unfinished game, or closing the app, saves it, and opening
   that game again picks up where it was left, timer and undo history included. Each game
   keeps one saved game; daily challenges and network games are not saved, and a resumed
-  game deals and rolls from fresh random numbers.
+  game deals and rolls from fresh random numbers. Timers that pace computer turns, and
+  animations under way, start afresh, since the app's clock restarts each session.
 - Sound effects, made in code: a knock for each piece or tile placed, a snap for each card
   played, and a chime, falling notes or level notes for a win, loss or draw. Settings has a
   switch to turn them off; with no sound device the game plays on silently.

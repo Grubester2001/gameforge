@@ -86,7 +86,10 @@ pub fn animation_seconds(ui: &Ui, seconds: f64) -> f64 {
 }
 
 /// A short animation that started at a moment of UI time (`ui.input(|i| i.time)`).
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+///
+/// Never saved with a game: UI time starts from zero each time the app opens, so a saved
+/// start time would mean nothing in the next session.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tween {
     started: f64,
     seconds: f64,
@@ -120,7 +123,9 @@ impl Tween {
 /// person can follow them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct Pacer {
-    /// When the last action ran, in seconds of UI time.
+    /// When the last action ran, in seconds of UI time. Not saved: UI time starts from
+    /// zero each time the app opens, so a resumed game paces from the start of the session.
+    #[serde(skip)]
     last: f64,
 }
 
@@ -216,4 +221,20 @@ pub fn convex_shape(mut points: Vec<Pos2>, fill: Color32, stroke: Stroke) -> Sha
         points.reverse();
     }
     Shape::convex_polygon(points, fill, stroke)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_pacer_forgets_the_old_sessions_clock() {
+        let pacer = Pacer { last: 900.0 };
+
+        let saved = ron::to_string(&pacer).expect("a pacer saves");
+        let resumed: Pacer = ron::from_str(&saved).expect("and loads back");
+
+        // Kept, 900 s would hold off the next action until the new session reached it.
+        assert_eq!(resumed, Pacer::default());
+    }
 }

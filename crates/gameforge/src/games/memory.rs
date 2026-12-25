@@ -43,7 +43,9 @@ pub struct MemoryGame {
     cursor: KeyCursor,
     game: MemoryMatch,
     stopwatch: Stopwatch,
-    /// `ui.input().time` when the showing mismatch was turned over.
+    /// `ui.input().time` when the showing mismatch was turned over. Not saved, being UI
+    /// time; a resumed game shows a waiting mismatch afresh.
+    #[serde(skip)]
     mismatch_at: Option<f64>,
     layout: Option<GridLayout>,
 }
@@ -195,6 +197,10 @@ impl Game for MemoryGame {
     fn ui(&mut self, ui: &mut Ui) {
         self.pickers(ui);
         let now = ui.input(|input| input.time);
+        if self.game.has_mismatch() {
+            // Only a resumed game has a mismatch showing with no time it was shown at.
+            self.mismatch_at.get_or_insert(now);
+        }
         self.expire_mismatch(now);
         if self.mismatch_at.is_some() {
             ui.ctx()
@@ -287,6 +293,29 @@ mod tests {
         assert!(state.game.has_mismatch());
         assert_eq!(state.game.current_player(), 1);
         assert!(state.status().contains("Player 2 to play"));
+    }
+
+    #[test]
+    fn a_resumed_mismatch_still_turns_back() {
+        let mut game = MemoryGame::new(BoardSize::Small, 1, 6);
+        let (first, second) = mismatched_pair(&game);
+        game.game.flip(first);
+        game.game.flip(second);
+        game.mismatch_at = Some(500.0);
+        let saved = ron::to_string(&game).expect("the game saves");
+        let resumed: MemoryGame = ron::from_str(&saved).expect("and loads back");
+        assert_eq!(
+            resumed.mismatch_at, None,
+            "the old session's time is not kept"
+        );
+
+        let mut harness = Harness::new_ui_state(|ui, game: &mut MemoryGame| game.ui(ui), resumed);
+        // One frame: the harness clock moves on a large step each frame.
+        harness.step();
+        assert!(harness.state().game.has_mismatch(), "shown afresh");
+        harness.state_mut().expire_mismatch(MISMATCH_SECONDS + 1.0);
+
+        assert!(!harness.state().game.has_mismatch());
     }
 
     #[test]

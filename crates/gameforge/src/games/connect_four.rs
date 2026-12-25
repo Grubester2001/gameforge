@@ -41,7 +41,7 @@ fn paint_disc(painter: &Painter, center: Pos2, radius: f32, player: u8, opacity:
 }
 
 /// The most recent disc, drawn falling into place.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Falling {
     column: usize,
     row: usize,
@@ -54,6 +54,8 @@ pub struct ConnectFourGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,
     game: Match<ConnectFour>,
+    /// Not saved: a resumed game shows its discs at rest.
+    #[serde(skip)]
     falling: Option<Falling>,
     /// How long a disc takes to fall: zero with animations turned off.
     fall_seconds: f64,
