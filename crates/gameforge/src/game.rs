@@ -39,6 +39,7 @@ use crate::games::hex::HexGame;
 use crate::games::kakuro::KakuroGame;
 use crate::games::killer::KillerGame;
 use crate::games::klondike::KlondikeGame;
+use crate::games::letter_grid::LetterGridGame;
 use crate::games::lights_out::LightsOutGame;
 use crate::games::mancala::MancalaGame;
 use crate::games::math_sudoku::MathSudokuGame;
@@ -192,6 +193,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::WordSearch => Box::new(WordSearchGame::new(Size::default(), random_seed())),
         GameId::WordGuess => Box::new(WordGuessGame::new(random_seed())),
         GameId::Anagram => Box::new(AnagramGame::new(random_seed())),
+        GameId::LetterGrid => Box::new(LetterGridGame::new(4, random_seed())),
         GameId::FiveDice => Box::new(FiveDiceGame::new(random_seed())),
         GameId::SeaBattle => Box::new(SeaBattleGame::new(random_seed())),
         GameId::Go => Box::new(GoGame::new(random_seed(), Opponent::default())),
@@ -263,6 +265,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::WordSearch => load::<WordSearchGame>(saved),
         GameId::WordGuess => load::<WordGuessGame>(saved),
         GameId::Anagram => load::<AnagramGame>(saved),
+        GameId::LetterGrid => load::<LetterGridGame>(saved),
         GameId::FiveDice => load::<FiveDiceGame>(saved),
         GameId::SeaBattle => load::<SeaBattleGame>(saved),
         GameId::Go => load::<GoGame>(saved),

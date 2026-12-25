@@ -5,77 +5,19 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::{IndexedRandom, SliceRandom};
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 
 use crate::dictionary::{self, Commonness};
+pub use crate::word_hunt::{Found, GuessError, MIN_WORD, WordHunt};
+use crate::word_hunt::{LetterCounts, fits, letter_counts, normalize};
 
 /// Letters in a puzzle.
 pub const LETTERS: usize = 7;
-
-/// Shortest word that counts.
-pub const MIN_WORD: usize = 3;
 
 /// Extra points for a word that uses every letter.
 const FULL_BONUS: u32 = 5;
 
 /// Shuffles tried before settling: letters such as "eeeeeee" may have no other order.
 const SHUFFLE_TRIES: usize = 20;
-
-/// Why a guess was refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub enum GuessError {
-    /// The puzzle was given up, so no more words count.
-    #[error("the answers have been shown")]
-    Revealed,
-    /// The word is shorter than three letters.
-    #[error("words need at least three letters")]
-    TooShort,
-    /// The word needs a letter the puzzle lacks, or more copies of one than it has.
-    #[error("that word needs letters you do not have")]
-    WrongLetters,
-    /// The word is not in the dictionary.
-    #[error("not in the word list")]
-    NotAWord,
-    /// The word was already found.
-    #[error("already found")]
-    AlreadyFound,
-}
-
-/// A word the player found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Found {
-    /// One of the puzzle's listed words, scoring `points`.
-    Answer {
-        /// Points the word scored.
-        points: u32,
-    },
-    /// A rarer real word that is not listed, scoring `points` as a bonus.
-    Bonus {
-        /// Points the word scored.
-        points: u32,
-    },
-}
-
-/// How many of each letter a to z a word holds.
-type LetterCounts = [u8; 26];
-
-/// The letter counts of `word`, or `None` if it holds anything but lowercase a to z.
-fn letter_counts(word: &[u8]) -> Option<LetterCounts> {
-    let mut counts = [0u8; 26];
-    for &byte in word {
-        let slot = counts.get_mut(usize::from(byte.wrapping_sub(b'a')))?;
-        *slot += 1;
-    }
-    Some(counts)
-}
-
-/// Whether a word with `needed` letters can be spelled from `available`.
-fn fits(needed: &LetterCounts, available: &LetterCounts) -> bool {
-    needed
-        .iter()
-        .zip(available)
-        .all(|(need, have)| need <= have)
-}
 
 /// Points for a found word: one for three letters, one more per extra letter, and a bonus
 /// for using all seven.
@@ -97,15 +39,10 @@ pub struct Anagram {
     letters: [u8; LETTERS],
     /// How many of each letter the tiles hold, which no shuffle changes.
     counts: LetterCounts,
-    /// Every common word the letters spell, shortest first, then alphabetical.
-    answers: Vec<String>,
-    /// For each answer, whether it has been found.
-    found: Vec<bool>,
+    /// Every common word the letters spell, and what has been found.
+    hunt: WordHunt,
     /// For each answer, how many of its letters a hint has shown.
     shown: Vec<u8>,
-    /// Rarer words found, in the order found.
-    bonus: Vec<String>,
-    score: u32,
     hints: u32,
     revealed: bool,
     #[serde(skip, default = "crate::fresh_rng")]
@@ -122,7 +59,7 @@ impl Anagram {
     ///
     /// let puzzle = Anagram::new(1);
     /// assert_eq!(puzzle.letters().len(), 7);
-    /// assert!(puzzle.answers().iter().any(|word| word.len() == 7));
+    /// assert!(puzzle.hunt().answers().iter().any(|word| word.len() == 7));
     /// ```
     ///
     /// # Panics
@@ -152,11 +89,8 @@ impl Anagram {
         let mut puzzle = Self {
             letters,
             counts: available,
-            found: vec![false; answers.len()],
             shown: vec![0; answers.len()],
-            answers,
-            bonus: Vec::new(),
-            score: 0,
+            hunt: WordHunt::new(answers),
             hints: 0,
             revealed: false,
             rng,
@@ -181,7 +115,8 @@ impl Anagram {
 
     /// The answers of `length` letters, with their indices.
     fn answers_of_length(&self, length: usize) -> impl Iterator<Item = (usize, &str)> {
-        self.answers
+        self.hunt
+            .answers()
             .iter()
             .enumerate()
             .filter(move |(_, word)| word.len() == length)
@@ -195,41 +130,16 @@ impl Anagram {
     /// A [`GuessError`] saying why the word does not count.
     pub fn guess(&mut self, word: &str) -> Result<Found, GuessError> {
         if self.revealed {
-            return Err(GuessError::Revealed);
+            return Err(GuessError::Over);
         }
-        let word = word.trim().to_ascii_lowercase();
-        if word.len() < MIN_WORD {
-            return Err(GuessError::TooShort);
-        }
+        let word = normalize(word)?;
         let fits_letters =
             letter_counts(word.as_bytes()).is_some_and(|needed| fits(&needed, &self.counts));
         if !fits_letters {
-            return Err(GuessError::WrongLetters);
+            return Err(GuessError::Unplayable);
         }
         let points = points(word.len());
-        if let Ok(index) = self.search(&word) {
-            if self.found[index] {
-                return Err(GuessError::AlreadyFound);
-            }
-            self.found[index] = true;
-            self.score += points;
-            return Ok(Found::Answer { points });
-        }
-        if self.bonus.contains(&word) {
-            return Err(GuessError::AlreadyFound);
-        }
-        if dictionary::lookup(&word).is_none() {
-            return Err(GuessError::NotAWord);
-        }
-        self.bonus.push(word);
-        self.score += points;
-        Ok(Found::Bonus { points })
-    }
-
-    /// Where `word` is among the answers, which are sorted by length, then alphabetically.
-    fn search(&self, word: &str) -> Result<usize, usize> {
-        self.answers
-            .binary_search_by(|answer| (answer.len(), answer.as_str()).cmp(&(word.len(), word)))
+        self.hunt.claim(word, points)
     }
 
     /// Show one more letter of the shortest answer not yet found or fully shown. A hint
@@ -242,8 +152,9 @@ impl Anagram {
         if self.revealed {
             return None;
         }
-        let index = (0..self.answers.len()).find(|&index| {
-            !self.found[index] && usize::from(self.shown[index]) < self.answers[index].len()
+        let answers = self.hunt.answers();
+        let index = (0..answers.len()).find(|&index| {
+            !self.hunt.is_found(index) && usize::from(self.shown[index]) < answers[index].len()
         })?;
         self.shown[index] += 1;
         self.hints += 1;
@@ -262,58 +173,28 @@ impl Anagram {
             .map(|letter| char::from(letter.to_ascii_uppercase()))
     }
 
-    /// Every listed answer, shortest first, then alphabetical, in lowercase.
+    /// The words to find, what has been found, and the score.
     #[must_use]
-    pub fn answers(&self) -> &[String] {
-        &self.answers
-    }
-
-    /// Whether answer `index` was found.
-    #[must_use]
-    pub fn is_found(&self, index: usize) -> bool {
-        self.found[index]
+    pub const fn hunt(&self) -> &WordHunt {
+        &self.hunt
     }
 
     /// How many leading letters of answer `index` the player may see: all of a found word
     /// or of every word once revealed, else as many as hints have shown.
     #[must_use]
     pub fn visible_letters(&self, index: usize) -> usize {
-        if self.found[index] || self.revealed {
-            self.answers[index].len()
+        if self.hunt.is_found(index) || self.revealed {
+            self.hunt.answers()[index].len()
         } else {
             usize::from(self.shown[index])
         }
-    }
-
-    /// Rarer words found, in the order found.
-    #[must_use]
-    pub fn bonus(&self) -> &[String] {
-        &self.bonus
-    }
-
-    /// Answers found so far.
-    #[must_use]
-    pub fn found_count(&self) -> usize {
-        self.found.iter().filter(|&&found| found).count()
     }
 
     /// Whether a word using every letter has been found.
     #[must_use]
     pub fn found_full_word(&self) -> bool {
         self.answers_of_length(LETTERS)
-            .any(|(index, _)| self.found[index])
-    }
-
-    /// Whether every answer has been found.
-    #[must_use]
-    pub fn found_all(&self) -> bool {
-        self.found.iter().all(|&found| found)
-    }
-
-    /// Points scored.
-    #[must_use]
-    pub const fn score(&self) -> u32 {
-        self.score
+            .any(|(index, _)| self.hunt.is_found(index))
     }
 
     /// Hints taken.
@@ -343,16 +224,23 @@ mod tests {
 
         assert!(
             puzzle
+                .hunt()
                 .answers()
                 .is_sorted_by_key(|word| (word.len(), word.clone()))
         );
         for word in ["ant", "pears", "parents", "entraps"] {
             assert!(
-                puzzle.answers().iter().any(|answer| answer == word),
+                puzzle.hunt().answers().iter().any(|answer| answer == word),
                 "{word}"
             );
         }
-        assert!(!puzzle.answers().iter().any(|answer| answer == "peep"));
+        assert!(
+            !puzzle
+                .hunt()
+                .answers()
+                .iter()
+                .any(|answer| answer == "peep")
+        );
     }
 
     #[test]
@@ -380,8 +268,8 @@ mod tests {
         assert_eq!(puzzle.guess("PARENTS"), Ok(Found::Answer { points: 10 }));
 
         assert!(puzzle.found_full_word());
-        assert_eq!(puzzle.score(), 14);
-        assert_eq!(puzzle.found_count(), 3);
+        assert_eq!(puzzle.hunt().score(), 14);
+        assert_eq!(puzzle.hunt().found_count(), 3);
     }
 
     #[test]
@@ -390,11 +278,11 @@ mod tests {
         puzzle.guess("ant").expect("a listed word");
 
         assert_eq!(puzzle.guess("an"), Err(GuessError::TooShort));
-        assert_eq!(puzzle.guess("apple"), Err(GuessError::WrongLetters));
-        assert_eq!(puzzle.guess("ant's"), Err(GuessError::WrongLetters));
+        assert_eq!(puzzle.guess("apple"), Err(GuessError::Unplayable));
+        assert_eq!(puzzle.guess("ant's"), Err(GuessError::Unplayable));
         assert_eq!(puzzle.guess("rtsp"), Err(GuessError::NotAWord));
         assert_eq!(puzzle.guess("ANT"), Err(GuessError::AlreadyFound));
-        assert_eq!(puzzle.score(), 1);
+        assert_eq!(puzzle.hunt().score(), 1);
     }
 
     #[test]
@@ -410,14 +298,14 @@ mod tests {
 
         assert!(matches!(puzzle.guess(rare), Ok(Found::Bonus { .. })));
         assert_eq!(puzzle.guess(rare), Err(GuessError::AlreadyFound));
-        assert_eq!(puzzle.bonus(), [rare]);
-        assert_eq!(puzzle.found_count(), 0);
+        assert_eq!(puzzle.hunt().bonus(), [rare]);
+        assert_eq!(puzzle.hunt().found_count(), 0);
     }
 
     #[test]
     fn hints_show_letters_of_the_shortest_unfound_word() {
         let mut puzzle = puzzle("parents");
-        let first = puzzle.answers()[0].clone();
+        let first = puzzle.hunt().answers()[0].clone();
         puzzle.guess(&first).expect("an answer");
 
         let index = puzzle.hint().expect("a hint");
@@ -426,7 +314,7 @@ mod tests {
         assert_eq!(index, 1);
         assert_eq!(puzzle.visible_letters(1), 2);
         assert_eq!(puzzle.visible_letters(2), 0);
-        assert_eq!((puzzle.hints(), puzzle.is_found(1)), (2, false));
+        assert_eq!((puzzle.hints(), puzzle.hunt().is_found(1)), (2, false));
     }
 
     #[test]
@@ -435,8 +323,8 @@ mod tests {
 
         puzzle.reveal();
 
-        assert_eq!(puzzle.visible_letters(5), puzzle.answers()[5].len());
-        assert_eq!(puzzle.guess("ant"), Err(GuessError::Revealed));
+        assert_eq!(puzzle.visible_letters(5), puzzle.hunt().answers()[5].len());
+        assert_eq!(puzzle.guess("ant"), Err(GuessError::Over));
         assert_eq!(puzzle.hint(), None);
     }
 
@@ -444,7 +332,10 @@ mod tests {
     fn every_seed_gives_a_full_puzzle() {
         for seed in 0..20 {
             let puzzle = Anagram::new(seed);
-            assert!((15..=60).contains(&puzzle.answers().len()), "seed {seed}");
+            assert!(
+                (15..=60).contains(&puzzle.hunt().answers().len()),
+                "seed {seed}"
+            );
             assert!(puzzle.answers_of_length(LETTERS).next().is_some());
         }
     }

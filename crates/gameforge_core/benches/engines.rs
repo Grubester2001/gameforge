@@ -19,6 +19,7 @@ use gameforge_core::go::Go;
 use gameforge_core::gomoku::Gomoku;
 use gameforge_core::hanoi::Hanoi;
 use gameforge_core::hex::Hex;
+use gameforge_core::letter_grid::LetterGrid;
 use gameforge_core::lights_out::LightsOut;
 use gameforge_core::mancala::Mancala;
 use gameforge_core::math_sudoku::MathSudoku;
@@ -140,6 +141,9 @@ fn benchmarks(criterion: &mut Criterion) {
     });
     criterion.bench_function("anagram new puzzle", |bencher| {
         bencher.iter(|| black_box(Anagram::new(black_box(1))));
+    });
+    criterion.bench_function("letter grid new 5x5 board", |bencher| {
+        bencher.iter(|| black_box(LetterGrid::new(5, black_box(1))));
     });
     let merge = NumberMerge::new(6, 1);
     criterion.bench_function("number merge 6x6 hint", |bencher| {

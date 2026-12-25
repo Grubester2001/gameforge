@@ -26,6 +26,7 @@ pub mod hex;
 pub mod kakuro;
 pub mod killer;
 pub mod klondike;
+pub mod letter_grid;
 pub mod lights_out;
 pub mod mancala;
 pub mod math_sudoku;
@@ -48,6 +49,7 @@ pub mod tictactoe;
 pub mod tile_pairs;
 pub mod war;
 pub mod word_guess;
+pub mod word_list;
 pub mod word_search;
 
 use std::thread::JoinHandle;

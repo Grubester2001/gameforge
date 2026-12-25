@@ -1539,6 +1539,39 @@ pub(crate) const ANAGRAM: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const LETTER_GRID: HelpContent = HelpContent {
+    goal: "Find enough words in the grid to reach the points goal before the clock runs out.",
+    setup: &[
+        "A 4x4 or 5x5 grid of letter tiles and a three-minute clock. The Q tile is always Qu.",
+        "The goal is a share of the points every listed word is worth, from 10 to 40.",
+    ],
+    how_to_play: &[
+        "Spell a word of three or more letters by chaining tiles that touch, across, down or \
+         diagonally. Each tile is used at most once per word.",
+        "Listed words fill in on the right. A rarer real word that is not listed still scores \
+         as a bonus word.",
+        "Reach the goal to win; keep going for a higher score until the clock runs out.",
+        "The clock pauses while the window is in the background.",
+    ],
+    controls: &[
+        "Type a word and press Enter; its tiles light up while you type if the grid holds it.",
+        "Or press on a tile and drag through the others; let go to try the word. Drag back \
+         onto the previous tile to take a letter off.",
+        "Hint marks the first two tiles of a word you have not found; End round shows every \
+         word.",
+        "Pick 4x4 or 5x5 above the grid for a new board of that size.",
+    ],
+    scoring: &[
+        "Three- and four-letter words score 1, five letters 2, six letters 3, seven letters \
+         5, and eight or more 11.",
+    ],
+    tips: &[
+        "Scan for common endings such as -ED, -ER, -ING and -S near the words you find.",
+        "Once you find a word, try its plural or other forms using nearby tiles.",
+        "Longer words are worth far more: look for them once the short ones dry up.",
+    ],
+};
+
 pub(crate) const WORD_SEARCH: HelpContent = HelpContent {
     goal: "Find every word from the list hidden in the letter grid.",
     setup: &["Words run across, down or diagonally, either forward or backward."],

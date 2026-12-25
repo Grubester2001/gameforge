@@ -71,6 +71,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   clicking. The words to find are listed by length as blanks; finding one that uses all
   seven letters wins, and rarer real words score as bonus words. Shuffle, a Hint that
   shows one more letter of the shortest missing word, and Give up to see every answer.
+- Letter Grid in 4x4 and 5x5: trace words through neighboring tiles, across, down or
+  diagonally, by dragging or typing, before a three-minute clock runs out (it pauses while
+  the window is in the background). Reach a points goal to win; longer words score far
+  more, rarer words count as bonus words, and the end of the round shows every word.
+  Hint marks the first two tiles of a word not yet found.
 - A built-in English dictionary for the word games, derived from SCOWL (word lists by
   Kevin Atkinson), with common and rarer words graded apart and slurs left out.
 - Scoring for Solitaire, chosen beside Draw 1 and Draw 3. Standard awards points for

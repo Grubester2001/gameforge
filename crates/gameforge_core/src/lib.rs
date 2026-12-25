@@ -39,6 +39,7 @@ pub mod holdem;
 pub mod kakuro;
 pub mod killer;
 pub mod klondike;
+pub mod letter_grid;
 pub mod lights_out;
 pub mod mancala;
 pub mod math_sudoku;
@@ -64,6 +65,7 @@ pub mod tictactoe;
 pub mod tile_pairs;
 pub mod war;
 pub mod word_guess;
+pub mod word_hunt;
 pub mod word_search;
 
 // `pub use` re-exports these so callers write `gameforge_core::GameId`
