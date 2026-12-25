@@ -26,6 +26,7 @@ use crate::games::crazy_eights::CrazyEightsGame;
 use crate::games::cribbage::CribbageGame;
 use crate::games::dominoes::DominoesGame;
 use crate::games::dots_and_boxes::{self, DotsAndBoxesGame};
+use crate::games::euchre::EuchreGame;
 use crate::games::five_dice::FiveDiceGame;
 use crate::games::freecell::FreeCellGame;
 use crate::games::gin::GinGame;
@@ -155,6 +156,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::Blackjack => Box::new(BlackjackGame::new(random_seed())),
         GameId::Hearts => Box::new(HeartsGame::new(random_seed())),
         GameId::Spades => Box::new(SpadesGame::new(random_seed())),
+        GameId::Euchre => Box::new(EuchreGame::new(random_seed())),
         GameId::Hangman => Box::new(HangmanGame::new(random_seed())),
         GameId::FiveCardDraw => Box::new(DrawPokerGame::new(random_seed(), 2)),
         GameId::TexasHoldem => Box::new(HoldEmGame::new(random_seed(), 4)),
@@ -236,6 +238,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::Blackjack => load::<BlackjackGame>(saved),
         GameId::Hearts => load::<HeartsGame>(saved),
         GameId::Spades => load::<SpadesGame>(saved),
+        GameId::Euchre => load::<EuchreGame>(saved),
         GameId::Hangman => load::<HangmanGame>(saved),
         GameId::FiveCardDraw => load::<DrawPokerGame>(saved),
         GameId::TexasHoldem => load::<HoldEmGame>(saved),

@@ -51,6 +51,17 @@ impl Suit {
             Self::Spades => "spades",
         }
     }
+
+    /// Plural name with a capital letter, for buttons, such as "Hearts".
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Clubs => "Clubs",
+            Self::Diamonds => "Diamonds",
+            Self::Hearts => "Hearts",
+            Self::Spades => "Spades",
+        }
+    }
 }
 
 /// A card rank from Ace to King.

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cards::{Card, Deck, Rank, Suit};
-use crate::tricks::{PLAYERS, Play, Trick, partner, sort_by_suits};
+use crate::tricks::{Follow, PLAYERS, Play, Trick, partner, sort_by_suits};
 
 /// Tricks in a hand, and the highest bid.
 pub const TRICKS: u8 = 13;
@@ -462,62 +462,36 @@ impl Spades {
             return self.computer_lead(&legal).or(lowest);
         };
         let led = led.suit();
-        let (leader, best) = self
-            .trick
-            .iter()
-            .map(|&(owner, card)| (owner, strength(card, led)))
-            .max_by_key(|&(_, power)| power)?;
-        let power = |card: &Card| strength(*card, led);
-        let winners: Vec<Card> = legal
-            .iter()
-            .copied()
-            .filter(|card| power(card) > best)
-            .collect();
-        let cheapest_winner = winners.iter().min_by_key(|card| power(card)).copied();
+        let power = |card: Card| strength(card, led);
+        let follow = Follow {
+            seat,
+            trick: &self.trick,
+            legal: &legal,
+            seats: PLAYERS,
+        };
         if nil {
             // Duck as high as possible, or, if every card wins, get rid of the biggest.
+            let (_, best) = follow.best(power);
             return legal
                 .iter()
-                .filter(|card| power(card) <= best)
-                .max_by_key(|card| power(card))
-                .or_else(|| legal.iter().max_by_key(|card| power(card)))
-                .copied();
+                .copied()
+                .filter(|&card| power(card) <= best)
+                .max_by_key(|&card| power(card))
+                .or_else(|| legal.iter().copied().max_by_key(|&card| power(card)));
         }
-        let last = self.trick.len() == PLAYERS - 1;
         let mate = partner(seat);
         let mate_played = self.trick.iter().any(|&(owner, _)| owner == mate);
-        if self.bids[mate] == Some(0) && (leader == mate || !mate_played) {
+        if self.bids[mate] == Some(0) && (follow.best(power).0 == mate || !mate_played) {
             // Cover the Nil partner: win the trick, high if the partner plays after us.
-            let cover = if mate_played || last {
-                cheapest_winner
+            let winners = follow.winners(power);
+            let cover = if mate_played || follow.is_last() {
+                winners.first()
             } else {
-                winners.iter().max_by_key(|card| power(card)).copied()
+                winners.last()
             };
-            return cover.or(lowest);
+            return cover.copied().or(lowest);
         }
-        let mate_safe = leader == mate
-            && (last
-                || self
-                    .trick
-                    .iter()
-                    .any(|&(owner, card)| owner == mate && self.is_boss(card)));
-        if mate_safe || winners.is_empty() {
-            return lowest;
-        }
-        if last || winners.iter().any(|&card| card.suit() != led) {
-            // Fourth seat, or trumping: win as cheaply as possible.
-            return cheapest_winner;
-        }
-        let boss = winners
-            .iter()
-            .filter(|&&card| self.is_boss(card))
-            .min_by_key(|card| power(card))
-            .copied();
-        if self.trick.len() == 1 {
-            // Second hand low, unless the best card is in hand.
-            return boss.or(lowest);
-        }
-        boss.or_else(|| winners.iter().max_by_key(|card| power(card)).copied())
+        follow.choose(power, |card| self.is_boss(card), lowest)
     }
 
     /// The computer's lead from `legal`: a sure winner in a side suit, the top spade once

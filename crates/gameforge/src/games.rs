@@ -13,6 +13,7 @@ pub mod cribbage;
 pub mod dominoes;
 pub mod dots_and_boxes;
 pub mod entry_board;
+pub mod euchre;
 pub mod five_dice;
 pub mod freecell;
 pub mod gin;

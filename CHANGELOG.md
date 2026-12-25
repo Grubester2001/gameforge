@@ -8,6 +8,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Euchre, with you and a computer partner against two computers: a 24-card deck, the
+  right and left bowers, ordering up the turned card or naming trump in a second round
+  (the dealer must name one), going alone while your partner sits out, and a game to 10.
+  The makers score 1 for three or four tricks, 2 for all five and 4 for all five alone;
+  euchred makers give the other team 2. The computers value each trump suit by its
+  bowers, trumps, side Aces and voids, and Hint shows their call, discard or card for you.
 - Spades, with you and a computer partner against two computers: bid Nil or 1 to 13
   tricks, follow suit with spades as trump (they cannot be led until one is played), and
   score 10 a trick bid when your team makes its bid, 1 a bag for each extra trick, 100 for

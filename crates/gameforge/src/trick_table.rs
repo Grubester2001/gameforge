@@ -5,12 +5,13 @@
 use std::borrow::Cow;
 
 use eframe::egui::{Align2, FontId, Pos2, Rect, Role, Ui, Vec2, WidgetInfo, pos2, vec2};
-use gameforge_core::tricks::{PLAYERS, Play};
+use gameforge_core::tricks::{PLAYERS, Play, Trick};
 use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{card_size, paint_card_face};
 use crate::keyboard::label_region;
 use crate::seat_table::{hand_height, seat_panel_height};
+use crate::stats::Outcome;
 
 /// Widest a card may be drawn, in points.
 const MAX_CARD_WIDTH: f32 = 100.0;
@@ -18,6 +19,30 @@ const MAX_CARD_WIDTH: f32 = 100.0;
 pub const COMPUTER_DELAY: f64 = 0.7;
 /// Seconds a finished trick stays on the table before the next lead.
 pub const TRICK_PAUSE: f64 = 1.4;
+
+/// Names of the seats in the partnership games, from yours around to the left.
+const PARTNERSHIP_SEATS: [&str; PLAYERS] = ["You", "Left opponent", "Partner", "Right opponent"];
+
+/// The name of `seat` in a partnership game, such as "Partner".
+#[must_use]
+pub fn partnership_seat_name(seat: usize) -> Cow<'static, str> {
+    Cow::Borrowed(PARTNERSHIP_SEATS[seat])
+}
+
+/// The result of a partnership game won by `team` (0 for yours) with `scores` (yours
+/// first): the outcome for the stats and the line for the status bar.
+#[must_use]
+pub fn team_result(team: usize, scores: [i32; 2]) -> (Outcome, String) {
+    let [ours, theirs] = scores;
+    if team == 0 {
+        (Outcome::Won, format!("Your team wins, {ours} to {theirs}!"))
+    } else {
+        (
+            Outcome::Lost,
+            format!("The other team wins, {theirs} to {ours}"),
+        )
+    }
+}
 
 /// Screen positions of the table, computed fresh each frame from the available area.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -105,6 +130,28 @@ impl TrickLayout {
         }
     }
 
+    /// Paint the trick in progress, or the finished `last` one captioned with who took it.
+    ///
+    /// # Arguments
+    ///
+    /// * `ui` - Where to draw.
+    /// * `trick` - The cards played to the trick in progress.
+    /// * `last` - The trick finished most recently, if any.
+    /// * `name` - The name of a seat, such as "Partner".
+    pub fn paint_tricks(
+        &self,
+        ui: &Ui,
+        trick: &[Play],
+        last: Option<&Trick>,
+        name: impl Fn(usize) -> Cow<'static, str>,
+    ) {
+        let caption = last.map(|done| format!("{} took the trick", name(done.winner)));
+        let last = last
+            .zip(caption.as_deref())
+            .map(|(done, caption)| (done.cards.as_slice(), caption));
+        self.paint_trick(ui, trick, last);
+    }
+
     /// Describe the trick in progress for screen readers.
     ///
     /// # Arguments
@@ -157,6 +204,18 @@ mod tests {
         assert!(right.left() > layout.trick_card(3).right());
         assert!(top.bottom() < layout.trick_card(2).top());
         assert!(layout.trick_card(0).bottom() < layout.hand.top());
+    }
+
+    #[test]
+    fn team_results_name_the_winner_and_put_their_score_first() {
+        assert_eq!(
+            team_result(0, [510, 300]),
+            (Outcome::Won, "Your team wins, 510 to 300!".to_owned())
+        );
+        assert_eq!(
+            team_result(1, [4, 10]),
+            (Outcome::Lost, "The other team wins, 10 to 4".to_owned())
+        );
     }
 
     #[test]

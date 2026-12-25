@@ -466,6 +466,52 @@ pub(crate) const SPADES: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const EUCHRE: HelpContent = HelpContent {
+    goal: "Be the first team to reach 10 points. You and the computer across the table \
+           (your partner) play against the computers on your left and right.",
+    setup: &[
+        "The deck has 24 cards: Nine, Ten, Jack, Queen, King and Ace of each suit.",
+        "Each player receives five cards, and the next card is turned up. The deal passes \
+         to the left after every hand.",
+        "Starting left of the dealer, each player may order up the turned card, making its \
+         suit trump; the dealer then picks it up and discards a card. Or they pass.",
+        "If all four pass, the card is turned down and each player in turn may name another \
+         suit as trump. The dealer cannot pass in this second round.",
+        "Whoever chooses trump may go alone: their partner sits the hand out, for more \
+         points.",
+    ],
+    how_to_play: &[
+        "Trumps rank highest: the Jack of trump (the right bower), then the other Jack of the \
+         same color (the left bower, which counts as a trump), then Ace, King, Queen, Ten and \
+         Nine.",
+        "The player left of the dealer leads the first trick. Follow the suit that was led \
+         if you can; otherwise play any card.",
+        "The highest trump wins the trick, or, with no trump in it, the highest card of the \
+         led suit. The winner leads next.",
+    ],
+    controls: &[
+        "When it is your call, press Order up (Pick up when you dealt) or Pass, or, in the \
+         second round, a suit button. Tick Go alone first to play alone.",
+        "After picking up as dealer, click a card to discard it.",
+        "On your turn, the cards you may play are raised. Click one to play it.",
+        "The bar above the table shows both teams' scores and tricks, and who called trump.",
+        "Hint frames the call, discard or card the computer would choose for you.",
+        "Press Next hand when a hand is scored.",
+    ],
+    scoring: &[
+        "The team that chose trump (the makers) scores 1 point for three or four tricks, and \
+         2 for all five.",
+        "Alone, taking all five tricks scores 4 points.",
+        "If the makers take fewer than three tricks they are euchred, and the other team \
+         scores 2 points.",
+    ],
+    tips: &[
+        "Count the bowers: both Jacks of a color are trumps when that color is called.",
+        "Order up with three trumps, or two good ones and a side Ace.",
+        "When your partner called trump, lead a trump to help draw the opponents' trumps.",
+    ],
+};
+
 pub(crate) const GIN_RUMMY: HelpContent = HelpContent {
     goal: "Be first to 100 points by forming melds and catching the computer with deadwood.",
     setup: &[

@@ -23,6 +23,7 @@ pub mod dominoes;
 pub mod dots_and_boxes;
 pub mod draw_poker;
 pub mod entry;
+pub mod euchre;
 pub mod five_dice;
 pub mod freecell;
 pub mod gin;

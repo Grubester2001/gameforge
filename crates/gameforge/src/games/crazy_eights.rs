@@ -139,7 +139,7 @@ impl CrazyEightsGame {
                 ui.separator();
                 ui.label("Name a suit:");
                 for suit in Suit::ALL {
-                    let button = ui.button(suit_title(suit));
+                    let button = ui.button(suit.title());
                     if hint
                         == Some(Action::Play {
                             index,
@@ -229,16 +229,6 @@ impl CrazyEightsGame {
         {
             paint_hint(ui.painter(), rect);
         }
-    }
-}
-
-/// A suit's name with a capital letter, for buttons.
-const fn suit_title(suit: Suit) -> &'static str {
-    match suit {
-        Suit::Clubs => "Clubs",
-        Suit::Diamonds => "Diamonds",
-        Suit::Hearts => "Hearts",
-        Suit::Spades => "Spades",
     }
 }
 

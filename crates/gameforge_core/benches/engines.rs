@@ -14,6 +14,7 @@ use gameforge_core::chess::{Chess, Position};
 use gameforge_core::code_breaker::CodeBreaker;
 use gameforge_core::connect_four::ConnectFour;
 use gameforge_core::dots_and_boxes::{DotsAndBoxes, MAX_SIZE};
+use gameforge_core::euchre::{self, Euchre};
 use gameforge_core::freecell::FreeCell;
 use gameforge_core::go::Go;
 use gameforge_core::gomoku::Gomoku;
@@ -165,6 +166,21 @@ fn benchmarks(criterion: &mut Criterion) {
 /// slowest.
 /// Computer players in the trick-taking games.
 fn trick_games(criterion: &mut Criterion) {
+    criterion.bench_function("euchre hand called and played by computers", |bencher| {
+        bencher.iter(|| {
+            let mut game = Euchre::new(black_box(1));
+            while let Some(call) = game.computer_call() {
+                let _ = game.call(call);
+            }
+            if let Some(card) = game.computer_discard() {
+                let _ = game.discard(card);
+            }
+            while let Some(card) = game.computer_card() {
+                let _ = game.play(card);
+            }
+            black_box(game.phase() == euchre::Phase::HandOver)
+        });
+    });
     criterion.bench_function("spades hand bid and played by computers", |bencher| {
         bencher.iter(|| {
             let mut game = Spades::new(black_box(1));

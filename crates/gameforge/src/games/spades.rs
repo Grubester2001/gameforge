@@ -7,7 +7,6 @@ use eframe::egui::{Button, Pos2, Sense, Ui};
 use gameforge_core::cards::Card;
 use gameforge_core::random_seed;
 use gameforge_core::spades::{GAME_TARGET, Phase, PlayError, Spades, TRICKS};
-use gameforge_core::tricks::PLAYERS;
 use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
@@ -18,15 +17,9 @@ use crate::seat_table::{
 };
 use crate::sound::{Cue, on_ok};
 use crate::stats::Outcome;
-use crate::trick_table::{TrickLayout, computer_delay};
-
-/// Names of the seats, from yours around to the left.
-const SEAT_NAMES: [&str; PLAYERS] = ["You", "Left opponent", "Partner", "Right opponent"];
-
-/// The name of `seat`, such as "Partner".
-fn seat_name(seat: usize) -> Cow<'static, str> {
-    Cow::Borrowed(SEAT_NAMES[seat])
-}
+use crate::trick_table::{
+    TrickLayout, computer_delay, partnership_seat_name as seat_name, team_result,
+};
 
 /// A bid as written on the table: "Nil", a number, or "-" before it is made.
 fn bid_text(bid: Option<u8>) -> Cow<'static, str> {
@@ -182,16 +175,7 @@ impl SpadesGame {
                 (Holding::FaceDown(self.game.hand(seat).len()), active),
             );
         }
-        let caption = self
-            .game
-            .last_trick()
-            .map(|trick| format!("{} took the trick", seat_name(trick.winner)));
-        let last = self
-            .game
-            .last_trick()
-            .zip(caption.as_deref())
-            .map(|(trick, caption)| (trick.cards.as_slice(), caption));
-        layout.paint_trick(ui, self.game.trick(), last);
+        layout.paint_tricks(ui, self.game.trick(), self.game.last_trick(), seat_name);
 
         let playing = self.game.phase() == Phase::Playing && self.game.current() == 0;
         let hand = self.game.hand(0);
@@ -252,13 +236,9 @@ impl SpadesGame {
 
 impl Game for SpadesGame {
     fn outcome(&self) -> Option<Outcome> {
-        self.game.winning_team().map(|team| {
-            if team == 0 {
-                Outcome::Won
-            } else {
-                Outcome::Lost
-            }
-        })
+        self.game
+            .winning_team()
+            .map(|team| team_result(team, *self.game.scores()).0)
     }
 
     fn new_game(&mut self) {
@@ -283,14 +263,13 @@ impl Game for SpadesGame {
                 "Hand over: {}. Press Next hand",
                 self.hand_summary()
             )),
-            Phase::GameOver => {
-                let [ours, theirs] = *self.game.scores();
-                Cow::Owned(if self.game.winning_team() == Some(0) {
-                    format!("Your team wins, {ours} to {theirs}!")
-                } else {
-                    format!("The other team wins, {theirs} to {ours}")
-                })
-            }
+            Phase::GameOver => Cow::Owned(
+                team_result(
+                    self.game.winning_team().unwrap_or_default(),
+                    *self.game.scores(),
+                )
+                .1,
+            ),
         }
     }
 
