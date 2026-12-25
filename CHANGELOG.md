@@ -8,6 +8,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Pyramid, a new solitaire: clear a pyramid of 28 cards by removing uncovered pairs that
+  add up to 13, and Kings on their own, with the top card of the waste pile in play too.
+  The stock can be gone through three times. It has Undo, a Hint (a King, then a pair in
+  the pyramid, then one with the waste card, otherwise a draw), keyboard and controller
+  play, and screen reader labels for every uncovered card.
 - Save and resume: leaving an unfinished game, or closing the app, saves it, and opening
   that game again picks up where it was left, timer and undo history included. Each game
   keeps one saved game; daily challenges and network games are not saved, and a resumed

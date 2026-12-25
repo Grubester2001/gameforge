@@ -39,6 +39,7 @@ pub mod nonogram;
 pub mod plan;
 pub mod poker;
 pub mod poker_table;
+pub mod pyramid;
 pub mod reversi;
 pub mod sea_battle;
 pub mod shogi;

@@ -81,6 +81,7 @@ pub enum GameId {
     TexasHoldem,
     FreeCell,
     Spider,
+    Pyramid,
     Hearts,
     Blackjack,
     War,
@@ -200,7 +201,7 @@ const SOLO: &str = "1 player";
 const NETWORK: &str = "1 vs computer, 2 players or LAN";
 
 /// Every game, ordered by [`GameId`] discriminant.
-pub static CATALOG: [GameInfo; 35] = {
+pub static CATALOG: [GameInfo; 36] = {
     use Category::{Board, Brain, Card, LogicPuzzles, Word};
     use GameId as G;
     [
@@ -259,6 +260,14 @@ pub static CATALOG: [GameInfo; 35] = {
             SOLO,
             "Two decks, ten columns, runs in suit",
             &help::SPIDER,
+        ),
+        game(
+            G::Pyramid,
+            "Pyramid",
+            Card,
+            SOLO,
+            "Clear a pyramid of cards in pairs that make 13",
+            &help::PYRAMID,
         ),
         game(
             G::Hearts,
@@ -506,7 +515,7 @@ mod tests {
     fn every_category_has_games_and_every_game_has_a_category_in_all() {
         let counts: Vec<usize> = Category::ALL.iter().map(|c| c.games().count()).collect();
 
-        assert_eq!(counts, [10, 12, 5, 5, 3]);
+        assert_eq!(counts, [11, 12, 5, 5, 3]);
         assert_eq!(counts.iter().sum::<usize>(), CATALOG.len());
     }
 

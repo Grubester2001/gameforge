@@ -25,6 +25,7 @@ pub mod memory;
 pub mod minesweeper;
 pub mod nonogram;
 pub mod poker;
+pub mod pyramid;
 pub mod reversi;
 pub mod sea_battle;
 pub mod shogi;

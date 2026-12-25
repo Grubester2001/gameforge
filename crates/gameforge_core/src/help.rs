@@ -307,6 +307,43 @@ pub(crate) const SPIDER: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const PYRAMID: HelpContent = HelpContent {
+    goal: "Clear all 28 cards of the pyramid.",
+    setup: &[
+        "28 cards are dealt face up in a pyramid of seven rows, each row overlapping the one \
+         above.",
+        "The other 24 cards form the stock.",
+    ],
+    how_to_play: &[
+        "Remove two cards whose values add up to 13. Aces count 1, Jacks 11 and Queens 12, so \
+         a Queen pairs with an Ace and a Jack with a Two.",
+        "Kings count 13 and are removed on their own.",
+        "Only uncovered cards can be used: a card is uncovered once both cards resting on it \
+         are gone. The top card of the waste pile can be used too.",
+        "Click the stock to turn its next card onto the waste. When the stock runs out, \
+         click it to turn the waste over and go through it again; you get three passes in \
+         all.",
+    ],
+    controls: &[
+        "Click a King to remove it.",
+        "Click one card, then another that makes 13 with it, to remove the pair. Click the \
+         picked card again to put it back.",
+        "Click the stock, in the top-left corner, to turn a card; the waste is below it.",
+        "The status bar explains why a pick was refused.",
+    ],
+    scoring: &[
+        "You win when the pyramid is cleared; the stock and waste may still hold cards.",
+        "The status bar counts the cards cleared, the cards left in the stock and the \
+         passes left.",
+    ],
+    tips: &[
+        "Uncover the cards near the top early: the top card is the last to come free.",
+        "Before pairing with the waste card, check whether that pyramid card has a partner \
+         in the pyramid that is about to come free.",
+        "Not every deal can be cleared; a deal that runs out of moves is no shame.",
+    ],
+};
+
 pub(crate) const HEARTS: HelpContent = HelpContent {
     goal: "Have the lowest score when any player reaches 100 points.",
     setup: &[

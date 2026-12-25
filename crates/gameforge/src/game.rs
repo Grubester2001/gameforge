@@ -38,6 +38,7 @@ use crate::games::memory::MemoryGame;
 use crate::games::minesweeper::MinesweeperGame;
 use crate::games::nonogram::NonogramGame;
 use crate::games::poker::{DrawPokerGame, HoldEmGame};
+use crate::games::pyramid::PyramidGame;
 use crate::games::reversi::ReversiGame;
 use crate::games::sea_battle::SeaBattleGame;
 use crate::games::shogi::ShogiGame;
@@ -130,6 +131,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::Klondike => Box::new(KlondikeGame::new(random_seed(), DrawMode::One)),
         GameId::FreeCell => Box::new(FreeCellGame::new(FreeCellGame::random_deal())),
         GameId::Spider => Box::new(SpiderGame::new(random_seed(), SuitCount::default())),
+        GameId::Pyramid => Box::new(PyramidGame::new(random_seed())),
         GameId::War => Box::new(WarGame::new(random_seed())),
         GameId::GoFish => Box::new(GoFishGame::new(random_seed(), 2)),
         GameId::CrazyEights => Box::new(CrazyEightsGame::new(random_seed(), 2)),
@@ -196,6 +198,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::Klondike => load::<KlondikeGame>(saved),
         GameId::FreeCell => load::<FreeCellGame>(saved),
         GameId::Spider => load::<SpiderGame>(saved),
+        GameId::Pyramid => load::<PyramidGame>(saved),
         GameId::War => load::<WarGame>(saved),
         GameId::GoFish => load::<GoFishGame>(saved),
         GameId::CrazyEights => load::<CrazyEightsGame>(saved),
