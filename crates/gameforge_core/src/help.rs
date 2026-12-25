@@ -465,6 +465,43 @@ pub(crate) const GIN_RUMMY: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const CRIBBAGE: HelpContent = HelpContent {
+    goal: "Be first to 121 points.",
+    setup: &[
+        "Each player gets six cards and lays two of them away into the crib, a third hand \
+         that scores for the dealer. The deal alternates every hand.",
+        "A starter card is turned from the deck; a Jack gives the dealer 2 at once.",
+    ],
+    how_to_play: &[
+        "The play: starting with the player who did not deal, take turns laying a card and \
+         saying the running count (Aces count 1, pictures 10). The count may not pass 31.",
+        "Laying a card scores 2 for a count of 15 or 31, 2 for a pair with the card before, \
+         6 for three of a kind and 12 for four, and the length of any run of three or more \
+         among the latest cards, in any order.",
+        "A player who cannot lay a card says go; the other lays on while they can. The last \
+         card before the count starts again from 0 scores 1, unless it made 31.",
+        "The show: each hand, then the crib, counts with the starter: 2 for each set of \
+         cards making 15, 2 for each pair, the length of each run, 4 for a flush in the \
+         hand (5 with the starter; a crib flush needs all five), and 1 for the Jack of the \
+         starter's suit. The player who did not deal counts first.",
+    ],
+    controls: &[
+        "Click two cards to pick them, then press Lay away to put them in the crib.",
+        "In the play, click a raised card to lay it; go is said for you when no card fits.",
+        "The commentary beside the cards explains every point.",
+        "Next hand deals again after the show.",
+    ],
+    scoring: &[
+        "The first player to 121 wins at once, even partway through the play or the show.",
+        "Stats count each game.",
+    ],
+    tips: &[
+        "Keep fives and cards that add up to 15; lay away cards that cannot help your hand.",
+        "Lay pairs and fives into your own crib, not the computer's.",
+        "Avoid making the count 5 or 21: a ten-card then scores 2 for your opponent.",
+    ],
+};
+
 pub(crate) const BLACKJACK: HelpContent = HelpContent {
     goal: "Beat the dealer by finishing closer to 21 without going over.",
     setup: &[

@@ -15,6 +15,7 @@ pub mod chess;
 pub mod code_breaker;
 pub mod connect_four;
 pub mod crazy_eights;
+pub mod cribbage;
 mod deep_search;
 pub mod dots_and_boxes;
 pub mod draw_poker;

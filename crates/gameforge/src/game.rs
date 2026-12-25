@@ -22,6 +22,7 @@ use crate::games::chess::ChessGame;
 use crate::games::code_breaker::CodeBreakerGame;
 use crate::games::connect_four::ConnectFourGame;
 use crate::games::crazy_eights::CrazyEightsGame;
+use crate::games::cribbage::CribbageGame;
 use crate::games::dots_and_boxes::{self, DotsAndBoxesGame};
 use crate::games::five_dice::FiveDiceGame;
 use crate::games::freecell::FreeCellGame;
@@ -136,6 +137,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::Pyramid => Box::new(PyramidGame::new(random_seed())),
         GameId::ThreePeaks => Box::new(PeaksGame::new(random_seed())),
         GameId::GinRummy => Box::new(GinGame::new(random_seed())),
+        GameId::Cribbage => Box::new(CribbageGame::new(random_seed())),
         GameId::War => Box::new(WarGame::new(random_seed())),
         GameId::GoFish => Box::new(GoFishGame::new(random_seed(), 2)),
         GameId::CrazyEights => Box::new(CrazyEightsGame::new(random_seed(), 2)),
@@ -205,6 +207,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::Pyramid => load::<PyramidGame>(saved),
         GameId::ThreePeaks => load::<PeaksGame>(saved),
         GameId::GinRummy => load::<GinGame>(saved),
+        GameId::Cribbage => load::<CribbageGame>(saved),
         GameId::War => load::<WarGame>(saved),
         GameId::GoFish => load::<GoFishGame>(saved),
         GameId::CrazyEights => load::<CrazyEightsGame>(saved),

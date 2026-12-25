@@ -24,6 +24,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   hand is grouped into melds with the deadwood raised. The computer takes a discard only
   when it lowers its deadwood and avoids discarding cards it has seen you collect; Hint
   shows its choice for your hand. Stats count each hand.
+- Cribbage against the computer, to 121: lay two cards away into the crib, peg fifteens,
+  thirty-ones, pairs, runs and the last card in the play, then count each hand and the
+  crib in the show. The commentary explains every point. The computer keeps the four
+  cards that score best on average over every starter it might see; Hint shows its pick
+  for your hand.
 - Scoring for Solitaire, chosen beside Draw 1 and Draw 3. Standard awards points for
   cards sent to foundations, waste cards played and cards turned up, and charges for
   turning the waste over (100 in Draw 1, 20 in Draw 3). Vegas costs $52 a deal and pays
