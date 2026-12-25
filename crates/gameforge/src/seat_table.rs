@@ -4,11 +4,14 @@
 use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
-use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use eframe::egui::{
+    Align2, Color32, FontId, Pos2, Rect, Role, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
+};
 use gameforge_core::cards::Card;
 use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{card_size, paint_card_back, paint_card_face, paint_empty_slot};
+use crate::keyboard::label_region;
 
 /// Widest a card may be drawn, in points.
 const MAX_CARD_WIDTH: f32 = 100.0;
@@ -324,6 +327,20 @@ pub fn paint_seat_panel(
     title: &str,
     (cards, highlighted): (Holding<'_>, bool),
 ) {
+    // Panels never overlap, so where one sits tells it apart for the screen reader.
+    let salt = ("seat panel", rect.left().to_bits(), rect.top().to_bits());
+    label_region(ui, rect, salt, || {
+        let held = match cards {
+            Holding::FaceDown(1) => Cow::Borrowed("1 card"),
+            Holding::FaceDown(count) => Cow::Owned(format!("{count} cards")),
+            Holding::FaceUp(faces) => {
+                let names: Vec<String> = faces.iter().map(ToString::to_string).collect();
+                Cow::Owned(names.join(", "))
+            }
+        };
+        let turn = if highlighted { ", highlighted" } else { "" };
+        WidgetInfo::labeled(Role::Label, true, format!("{title}: {held}{turn}"))
+    });
     let painter = ui.painter();
     let border = if highlighted {
         HIGHLIGHT

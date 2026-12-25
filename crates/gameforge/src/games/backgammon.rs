@@ -6,7 +6,9 @@ use eframe::egui::{
     Align2, Button, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui,
     vec2,
 };
-use gameforge_core::backgammon::{Backgammon, CHECKERS, Outcome, Phase, Play, Spot, Step, WinKind};
+use gameforge_core::backgammon::{
+    Backgammon, Board, CHECKERS, Outcome, Phase, Play, Spot, Step, WinKind,
+};
 use gameforge_core::random_seed;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
@@ -680,7 +682,41 @@ impl Game for BackgammonGame {
             self.click(spot);
         }
         self.paint(ui, &layout);
-        self.cursor.paint(ui, &layout.centers(), layout.cell());
+        let centers = layout.centers();
+        let hint = self.shown_hint();
+        self.cursor.paint(ui, &centers, layout.cell(), |index| {
+            let Some(spot) = Self::spot_at(&layout, centers[index]) else {
+                return String::new();
+            };
+            let board = self.game.board();
+            let both = |count: fn(&Board, u8) -> u8| {
+                format!("White {}, Black {}", count(board, 0), count(board, 1))
+            };
+            let what = match spot {
+                Spot::Bar => format!("Bar: {}", both(Board::bar)),
+                Spot::Off => format!("Borne off: {}", both(Board::off)),
+                Spot::Point(point) => {
+                    let checkers = board.checkers(usize::from(point)).map_or(
+                        Cow::Borrowed("empty"),
+                        |(owner, count)| {
+                            Cow::Owned(format!("{count} {}", PLAYER_NAMES[usize::from(owner)]))
+                        },
+                    );
+                    format!("Point {}: {checkers}", point_label(0, point))
+                }
+            };
+            let picked = if self.selected == Some(spot) {
+                ", picked up"
+            } else {
+                ""
+            };
+            let hinted = match hint {
+                Some(step) if step.from == spot => ", hint: move from here",
+                Some(step) if step.to == spot => ", hint: move here",
+                Some(_) | None => "",
+            };
+            format!("{what}{picked}{hinted}")
+        });
         self.layout = Some(layout);
     }
 }

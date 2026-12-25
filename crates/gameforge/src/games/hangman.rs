@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use eframe::egui::{
     Align, Align2, Button, Color32, ComboBox, FontId, Key, Layout, Painter, Pos2, Rect, RichText,
-    Sense, Stroke, TextEdit, Ui, pos2, vec2,
+    Role, Sense, Stroke, TextEdit, Ui, WidgetInfo, pos2, vec2,
 };
 use gameforge_core::hangman::{
     CATEGORIES, GuessError, Hangman, MAX_LENGTH, MAX_MISSES, Status, WordError,
@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{HintRequest, KEY_ROWS, KEY_SIZE, key_row_indent, paint_hint, typed_letters};
 use crate::game::Game;
+use crate::keyboard::label_region;
 use crate::stats::Outcome;
 
 /// Letters that were found, and the colour of a key guessed right. Blue and vermilion stay
@@ -225,7 +226,7 @@ impl HangmanGame {
         painter.text(
             pos2(text_left, gallows.top()),
             Align2::LEFT_TOP,
-            hint,
+            hint.as_ref(),
             small.clone(),
             ink,
         );
@@ -265,14 +266,30 @@ impl HangmanGame {
             .filter(|&letter| game.is_guessed(letter) && !game.contains(letter))
             .flat_map(|letter| [letter, ' '])
             .collect();
+        let misses = format!(
+            "Misses ({} of {MAX_MISSES}): {}",
+            game.misses(),
+            wrong.trim_end()
+        );
+        let board = Rect::from_min_max(pos2(text_left, gallows.top()), gallows.right_bottom());
+        label_region(ui, board.with_max_x(area.right()), "word", || {
+            // Blanks read as "blank", so "C blank T" says what is still to find.
+            let word: Vec<String> = game
+                .revealed()
+                .zip(game.word().chars())
+                .map(|(shown, actual)| match (shown, actual) {
+                    (_, ' ') => "space".to_owned(),
+                    (Some(letter), _) => letter.to_string(),
+                    (None, _) => "blank".to_owned(),
+                })
+                .collect();
+            let text = format!("{hint}. Word: {}. {misses}", word.join(" "));
+            WidgetInfo::labeled(Role::Label, true, text)
+        });
         painter.text(
             pos2(text_left, gallows.bottom()),
             Align2::LEFT_BOTTOM,
-            format!(
-                "Misses ({} of {MAX_MISSES}): {}",
-                game.misses(),
-                wrong.trim_end()
-            ),
+            misses.as_str(),
             small,
             ink,
         );

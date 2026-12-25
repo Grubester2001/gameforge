@@ -4,8 +4,8 @@
 use std::borrow::Cow;
 
 use eframe::egui::{
-    Align2, Button, Color32, DragValue, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2,
-    pos2, vec2,
+    Align2, Button, Color32, DragValue, FontId, Painter, Pos2, Rect, Role, Stroke, StrokeKind, Ui,
+    Vec2, WidgetInfo, pos2, vec2,
 };
 use gameforge_core::blackjack::{
     Blackjack, MIN_BET, Move, Outcome, Phase, STARTING_BANK, hand_value,
@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{card_size, paint_card_back, paint_card_face};
 use crate::game::Game;
+use crate::keyboard::label_region;
 use crate::sound::{Cue, on_ok};
 use crate::stats;
 
@@ -176,6 +177,82 @@ impl BlackjackGame {
         ui.separator();
     }
 
+    /// The caption over the dealer's cards: the up card's value while you play, then the
+    /// total.
+    fn dealer_caption(&self) -> String {
+        let dealer = self.table.dealer();
+        if self.table.phase() == Phase::Playing {
+            let shown = dealer
+                .first()
+                .map(|card| hand_value(&[*card]).0)
+                .unwrap_or_default();
+            format!("Dealer shows {shown}")
+        } else {
+            format!("Dealer: {}", total_label(dealer))
+        }
+    }
+
+    /// Nodes for screen readers: the dealer's cards (keeping the hole card hidden) and each
+    /// of your hands with its total, bet and result.
+    fn label_table(&self, ui: &Ui, layout: &TableLayout) {
+        let phase = self.table.phase();
+        if phase == Phase::Betting {
+            return;
+        }
+        let hidden = phase == Phase::Playing;
+        let dealer = self.table.dealer();
+        let dealer_rect = Rect::from_min_size(
+            layout.dealer,
+            vec2(layout.hand_width(dealer.len()), layout.card.y),
+        );
+        label_region(ui, dealer_rect, "dealer", || {
+            let cards: Vec<String> = dealer
+                .iter()
+                .enumerate()
+                .map(|(index, card)| {
+                    if hidden && index == 1 {
+                        "a face-down card".to_owned()
+                    } else {
+                        card.to_string()
+                    }
+                })
+                .collect();
+            let text = format!("{}: {}", self.dealer_caption(), cards.join(", "));
+            WidgetInfo::labeled(Role::Label, true, text)
+        });
+        let hands = self.table.hands();
+        for (index, hand) in hands.iter().enumerate() {
+            let origin = layout.hand_origin(index, hands.len());
+            let rect = Rect::from_min_size(
+                origin,
+                vec2(layout.hand_width(hand.cards().len()), layout.card.y),
+            );
+            label_region(ui, rect, ("hand", index), || {
+                let cards: Vec<String> = hand.cards().iter().map(ToString::to_string).collect();
+                let playing = if hidden && index == self.table.active() {
+                    ", your turn"
+                } else {
+                    ""
+                };
+                let result = self
+                    .table
+                    .results()
+                    .get(index)
+                    .map_or(Cow::Borrowed(""), |&outcome| {
+                        Cow::Owned(format!(", {}", outcome_label(outcome, hand.bet()).0))
+                    });
+                let text = format!(
+                    "Hand {}: {}; total {}, bet {}{playing}{result}",
+                    index + 1,
+                    cards.join(", "),
+                    total_label(hand.cards()),
+                    hand.bet()
+                );
+                WidgetInfo::labeled(Role::Label, true, text)
+            });
+        }
+    }
+
     fn paint(&self, ui: &Ui, layout: &TableLayout) {
         let painter = ui.painter();
         let text = ui.visuals().text_color();
@@ -205,15 +282,7 @@ impl BlackjackGame {
                 paint_card_face(painter, rect, *card);
             }
         }
-        let dealer_label = if hidden {
-            let shown = dealer
-                .first()
-                .map(|card| hand_value(&[*card]).0)
-                .unwrap_or_default();
-            format!("Dealer shows {shown}")
-        } else {
-            format!("Dealer: {}", total_label(dealer))
-        };
+        let dealer_label = self.dealer_caption();
         painter.text(
             layout.dealer - vec2(0.0, 6.0),
             Align2::LEFT_BOTTOM,
@@ -324,6 +393,7 @@ impl Game for BlackjackGame {
         let area = ui.available_rect_before_wrap();
         let layout = TableLayout::new(area);
         self.paint(ui, &layout);
+        self.label_table(ui, &layout);
         self.layout = Some(layout);
     }
 }

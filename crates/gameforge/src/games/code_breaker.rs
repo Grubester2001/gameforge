@@ -3,8 +3,8 @@
 use std::borrow::Cow;
 
 use eframe::egui::{
-    Align2, Button, Color32, FontId, Key, Painter, Pos2, Rect, RichText, Sense, Stroke, Ui, pos2,
-    vec2,
+    Align2, Button, Color32, FontId, Key, Painter, Pos2, Rect, RichText, Role, Sense, Stroke, Ui,
+    WidgetInfo, pos2, vec2,
 };
 use gameforge_core::code_breaker::{
     COLORS, Code, CodeBreaker, Feedback, MAX_GUESSES, PEGS, Status,
@@ -13,6 +13,7 @@ use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
+use crate::keyboard::label_region;
 use crate::look::{Look, okabe_ito};
 use crate::stats::Outcome;
 
@@ -152,6 +153,13 @@ impl CodeBreakerGame {
 
         let secret_row = Rect::from_min_size(board.min, vec2(size.x, row));
         let secret = self.game.revealed_secret();
+        label_region(ui, secret_row, "secret", || {
+            let text = secret.map_or_else(
+                || "Secret code: hidden".to_owned(),
+                |code| format!("Secret code: {}", peg_names(code.map(Some))),
+            );
+            WidgetInfo::labeled(Role::Row, true, text)
+        });
         for peg in 0..PEGS {
             let center = peg_center(secret_row, peg);
             if let Some(code) = secret {
@@ -190,6 +198,16 @@ impl CodeBreakerGame {
                 }
                 None => [None; PEGS],
             };
+            label_region(ui, rect, ("guess", number), || {
+                let score = guesses.get(number).map_or(Cow::Borrowed(""), |(_, feedback)| {
+                    Cow::Owned(format!(
+                        "; {} right color in the right place, {} right color in the wrong place",
+                        feedback.black, feedback.white
+                    ))
+                });
+                let text = format!("Guess {}: {}{score}", number + 1, peg_names(pegs));
+                WidgetInfo::labeled(Role::Row, true, text)
+            });
             for (peg, color) in pegs.into_iter().enumerate() {
                 let center = peg_center(rect, peg);
                 match color {
@@ -204,6 +222,12 @@ impl CodeBreakerGame {
             }
         }
     }
+}
+
+/// A row of pegs as words for screen readers, such as "Red, Blue, empty, empty".
+fn peg_names(pegs: [Option<u8>; PEGS]) -> String {
+    pegs.map(|peg| peg.map_or("empty", |color| PALETTE[usize::from(color)].1))
+        .join(", ")
 }
 
 /// Where peg `peg` of a row sits: after the guess number, one row-height apart.

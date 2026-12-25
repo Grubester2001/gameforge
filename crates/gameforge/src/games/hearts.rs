@@ -3,7 +3,9 @@
 
 use std::borrow::Cow;
 
-use eframe::egui::{Align2, Button, FontId, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
+use eframe::egui::{
+    Align2, Button, FontId, Pos2, Rect, Role, Sense, Ui, Vec2, WidgetInfo, pos2, vec2,
+};
 use gameforge_core::cards::Card;
 use gameforge_core::hearts::{GAME_OVER_AT, Hearts, PASS_SIZE, PLAYERS, Phase, PlayError};
 use gameforge_core::random_seed;
@@ -12,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::card_painter::{card_size, paint_card_face};
 use crate::game::Game;
 use crate::games::{Pacer, hint_button, paint_hint};
-use crate::keyboard::KeyCursor;
+use crate::keyboard::{KeyCursor, label_region};
 use crate::seat_table::{
     Holding, hand_card_at, hand_card_rect, hand_height, hand_spots, paint_hand, paint_seat_panel,
     seat_name, seat_panel_height,
@@ -197,6 +199,48 @@ impl HeartsGame {
         }
     }
 
+    /// Nodes for screen readers: your cards (through the keyboard cursor) and the trick.
+    fn label_table(&self, ui: &Ui, layout: &TableLayout, targets: &[Pos2]) {
+        let hand = self.game.hand(0);
+        let hint = self.hint();
+        let your_turn = self.game.phase() == Phase::Playing && self.game.current() == 0;
+        self.cursor
+            .paint(ui, targets, layout.card.x * 0.5, |index| {
+                // The spots were laid out before this frame's play, so one may be gone.
+                let Some(&card) = hand.get(index) else {
+                    return String::new();
+                };
+                let chosen = if self.chosen.contains(&card) {
+                    ", chosen to pass"
+                } else if your_turn && self.game.is_legal(card) {
+                    ", playable"
+                } else {
+                    ""
+                };
+                let hinted = if hint.contains(&Some(card)) {
+                    ", hint"
+                } else {
+                    ""
+                };
+                format!("Your {card}{chosen}{hinted}")
+            });
+        let trick: Vec<String> = self
+            .game
+            .trick()
+            .iter()
+            .map(|(seat, card)| format!("{} played the {card}", seat_name(*seat)))
+            .collect();
+        let text = if trick.is_empty() {
+            Cow::Borrowed("Trick: no cards yet")
+        } else {
+            Cow::Owned(format!("Trick: {}", trick.join(", ")))
+        };
+        let rect = Rect::from_center_size(layout.center, layout.card * 2.0);
+        label_region(ui, rect, "trick", || {
+            WidgetInfo::labeled(Role::Label, true, text.as_ref())
+        });
+    }
+
     fn run_computers(&mut self, ui: &Ui) {
         if self.game.phase() != Phase::Playing || self.game.current() == 0 {
             self.pacer.hold(ui);
@@ -353,7 +397,7 @@ impl Game for HeartsGame {
         }
         self.run_computers(ui);
         self.paint(ui, &layout);
-        self.cursor.paint(ui, &targets, layout.card.x * 0.5);
+        self.label_table(ui, &layout, &targets);
         self.layout = Some(layout);
     }
 }

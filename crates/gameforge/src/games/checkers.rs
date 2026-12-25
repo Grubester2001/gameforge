@@ -274,7 +274,35 @@ impl Game for CheckersGame {
             self.click(self.shown(square));
         }
         self.paint(ui, &layout);
-        self.cursor.paint(ui, &layout.centers(), layout.cell());
+        let hint = self.game.hint();
+        self.cursor
+            .paint(ui, &layout.centers(), layout.cell(), |index| {
+                // 64 squares, so the index fits in a u8.
+                let square = self.shown(u8::try_from(index).unwrap_or(u8::MAX));
+                let place = layout.place_name(index);
+                if (square / 8 + square % 8).is_multiple_of(2) {
+                    return format!("{place}: light square, not used");
+                }
+                let piece = self
+                    .board()
+                    .piece(square)
+                    .map_or(Cow::Borrowed("empty"), |piece| {
+                        let owner = PLAYER_NAMES[usize::from(piece.owner)];
+                        let kind = if piece.king { "king" } else { "piece" };
+                        Cow::Owned(format!("{owner} {kind}"))
+                    });
+                let picked = if self.selected == Some(square) {
+                    ", picked up"
+                } else {
+                    ""
+                };
+                let hinted = if hint.is_some_and(|mv| mv.path().contains(&square)) {
+                    ", hint"
+                } else {
+                    ""
+                };
+                format!("{place}: {piece}{picked}{hinted}")
+            });
         self.layout = Some(layout);
     }
 }

@@ -30,6 +30,19 @@ const PICTURE_COLORS: [Color32; 4] = [
     Color32::from_rgb(0, 158, 115),
     Color32::from_rgb(240, 228, 66),
 ];
+/// Names of [`PICTURE_COLORS`], for screen readers.
+const COLOR_NAMES: [&str; 4] = ["orange", "blue", "green", "yellow"];
+/// Names of the eight shapes `paint_picture` draws, for screen readers.
+const SHAPE_NAMES: [&str; 8] = [
+    "circle",
+    "square",
+    "triangle",
+    "diamond",
+    "hexagon",
+    "ring",
+    "upside-down triangle",
+    "two dots",
+];
 /// Border color of a found pair in a two-player game, by player.
 const PLAYER_COLORS: [Color32; 2] = [
     Color32::from_rgb(66, 135, 245),
@@ -233,7 +246,22 @@ impl Game for MemoryGame {
         self.stopwatch
             .update(ui, solo && started && !self.game.is_over());
         self.paint(ui.painter(), &layout, ui);
-        self.cursor.paint(ui, &layout.centers(), layout.cell());
+        self.cursor
+            .paint(ui, &layout.centers(), layout.cell(), |index| {
+                let place = layout.place_name(index);
+                let Some(picture) = self.game.visible_picture(index) else {
+                    return format!("{place}: face down");
+                };
+                let picture = usize::from(picture);
+                let color = COLOR_NAMES[picture / 8 % COLOR_NAMES.len()];
+                let shape = SHAPE_NAMES[picture % 8];
+                let found = if self.game.found_by(index).is_some() {
+                    ", matched"
+                } else {
+                    ""
+                };
+                format!("{place}: {color} {shape}{found}")
+            });
         self.layout = Some(layout);
     }
 }

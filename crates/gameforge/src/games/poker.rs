@@ -7,7 +7,7 @@
 
 use std::borrow::Cow;
 
-use eframe::egui::{Align2, DragValue, Pos2, Rect, Response, Sense, Ui, vec2};
+use eframe::egui::{Align2, DragValue, Pos2, Rect, Response, Role, Sense, Ui, WidgetInfo, vec2};
 use gameforge_core::betting::{Action, Event, Forced, Options, advice};
 use gameforge_core::cards::Card;
 use gameforge_core::draw_poker::{self, DrawPoker, MAX_DISCARDS, Round};
@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::card_painter::{paint_card_face, paint_empty_slot};
 use crate::game::Game;
 use crate::games::{Pacer, hint_button, paint_hint};
-use crate::keyboard::KeyCursor;
+use crate::keyboard::{KeyCursor, label_region};
 use crate::seat_table::{
     HIGHLIGHT, Holding, SeatLayout, hand_card_at, hand_spots, player_count_picker, seat_name,
 };
@@ -684,6 +684,40 @@ impl<V: Variant> PokerGame<V> {
         )
     }
 
+    /// Nodes for screen readers: your cards (through the keyboard cursor) and the board.
+    /// The seat panels label themselves.
+    fn label_table(&self, ui: &Ui, layout: &PokerLayout, targets: &[Pos2]) {
+        let cards = self.game.cards(0);
+        self.cursor
+            .paint(ui, targets, layout.seats.card.x * 0.5, |index| {
+                let swap = if self.discards.contains(&index) {
+                    ", chosen to swap"
+                } else {
+                    ""
+                };
+                // The spots were laid out before this frame's draw, so one may be gone.
+                cards
+                    .get(index)
+                    .map_or_else(String::new, |card| format!("Your {card}{swap}"))
+            });
+        if let Some(&first) = layout.board.first() {
+            let board = self.game.board();
+            let text = if board.is_empty() {
+                Cow::Borrowed("Board: no cards yet")
+            } else {
+                let names: Vec<String> = board.iter().map(ToString::to_string).collect();
+                Cow::Owned(format!("Board: {}", names.join(", ")))
+            };
+            let rect = layout
+                .board
+                .iter()
+                .fold(first, |all, card| all.union(*card));
+            label_region(ui, rect, "board", || {
+                WidgetInfo::labeled(Role::Label, true, text.as_ref())
+            });
+        }
+    }
+
     /// The winners of the hand just played, for the status bar.
     fn results(&self) -> String {
         let winners: Vec<String> = self
@@ -760,7 +794,7 @@ impl<V: Variant> Game for PokerGame<V> {
         self.run_computers(ui);
         self.refresh_odds();
         self.paint(ui, &layout);
-        self.cursor.paint(ui, &targets, layout.seats.card.x * 0.5);
+        self.label_table(ui, &layout, &targets);
         self.layout = Some(layout);
     }
 }

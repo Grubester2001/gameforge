@@ -9,7 +9,9 @@ use gameforge_core::spider::{COLUMNS, Hint, MoveError, RUNS, Source, Spider, Sui
 use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{paint_card_back, paint_card_face, paint_empty_slot};
-use crate::card_table::{Drag, TableGrid, column_spots, fan_column, paint_column, paint_solved};
+use crate::card_table::{
+    Drag, TableGrid, column_spot_name, column_spots, fan_column, paint_column, paint_solved,
+};
 use crate::game::Game;
 use crate::games::{HintRequest, paint_hint};
 use crate::keyboard::{KeyCursor, Press};
@@ -296,7 +298,18 @@ impl Game for SpiderGame {
                 paint_hint(ui.painter(), rect);
             }
         }
-        self.cursor.paint(ui, &targets, layout.card.x * 0.7);
+        self.cursor
+            .paint(ui, &targets, layout.card.x * 0.7, |index| {
+                let Some(index) = index.checked_sub(1) else {
+                    return format!("Stock: {} deals left", self.game.deals_left());
+                };
+                let columns = self
+                    .game
+                    .columns()
+                    .iter()
+                    .map(|column| (column.cards(), column.face_down()));
+                column_spot_name(columns, index).unwrap_or_default()
+            });
         self.layout = Some(layout);
     }
 }

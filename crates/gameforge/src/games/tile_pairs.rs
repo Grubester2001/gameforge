@@ -35,6 +35,8 @@ const EDGE_COLOR: Color32 = Color32::from_rgb(90, 80, 60);
 const HINT_COLOR: Color32 = Color32::from_rgb(86, 180, 233);
 /// Blue circles, orange squares and green diamonds: the shapes tell the suits apart for
 /// anyone who cannot tell the colors apart.
+/// What each suit's pips are, for screen readers.
+const SUIT_NAMES: [&str; 3] = ["blue circles", "orange squares", "green diamonds"];
 const SUIT_COLORS: [Color32; 3] = [
     Color32::from_rgb(0, 114, 178),
     Color32::from_rgb(213, 94, 0),
@@ -301,7 +303,25 @@ impl Game for TilePairsGame {
         }
         self.paint(ui.painter(), &layout);
         let targets = self.free_centers(&layout);
-        self.cursor.paint(ui, &targets, layout.tile.x);
+        let free: Vec<usize> = (0..TILES).filter(|&slot| self.game.is_free(slot)).collect();
+        self.cursor.paint(ui, &targets, layout.tile.x, |index| {
+            let slot = free[index];
+            let Some(face) = self.game.face(slot) else {
+                return String::new();
+            };
+            let picked = if self.selected == Some(slot) {
+                ", selected"
+            } else {
+                ""
+            };
+            let hinted = if self.hint.is_some_and(|(a, b)| a == slot || b == slot) {
+                ", hint"
+            } else {
+                ""
+            };
+            let suit = SUIT_NAMES[usize::from(face.suit())];
+            format!("Free tile: {} {suit}{picked}{hinted}", face.pips())
+        });
         self.layout = Some(layout);
     }
 }

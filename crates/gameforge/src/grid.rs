@@ -71,6 +71,18 @@ impl GridLayout {
             .collect()
     }
 
+    /// Where cell `index` (row by row, as in [`Self::centers`]) lies, for screen readers:
+    /// "Row 2, column 3", counted from 1 at the top left.
+    #[must_use]
+    pub fn place_name(&self, index: usize) -> String {
+        let columns = self.columns.max(1);
+        format!(
+            "Row {}, column {}",
+            index / columns + 1,
+            index % columns + 1
+        )
+    }
+
     /// The cell under `pos`, or `None` outside the grid.
     #[must_use]
     pub fn cell_at(&self, pos: Pos2) -> Option<(usize, usize)> {

@@ -63,6 +63,19 @@ impl Kind {
         self as usize
     }
 
+    /// The kind's name in lower case, such as "knight".
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Pawn => "pawn",
+            Self::Knight => "knight",
+            Self::Bishop => "bishop",
+            Self::Rook => "rook",
+            Self::Queen => "queen",
+            Self::King => "king",
+        }
+    }
+
     /// Letter used in notation: P, N, B, R, Q or K.
     #[must_use]
     pub const fn letter(self) -> char {

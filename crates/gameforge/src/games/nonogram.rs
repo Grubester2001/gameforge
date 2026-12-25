@@ -324,7 +324,22 @@ impl Game for NonogramGame {
             self.handle_keys(ui, &layout, &targets);
         }
         self.paint(ui, &layout);
-        self.cursor.paint(ui, &targets, layout.cell());
+        let width = self.puzzle.width();
+        self.cursor.paint(ui, &targets, layout.cell(), |index| {
+            let (row, column) = (index / width, index % width);
+            let mark = match self.puzzle.mark(index) {
+                Mark::Blank => "blank",
+                Mark::Filled => "filled",
+                Mark::Crossed => "crossed out",
+            };
+            format!(
+                "Row {} (clue {}), column {} (clue {}): {mark}",
+                row + 1,
+                clue_text(&self.puzzle.row_clues()[row], " "),
+                column + 1,
+                clue_text(&self.puzzle.column_clues()[column], " "),
+            )
+        });
         self.layout = Some(layout);
     }
 }

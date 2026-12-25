@@ -63,6 +63,23 @@ pub enum Kind {
     Dragon,
 }
 
+/// Name of a square in notation, such as "7f": the file counted from 9 at the left (as
+/// Sente sees the board) to 1 at the right, then the rank as a letter from "a" at the top.
+///
+/// # Examples
+///
+/// ```
+/// use gameforge_core::shogi::square_name;
+/// assert_eq!(square_name(0), "9a");
+/// assert_eq!(square_name(80), "1i");
+/// ```
+#[must_use]
+pub fn square_name(square: u8) -> String {
+    let file = SIZE - usize::from(square) % SIZE;
+    let rank = char::from(b'a' + square / 9);
+    format!("{file}{rank}")
+}
+
 /// The kinds a captured piece can be held as, in hand order.
 pub const HAND_KINDS: [Kind; 7] = [
     Kind::Pawn,
@@ -113,6 +130,27 @@ impl Kind {
     #[must_use]
     pub const fn is_promoted(self) -> bool {
         self.index() >= Self::Tokin.index()
+    }
+
+    /// The kind's name in lower case, such as "silver general" or "dragon".
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Pawn => "pawn",
+            Self::Lance => "lance",
+            Self::Knight => "knight",
+            Self::Silver => "silver general",
+            Self::Gold => "gold general",
+            Self::Bishop => "bishop",
+            Self::Rook => "rook",
+            Self::King => "king",
+            Self::Tokin => "tokin",
+            Self::PromotedLance => "promoted lance",
+            Self::PromotedKnight => "promoted knight",
+            Self::PromotedSilver => "promoted silver",
+            Self::Horse => "horse",
+            Self::Dragon => "dragon",
+        }
     }
 
     /// Notation letters: "P", "L", "N", "S", "G", "B", "R", "K", or "+" and the original
@@ -677,13 +715,8 @@ impl Position {
     /// Files count 9 to 1 from Sente's left; ranks a to i from the top.
     #[must_use]
     pub fn notation(&self, mv: Move) -> String {
-        let name = |square: u8| {
-            let file = SIZE - usize::from(square) % SIZE;
-            let rank = char::from(b'a' + square / 9);
-            format!("{file}{rank}")
-        };
         match mv {
-            Move::Drop { kind, to } => format!("{}*{}", kind.symbol(), name(to)),
+            Move::Drop { kind, to } => format!("{}*{}", kind.symbol(), square_name(to)),
             Move::Step { from, to, promote } => {
                 let Some(piece) = self.piece(from) else {
                     return String::new();
@@ -694,7 +727,11 @@ impl Position {
                         if other_to == to && other_from != from
                             && self.piece(other_from).is_some_and(|p| p.kind == piece.kind))
                 });
-                let origin = if ambiguous { name(from) } else { String::new() };
+                let origin = if ambiguous {
+                    square_name(from)
+                } else {
+                    String::new()
+                };
                 let action = if self.piece(to).is_some() { "x" } else { "-" };
                 let could_promote = self.legal_moves().contains(&Move::Step {
                     from,
@@ -711,7 +748,7 @@ impl Position {
                 format!(
                     "{}{origin}{action}{}{suffix}",
                     piece.kind.symbol(),
-                    name(to)
+                    square_name(to)
                 )
             }
         }

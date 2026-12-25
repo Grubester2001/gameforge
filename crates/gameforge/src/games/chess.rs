@@ -7,7 +7,7 @@ use eframe::egui::{
     Align2, Color32, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, UiBuilder, pos2, vec2,
 };
 use gameforge_core::ai::SearchGame;
-use gameforge_core::chess::{BLACK, Chess, Kind, Move, Outcome, Piece, WHITE};
+use gameforge_core::chess::{BLACK, Chess, Kind, Move, Outcome, Piece, WHITE, square_name};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
@@ -498,7 +498,36 @@ impl Game for ChessGame {
             Pos2::new(area.max.x, layout.rect().max.y),
         );
         ui.scope_builder(UiBuilder::new().max_rect(panel), |ui| self.move_list(ui));
-        self.cursor.paint(ui, &layout.centers(), layout.cell());
+        let position = self.game.shown().position();
+        let hint = self.game.hint();
+        let flipped = self.flipped();
+        self.cursor
+            .paint(ui, &layout.centers(), layout.cell(), |index| {
+                let Some(square) = square_at(index % 8, index / 8, flipped) else {
+                    return String::new();
+                };
+                let piece = position
+                    .piece(square)
+                    .map_or(Cow::Borrowed("empty"), |piece| {
+                        let color = if piece.color == WHITE {
+                            "white"
+                        } else {
+                            "black"
+                        };
+                        Cow::Owned(format!("{color} {}", piece.kind.name()))
+                    });
+                let selected = if self.selected == Some(square) {
+                    ", picked up"
+                } else {
+                    ""
+                };
+                let hinted = match hint {
+                    Some(mv) if mv.from == square => ", hint: move this piece",
+                    Some(mv) if mv.to == square => ", hint: move here",
+                    Some(_) | None => "",
+                };
+                format!("{}: {piece}{selected}{hinted}", square_name(square))
+            });
         self.layout = Some(layout);
     }
 }

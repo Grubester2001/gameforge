@@ -118,6 +118,26 @@ impl Rank {
         }
     }
 
+    /// The rank as said aloud: "Ace", "2" to "10", "Jack", "Queen", "King".
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Ace => "Ace",
+            Self::Jack => "Jack",
+            Self::Queen => "Queen",
+            Self::King => "King",
+            Self::Two
+            | Self::Three
+            | Self::Four
+            | Self::Five
+            | Self::Six
+            | Self::Seven
+            | Self::Eight
+            | Self::Nine
+            | Self::Ten => self.label(),
+        }
+    }
+
     /// Short label printed on the card corner: "A", "2" to "10", "J", "Q", "K".
     #[must_use]
     pub const fn label(self) -> &'static str {
@@ -187,9 +207,9 @@ impl Card {
 }
 
 impl fmt::Display for Card {
-    /// Formats as "Q of hearts".
+    /// Formats as "Queen of hearts" or "7 of clubs".
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{} of {}", self.rank.label(), self.suit.name())
+        write!(formatter, "{} of {}", self.rank.name(), self.suit.name())
     }
 }
 
@@ -403,7 +423,8 @@ mod tests {
         assert_eq!(Suit::Spades.color(), SuitColor::Black);
         assert_eq!(
             Card::new(Rank::Queen, Suit::Hearts).to_string(),
-            "Q of hearts"
+            "Queen of hearts"
         );
+        assert_eq!(Card::new(Rank::Ten, Suit::Clubs).to_string(), "10 of clubs");
     }
 }

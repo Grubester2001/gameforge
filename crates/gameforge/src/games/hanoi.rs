@@ -214,7 +214,27 @@ impl Game for HanoiGame {
             paint_hint(painter, layout.peg_column(to).shrink(4.0));
         }
         self.cursor
-            .paint(ui, &targets, layout.peg_column(0).width() * 0.8);
+            .paint(ui, &targets, layout.peg_column(0).width() * 0.8, |peg| {
+                let stack = &self.game.pegs()[peg];
+                let disks = if stack.is_empty() {
+                    Cow::Borrowed("empty")
+                } else {
+                    // Disk sizes from the bottom up, such as "disks 3, 2, 1".
+                    let sizes: Vec<String> = stack.iter().map(u8::to_string).collect();
+                    Cow::Owned(format!("disks {}", sizes.join(", ")))
+                };
+                let picked = if self.selected == Some(peg) {
+                    ", top disk picked up"
+                } else {
+                    ""
+                };
+                let hinted = match hint {
+                    Some((from, _)) if from == peg => ", hint: move the top disk",
+                    Some((_, to)) if to == peg => ", hint: move here",
+                    Some(_) | None => "",
+                };
+                format!("Peg {}: {disks}{picked}{hinted}", peg + 1)
+            });
         self.layout = Some(layout);
     }
 }

@@ -236,7 +236,23 @@ impl Game for ReversiGame {
             self.place(square, now);
         }
         self.paint(ui, &layout, now);
-        self.cursor.paint(ui, &layout.centers(), layout.cell());
+        let board = self.board();
+        let legal = if self.game.awaiting_human() {
+            board.legal_squares()
+        } else {
+            0
+        };
+        self.cursor
+            .paint(ui, &layout.centers(), layout.cell(), |index| {
+                // A board has 64 squares, so the index fits in a u8.
+                let square = u8::try_from(index).unwrap_or(u8::MAX);
+                let what = match board.disc(square) {
+                    Some(player) => PLAYER_NAMES[usize::from(player)],
+                    None if legal & (1 << square) != 0 => "empty, you may play here",
+                    None => "empty",
+                };
+                format!("{}: {what}", layout.place_name(index))
+            });
         self.layout = Some(layout);
     }
 }

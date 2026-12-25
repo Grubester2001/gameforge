@@ -265,7 +265,26 @@ impl Game for MancalaGame {
             self.sow(pit);
         }
         self.paint(ui, &layout, hovered);
-        self.cursor.paint(ui, &layout.centers(), layout.cell());
+        let hint = self.game.hint();
+        self.cursor
+            .paint(ui, &layout.centers(), layout.cell(), |index| {
+                let (column, row) = (index % COLUMNS, index / COLUMNS);
+                let Some((player, pit)) = pit_at(column, row) else {
+                    let owner = u8::from(column == 0);
+                    let seeds = self.board().store(owner);
+                    return format!("{} store: {seeds} seeds", PLAYER_NAMES[usize::from(owner)]);
+                };
+                let seeds = self.board().pit(player, pit);
+                let hinted = if player == self.board().to_move()
+                    && hint.is_some_and(|hinted| usize::from(hinted) == pit)
+                {
+                    ", hint"
+                } else {
+                    ""
+                };
+                let name = PLAYER_NAMES[usize::from(player)];
+                format!("{name} pit {}: {seeds} seeds{hinted}", pit + 1)
+            });
         self.layout = Some(layout);
     }
 }

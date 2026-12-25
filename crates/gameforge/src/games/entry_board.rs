@@ -1,15 +1,18 @@
 //! Shared board for number-entry puzzles (Sudoku, Math Sudoku): selecting squares,
 //! typing digits or pencil marks, a digit pad, and painting digits with highlights.
 
+use std::borrow::Cow;
+
 use eframe::egui::{
-    Align2, Button, Color32, FontId, Key, Painter, Rect, Response, Sense, Stroke, StrokeKind, Ui,
-    pos2, vec2,
+    Align2, Button, Color32, FontId, Key, Painter, Rect, Response, Role, Sense, Stroke, StrokeKind,
+    Ui, WidgetInfo, pos2, vec2,
 };
 use gameforge_core::entry::EntryGrid;
 use serde::{Deserialize, Serialize};
 
 use super::hints_used;
 use crate::grid::GridLayout;
+use crate::keyboard::label_region;
 
 /// Largest square side in points.
 const MAX_CELL: f32 = 64.0;
@@ -230,6 +233,10 @@ impl EntryBoard {
             if let Some(fill) = fill {
                 painter.rect_filled(rect, 0.0, fill);
             }
+            label_region(ui, rect, ("square", index), || {
+                let text = format!("{}: {}", layout.place_name(index), square_text(grid, index));
+                WidgetInfo::selected(Role::Cell, true, self.selected == Some(index), text)
+            });
             match value {
                 Some(digit) => {
                     let ink = if grid.has_conflict(index) {
@@ -248,6 +255,30 @@ impl EntryBoard {
         }
         paint_lines(painter, grid, layout, visuals.text_color());
     }
+}
+
+/// What square `index` holds, for screen readers: "5, given", "3, clashes with another 3"
+/// or "empty, pencil marks 1 4".
+fn square_text(grid: &EntryGrid, index: usize) -> String {
+    let Some(digit) = grid.value(index) else {
+        let marks = grid.marks(index);
+        if marks == 0 {
+            return "empty".to_owned();
+        }
+        // Bit `digit` marks a digit, as in `paint_marks`; grids go up to 9.
+        let digits: Vec<String> = (1..=9_u8)
+            .filter(|digit| marks & (1 << digit) != 0)
+            .map(|digit| digit.to_string())
+            .collect();
+        return format!("empty, pencil marks {}", digits.join(" "));
+    };
+    let kind = if grid.is_given(index) { ", given" } else { "" };
+    let clash = if grid.has_conflict(index) {
+        Cow::Owned(format!(", clashes with another {digit}"))
+    } else {
+        Cow::Borrowed("")
+    };
+    format!("{digit}{kind}{clash}")
 }
 
 /// Draw pencil marks as small digits in a 3x3 pattern (2x2 for grids of 4 or less).

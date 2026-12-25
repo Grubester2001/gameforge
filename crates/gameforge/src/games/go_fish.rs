@@ -266,7 +266,42 @@ impl Game for GoFishGame {
         }
         self.run_computers(ui);
         self.paint(ui, &layout);
-        self.cursor.paint(ui, &targets, layout.card.x * 0.5);
+        let hint = self.hint();
+        let hand = self.game.hand(0);
+        self.cursor
+            .paint(ui, &targets, layout.card.x * 0.5, |index| {
+                if let Some(&card) = hand.get(index) {
+                    let picked = if self.selected == Some(card.rank()) {
+                        ", rank chosen"
+                    } else {
+                        ""
+                    };
+                    let hinted = if hint.is_some_and(|(_, rank)| rank == card.rank()) {
+                        ", hint: ask for this rank"
+                    } else {
+                        ""
+                    };
+                    return format!("Your {card}{picked}{hinted}");
+                }
+                let seat = index - hand.len() + 1;
+                if seat >= self.game.players() {
+                    // The spots were laid out before this frame's ask, so they may be off.
+                    return String::new();
+                }
+                let books = self.game.books(seat);
+                let hinted = if hint.is_some_and(|(target, _)| target == Some(seat)) {
+                    ", hint: ask this player"
+                } else {
+                    ""
+                };
+                format!(
+                    "{}: {} cards, books: {} {}{hinted}",
+                    seat_name(seat),
+                    self.game.hand(seat).len(),
+                    books.len(),
+                    book_labels(books)
+                )
+            });
         self.layout = Some(layout);
     }
 }

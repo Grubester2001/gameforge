@@ -308,15 +308,35 @@ impl Game for WordSearchGame {
         let response = ui.allocate_rect(layout.grid, Sense::click_and_drag());
         self.handle_input(ui, &response, &layout);
         self.paint(ui, &layout);
-        if let Some(start) = self
+        let hint = self
             .puzzle
             .hint()
-            .filter(|_| self.hint.showing(self.found()))
-        {
+            .filter(|_| self.hint.showing(self.found()));
+        if let Some(start) = hint {
             let rect = Rect::from_center_size(layout.center(start), Vec2::splat(layout.cell));
             paint_hint(ui.painter(), rect);
         }
-        self.cursor.paint(ui, &self.targets(&layout), layout.cell);
+        let side = self.puzzle.side();
+        self.cursor
+            .paint(ui, &self.targets(&layout), layout.cell, |index| {
+                let cell = (index / side, index % side);
+                let start = if self.anchor == Some(cell) {
+                    ", selection starts here"
+                } else {
+                    ""
+                };
+                let hinted = if hint == Some(cell) {
+                    ", hint: a word starts here"
+                } else {
+                    ""
+                };
+                format!(
+                    "Row {}, column {}: {}{start}{hinted}",
+                    cell.0 + 1,
+                    cell.1 + 1,
+                    self.puzzle.letter(cell)
+                )
+            });
         self.layout = Some(layout);
     }
 }

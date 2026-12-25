@@ -296,7 +296,36 @@ impl Game for CrazyEightsGame {
         }
         self.run_computers(ui);
         self.paint(ui, &layout);
-        self.cursor.paint(ui, &targets, layout.card.x * 0.5);
+        let hint = self.hint();
+        self.cursor
+            .paint(ui, &targets, layout.card.x * 0.5, |index| {
+                let Some(hand_index) = index.checked_sub(1) else {
+                    let pile = self.game.top().map_or(Cow::Borrowed(""), |top| {
+                        let suit = self.game.suit().name();
+                        Cow::Owned(format!("; the pile shows the {top}, follow {suit}"))
+                    });
+                    let hinted = if hint == Some(Action::Draw) {
+                        ", hint: draw"
+                    } else {
+                        ""
+                    };
+                    return format!("Stock: {} cards{pile}{hinted}", self.game.stock_len());
+                };
+                // The spots were laid out before this frame's play, so one may be gone.
+                let Some(&card) = self.game.hand(0).get(hand_index) else {
+                    return String::new();
+                };
+                let playable = if self.your_turn() && self.game.can_play(card) {
+                    ", playable"
+                } else {
+                    ""
+                };
+                let hinted = match hint {
+                    Some(Action::Play { index, .. }) if index == hand_index => ", hint: play this",
+                    Some(Action::Play { .. } | Action::Draw | Action::Pass) | None => "",
+                };
+                format!("Your {card}{playable}{hinted}")
+            });
         self.layout = Some(layout);
     }
 }

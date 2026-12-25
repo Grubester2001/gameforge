@@ -332,7 +332,24 @@ impl Game for MinesweeperGame {
         if let Some((x, y)) = self.hinted.filter(|_| self.hint_asked()) {
             paint_hint(ui.painter(), layout.cell_rect(x, y));
         }
-        self.cursor.paint(ui, &layout.centers(), layout.cell());
+        let width = config.width();
+        let hinted = self.hinted.filter(|_| self.hint_asked());
+        self.cursor
+            .paint(ui, &layout.centers(), layout.cell(), |index| {
+                let (x, y) = (index % width, index / width);
+                let what: Cow<'_, str> = match self.game.cell(x, y) {
+                    Cell::Hidden if hinted == Some((x, y)) => "hidden, hint: safe".into(),
+                    Cell::Hidden => "hidden".into(),
+                    Cell::Flagged => "flagged".into(),
+                    Cell::Revealed(0) => "open, no mines around".into(),
+                    Cell::Revealed(1) => "open, 1 mine around".into(),
+                    Cell::Revealed(count) => format!("open, {count} mines around").into(),
+                    Cell::Mine => "mine".into(),
+                    Cell::Exploded => "exploded mine".into(),
+                    Cell::WrongFlag => "flagged, but no mine".into(),
+                };
+                format!("{}: {what}", layout.place_name(index))
+            });
         self.layout = Some(layout);
     }
 }

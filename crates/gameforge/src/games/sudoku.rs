@@ -78,7 +78,7 @@ impl Game for SudokuGame {
 mod tests {
     use eframe::egui::{Key, Modifiers};
     use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable;
+    use egui_kittest::kittest::{NodeT, Queryable};
     use gameforge_core::sudoku::SQUARES;
 
     use super::*;
@@ -121,6 +121,26 @@ mod tests {
         assert_eq!(harness.state().puzzle.grid().value(index), Some(4));
         harness.state_mut().undo();
         assert_eq!(harness.state().puzzle.grid().value(index), None);
+    }
+
+    #[test]
+    fn screen_readers_hear_the_typed_digit_in_its_square() {
+        let mut harness = harness();
+        let index = first_empty(harness.state());
+        click_square(&mut harness, index);
+
+        harness.key_press(Key::Num4);
+        harness.run();
+
+        let (row, column) = (index / 9 + 1, index % 9 + 1);
+        let expected = format!("Row {row}, column {column}: 4");
+        let label = harness.get_by_label_contains(&expected);
+        assert!(
+            label
+                .accesskit_node()
+                .label()
+                .is_some_and(|text| !text.contains("given"))
+        );
     }
 
     #[test]

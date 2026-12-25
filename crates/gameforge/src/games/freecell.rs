@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 
 use eframe::egui::{self, DragValue, Pos2, Rect, Sense, Ui, Vec2};
+use gameforge_core::cards::Card;
 use gameforge_core::freecell::{
     CELLS, COLUMNS, FOUNDATIONS, FreeCell, MAX_DEAL, MoveError, Source, Table, Target,
 };
@@ -12,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::card_painter::paint_empty_slot;
 use crate::card_table::{
-    AUTO_COMPLETE_INTERVAL, CardSlides, Drag, TableGrid, column_spots, fan_column, paint_solved,
+    AUTO_COMPLETE_INTERVAL, CardSlides, Drag, TableGrid, column_spot_name, column_spots,
+    fan_column, paint_solved,
 };
 use crate::game::Game;
 use crate::games::{Background, HintRequest, Pacer, paint_hint};
@@ -261,6 +263,25 @@ impl FreeCellGame {
         targets
     }
 
+    /// What keyboard spot `index` (as [`Self::targets`] lists them) shows, for screen
+    /// readers.
+    fn spot_name(&self, index: usize) -> String {
+        let game = &self.game;
+        let slot = |kind: &str, number: usize, card: Option<&Card>| match card {
+            Some(card) => format!("{kind} {}: {card}", number + 1),
+            None => format!("{kind} {}: empty", number + 1),
+        };
+        if let Some(cell) = game.cells().get(index) {
+            return slot("Free cell", index, cell.as_ref());
+        }
+        let index = index - CELLS;
+        if let Some(top) = game.foundations().get(index) {
+            return slot("Foundation", index, top.as_ref());
+        }
+        let columns = game.columns().iter().map(|column| (column.as_slice(), 0));
+        column_spot_name(columns, index - FOUNDATIONS).unwrap_or_default()
+    }
+
     fn handle_input(
         &mut self,
         response: &egui::Response,
@@ -410,7 +431,10 @@ impl Game for FreeCellGame {
         }
         self.paint(ui, &layout, pointer);
         self.paint_hint(ui, &layout);
-        self.cursor.paint(ui, &targets, layout.card.x * 0.7);
+        self.cursor
+            .paint(ui, &targets, layout.card.x * 0.7, |index| {
+                self.spot_name(index)
+            });
         self.layout = Some(layout);
     }
 }

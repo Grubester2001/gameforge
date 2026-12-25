@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{paint_card_back, paint_empty_slot};
 use crate::card_table::{
-    AUTO_COMPLETE_INTERVAL, CardSlides, Drag, TableGrid, column_spots, fan_column, paint_solved,
+    AUTO_COMPLETE_INTERVAL, CardSlides, Drag, TableGrid, column_spot_name, column_spots,
+    fan_column, paint_solved,
 };
 use crate::game::Game;
 use crate::games::{HintRequest, Pacer, paint_hint};
@@ -166,6 +167,36 @@ impl KlondikeGame {
             targets.extend(column_spots(&rects, column.face_down()));
         }
         targets
+    }
+
+    /// What keyboard spot `index` (as [`Self::targets`] lists them) shows, for screen
+    /// readers.
+    fn spot_name(&self, index: usize) -> String {
+        let game = &self.game;
+        if index == 0 {
+            return match game.stock().len() {
+                0 => "Stock: empty, press to turn the waste over".to_owned(),
+                count => format!("Stock: {count} cards"),
+            };
+        }
+        let mut index = index - 1;
+        if let Some(top) = game.waste().last() {
+            if index == 0 {
+                return format!("Waste: {top}");
+            }
+            index -= 1;
+        }
+        if let Some(pile) = game.foundations().get(index) {
+            return match pile.last() {
+                Some(top) => format!("Foundation {}: {top}", index + 1),
+                None => format!("Foundation {}: empty", index + 1),
+            };
+        }
+        let columns = game
+            .tableau()
+            .iter()
+            .map(|column| (column.cards(), column.face_down()));
+        column_spot_name(columns, index - game.foundations().len()).unwrap_or_default()
     }
 
     fn handle_input(
@@ -378,7 +409,10 @@ impl Game for KlondikeGame {
                 paint_hint(ui.painter(), rect);
             }
         }
-        self.cursor.paint(ui, &targets, layout.card.x * 0.7);
+        self.cursor
+            .paint(ui, &targets, layout.card.x * 0.7, |index| {
+                self.spot_name(index)
+            });
         self.layout = Some(layout);
     }
 }

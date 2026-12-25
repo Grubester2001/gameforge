@@ -10,7 +10,9 @@ use eframe::egui::{
 };
 use gameforge_core::ai::SearchGame;
 use gameforge_core::random_seed;
-use gameforge_core::shogi::{GOTE, HAND_KINDS, Kind, Move, Outcome, Piece, SENTE, SIZE, Shogi};
+use gameforge_core::shogi::{
+    GOTE, HAND_KINDS, Kind, Move, Outcome, Piece, SENTE, SIZE, Shogi, square_name,
+};
 use serde::{Deserialize, Serialize};
 
 use super::computer::Match;
@@ -161,6 +163,48 @@ impl ShogiGame {
     fn square_cell(square: u8) -> (usize, usize) {
         let square = usize::from(square);
         (square % SIZE + 1, square / SIZE)
+    }
+
+    /// What grid cell `index` (row by row, hands included) shows, for screen readers.
+    fn cell_name(&self, index: usize) -> String {
+        let position = self.game.shown().position();
+        let (column, row) = self.shown((index % COLUMNS, index / COLUMNS));
+        let picked = |selection| {
+            if self.selected == Some(selection) {
+                ", picked up"
+            } else {
+                ""
+            }
+        };
+        match Self::hit(column, row) {
+            Some(Selection::Board(square)) => {
+                let piece = position
+                    .piece(square)
+                    .map_or(Cow::Borrowed("empty"), |piece| {
+                        let owner = PLAYER_NAMES[usize::from(piece.owner)];
+                        Cow::Owned(format!("{owner} {}", piece.kind.name()))
+                    });
+                let hinted = if self.game.hint().is_some_and(|mv| touches(mv, square)) {
+                    ", hint"
+                } else {
+                    ""
+                };
+                let picked = picked(Selection::Board(square));
+                format!("{}: {piece}{picked}{hinted}", square_name(square))
+            }
+            Some(Selection::Hand(kind)) => {
+                let owner = if column == GOTE_HAND_COLUMN {
+                    GOTE
+                } else {
+                    SENTE
+                };
+                let count = position.in_hand(owner, kind);
+                let picked = picked(Selection::Hand(kind));
+                let name = PLAYER_NAMES[usize::from(owner)];
+                format!("{name} hand: {count} {}{picked}", kind.name())
+            }
+            None => String::new(),
+        }
     }
 
     /// Whether the board is shown from Gote's side: for the player of Gote over the
@@ -507,7 +551,10 @@ impl Game for ShogiGame {
             self.game
                 .move_list(ui, |shogi, _| Cow::Borrowed(shogi.notation()));
         });
-        self.cursor.paint(ui, &layout.centers(), layout.cell());
+        self.cursor
+            .paint(ui, &layout.centers(), layout.cell(), |index| {
+                self.cell_name(index)
+            });
         self.layout = Some(layout);
     }
 }

@@ -267,7 +267,19 @@ impl Game for GoGame {
             ui.separator();
             self.game.move_list(ui, Self::notation);
         });
-        self.cursor.paint(ui, &layout.centers(), layout.cell());
+        let hint = self.game.hint();
+        self.cursor
+            .paint(ui, &layout.centers(), layout.cell(), |point| {
+                let stone = self
+                    .game
+                    .shown()
+                    .stone(point)
+                    .map_or("empty", |side| SIDE_NAMES[side]);
+                // Go has 81 points, so the index fits in a u8.
+                let mv = u8::try_from(point).unwrap_or(u8::MAX);
+                let hinted = if hint == Some(mv) { ", hint" } else { "" };
+                format!("{}: {stone}{hinted}", move_name(mv))
+            });
         self.layout = Some(layout);
     }
 }
@@ -331,7 +343,8 @@ mod tests {
         click_point(&mut harness, 40);
         click_point(&mut harness, 41);
 
-        harness.get_by_label_contains("E5").click();
+        // Move names are padded to line up; the board point reads "E5: Black".
+        harness.get_by_label(&format!("{:<7}", "E5")).click();
         harness.run_steps(2);
 
         assert_eq!(harness.state().game.shown().stone(41), None);

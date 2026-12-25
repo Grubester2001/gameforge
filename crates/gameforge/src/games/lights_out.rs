@@ -98,7 +98,15 @@ impl Game for LightsOutGame {
         {
             paint_hint(painter, layout.cell_rect(x, y));
         }
-        self.cursor.paint(ui, &layout.centers(), layout.cell());
+        self.cursor
+            .paint(ui, &layout.centers(), layout.cell(), |index| {
+                let on = self.game.is_on(index % SIZE, index / SIZE);
+                format!(
+                    "{}: {}",
+                    layout.place_name(index),
+                    if on { "on" } else { "off" }
+                )
+            });
         self.layout = Some(layout);
     }
 }

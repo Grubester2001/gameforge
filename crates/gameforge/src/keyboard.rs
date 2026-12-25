@@ -6,7 +6,8 @@
 //! player pressed, whether with the mouse or the keyboard, so both share one code path.
 
 use eframe::egui::{
-    Color32, Key, Modifiers, Pos2, Rect, Response, Stroke, StrokeKind, Ui, Vec2, vec2,
+    AsIdSalt, Color32, Key, Modifiers, Pos2, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui,
+    Vec2, WidgetInfo, vec2,
 };
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +21,20 @@ pub struct Press {
     pub pos: Pos2,
     /// Whether it was the secondary action: a right-click, or F on the keyboard.
     pub secondary: bool,
+}
+
+/// Give `rect` a node for screen readers, described by `info` (only called while a screen
+/// reader or a test asks). The node only senses hovering, so clicks reach what lies below.
+///
+/// # Arguments
+///
+/// * `ui` - Where the region is.
+/// * `rect` - The region on screen.
+/// * `salt` - Tells this region apart from the others in `ui`, such as `("spot", 3)`.
+/// * `info` - The node's role and text.
+pub fn label_region(ui: &Ui, rect: Rect, salt: impl AsIdSalt, info: impl Fn() -> WidgetInfo) {
+    ui.interact(rect, ui.scope_id().with(salt), Sense::hover())
+        .widget_info(info);
 }
 
 /// The keyboard highlight on one board.
@@ -129,8 +144,25 @@ impl KeyCursor {
         targets.get(self.target?).copied()
     }
 
-    /// Outline the highlighted spot with a square of side `size`.
-    pub fn paint(&self, ui: &Ui, targets: &[Pos2], size: f32) {
+    /// Outline the highlighted spot with a square of side `size`, and give every spot a
+    /// node for screen readers, read out as `describe(index)` and marked selected under the
+    /// highlight. The nodes only sense hovering, so clicks still reach the board below.
+    ///
+    /// # Arguments
+    ///
+    /// * `ui` - Where to draw.
+    /// * `targets` - The spots, as given to [`Self::press`].
+    /// * `size` - Side of the square around each spot.
+    /// * `describe` - What is at a spot, such as "E5, open water". It is only called while
+    ///   a screen reader (or a test) asks, so building the text costs nothing otherwise.
+    pub fn paint(&self, ui: &Ui, targets: &[Pos2], size: f32, describe: impl Fn(usize) -> String) {
+        for (index, &spot) in targets.iter().enumerate() {
+            let rect = Rect::from_center_size(spot, Vec2::splat(size));
+            let selected = self.target == Some(index);
+            label_region(ui, rect, ("spot", index), || {
+                WidgetInfo::selected(Role::Cell, true, selected, describe(index))
+            });
+        }
         if let Some(spot) = self.spot(targets) {
             ui.painter().rect_stroke(
                 Rect::from_center_size(spot, Vec2::splat(size)),
@@ -144,8 +176,10 @@ impl KeyCursor {
 
 #[cfg(test)]
 mod tests {
+    use eframe::egui::accesskit::Toggled;
     use eframe::egui::{Sense, pos2};
     use egui_kittest::Harness;
+    use egui_kittest::kittest::{NodeT, Queryable};
 
     use super::*;
 
@@ -181,6 +215,9 @@ mod tests {
                 if let Some(press) = board.cursor.press(ui, &response, &grid()) {
                     board.presses.push(press);
                 }
+                board
+                    .cursor
+                    .paint(ui, &grid(), 8.0, |index| format!("Spot {index}"));
             },
             Board::default(),
         )
@@ -228,5 +265,25 @@ mod tests {
         harness.run();
 
         assert_eq!(harness.state().presses, []);
+    }
+
+    #[test]
+    fn every_spot_has_a_label_and_the_highlighted_one_is_selected() {
+        let selected = |harness: &Harness<'_, Board>, label: &str| {
+            // egui reports a selected node to screen readers as toggled on.
+            harness.get_by_label(label).accesskit_node().toggled() == Some(Toggled::True)
+        };
+        let mut harness = harness();
+        harness.run();
+        assert!(!selected(&harness, "Spot 4"));
+
+        // The first arrow shows the highlight on the first spot; the next one moves it.
+        for key in [Key::ArrowDown, Key::ArrowRight] {
+            harness.key_press(key);
+            harness.run();
+        }
+
+        assert!(!selected(&harness, "Spot 0"));
+        assert!(selected(&harness, "Spot 1"));
     }
 }

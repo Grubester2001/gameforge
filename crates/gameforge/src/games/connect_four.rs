@@ -239,7 +239,23 @@ impl Game for ConnectFourGame {
             ui.ctx().request_repaint();
         }
         self.paint(ui, &layout, hover_column, now);
-        self.cursor.paint(ui, &layout.centers(), layout.cell());
+        self.cursor
+            .paint(ui, &layout.centers(), layout.cell(), |index| {
+                let (column, from_top) = (index % COLUMNS, index / COLUMNS);
+                if from_top == 0 {
+                    return format!("Column {}: drop a disc here", column + 1);
+                }
+                let row = ROWS - from_top;
+                let disc = self
+                    .board()
+                    .disc(column, row)
+                    .map_or("empty", |player| PLAYER_NAMES[usize::from(player)]);
+                format!(
+                    "Column {}, row {} from the bottom: {disc}",
+                    column + 1,
+                    row + 1
+                )
+            });
         self.layout = Some(layout);
     }
 }

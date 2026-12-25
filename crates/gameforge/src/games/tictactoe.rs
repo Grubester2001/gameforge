@@ -144,7 +144,13 @@ impl Game for TicTacToeGame {
             self.game.play_human(y * 3 + x);
         }
         self.paint(ui, &layout);
-        self.cursor.paint(ui, &layout.centers(), layout.cell());
+        let hint = self.game.hint();
+        self.cursor
+            .paint(ui, &layout.centers(), layout.cell(), |square| {
+                let mark = self.board().squares()[square].map_or("empty", Mark::name);
+                let hinted = if hint == Some(square) { ", hint" } else { "" };
+                format!("{}: {mark}{hinted}", layout.place_name(square))
+            });
         self.layout = Some(layout);
     }
 }
@@ -202,6 +208,18 @@ mod tests {
         assert_eq!(harness.state().game.hint(), Some(2));
         click_square(&mut harness, 8);
         assert_eq!(harness.state().game.hint(), None);
+    }
+
+    #[test]
+    fn screen_readers_hear_each_square_and_its_mark() {
+        let mut harness = harness(Opponent::Human);
+        harness.run();
+        assert!(harness.query_by_label("Row 1, column 1: empty").is_some());
+
+        click_square(&mut harness, 0);
+
+        assert!(harness.query_by_label("Row 1, column 1: X").is_some());
+        assert!(harness.query_by_label("Row 3, column 3: empty").is_some());
     }
 
     #[test]

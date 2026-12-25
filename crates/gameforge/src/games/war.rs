@@ -257,7 +257,13 @@ impl Game for WarGame {
         }
         self.run_auto_play(ui);
         self.paint(ui, &layout);
-        self.cursor.paint(ui, &targets, layout.your_pile.height());
+        self.cursor
+            .paint(ui, &targets, layout.your_pile.height(), |_| {
+                format!(
+                    "Your pile: {} cards; press to play the top card",
+                    self.game.cards_held(Player::You)
+                )
+            });
         self.layout = Some(layout);
     }
 }

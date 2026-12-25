@@ -64,6 +64,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   should stay unknown (the card games against the computer, Blackjack, Five Dice, Sea
   Battle, Minesweeper, Memory Match, Word Guess and Hangman); Backgammon undoes steps only
   within the current roll.
+- Screen reader labels: every square, card, pile, peg, die and pit the keyboard
+  highlight can reach now tells screen readers what is on it (and whether it is picked up,
+  playable or the hint), with the highlighted one marked selected. Sudoku and Math Sudoku
+  squares, sliding tiles, Word Guess and Code Breaker rows, the Hangman word, Blackjack
+  hands, the Hearts trick, the poker board and every seat panel are labelled as well.
+  Cards are written out in full, such as "Queen of hearts", in labels and commentary.
 
 ### Changed
 

@@ -1,5 +1,6 @@
 //! Shared pieces of the solitaire tables: the column grid, fanned columns and dragging cards.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Response, Ui, Vec2, pos2, vec2};
@@ -124,6 +125,43 @@ pub fn column_spots(rects: &[Rect], face_down: usize) -> impl Iterator<Item = Po
             Some(next) => pos2(rect.center().x, f32::midpoint(rect.top(), next.top())),
             None => rect.center(),
         })
+}
+
+/// What spot `index` stands for among the spots [`column_spots`] gives for `columns` one
+/// after another, for screen readers: "Column 3: Queen of hearts, top card".
+///
+/// # Arguments
+///
+/// * `columns` - Each column's cards, bottom first, and how many of them are face down.
+/// * `index` - The spot, counted from the first column's lowest face-up card.
+///
+/// # Returns
+///
+/// The description, or `None` when `index` is past the last spot.
+pub fn column_spot_name<'a>(
+    columns: impl IntoIterator<Item = (&'a [Card], usize)>,
+    mut index: usize,
+) -> Option<String> {
+    for (number, (cards, face_down)) in columns.into_iter().enumerate() {
+        let face_up = cards.len().saturating_sub(face_down);
+        if index >= face_up {
+            index -= face_up;
+            continue;
+        }
+        let card = cards[face_down + index];
+        let top = if index + 1 == face_up {
+            ", top card"
+        } else {
+            ""
+        };
+        let below = if index == 0 && face_down > 0 {
+            Cow::Owned(format!(", {face_down} face down beneath"))
+        } else {
+            Cow::Borrowed("")
+        };
+        return Some(format!("Column {}: {card}{top}{below}", number + 1));
+    }
+    None
 }
 
 /// Paint a solitaire column: an empty outline when it has no cards, else its cards face down
@@ -424,5 +462,24 @@ mod tests {
         let point = drag.drop_point(pos2(110.0, 105.0), vec2(60.0, 80.0));
 
         assert_eq!(point, pos2(130.0, 140.0));
+    }
+
+    #[test]
+    fn column_spots_are_named_across_columns_from_the_lowest_face_up_card() {
+        let king = Card::new(Rank::King, Suit::Hearts);
+        let queen = Card::new(Rank::Queen, Suit::Clubs);
+        let first = [ACE, king];
+        let second = [queen];
+        let columns = || [(&first[..], 1), (&second[..], 0)];
+
+        assert_eq!(
+            column_spot_name(columns(), 0).as_deref(),
+            Some("Column 1: King of hearts, top card, 1 face down beneath")
+        );
+        assert_eq!(
+            column_spot_name(columns(), 1).as_deref(),
+            Some("Column 2: Queen of clubs, top card")
+        );
+        assert_eq!(column_spot_name(columns(), 2), None);
     }
 }

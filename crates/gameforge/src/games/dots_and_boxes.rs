@@ -237,7 +237,27 @@ impl Game for DotsAndBoxesGame {
             self.draw_line(line);
         }
         self.paint(ui, &layout, hovered);
-        self.cursor.paint(ui, &targets, layout.cell() * 0.5);
+        let board = self.board();
+        let hint = self.game.hint();
+        self.cursor
+            .paint(ui, &targets, layout.cell() * 0.5, |line| {
+                let [(x1, y1), (x2, y2)] = board.line_ends(line);
+                let state = if board.is_drawn(line) {
+                    "drawn"
+                } else if hint == Some(line) {
+                    "open, hint"
+                } else {
+                    "open"
+                };
+                // Dots are counted from 1 at the top left, column first.
+                format!(
+                    "Line from dot {},{} to dot {},{}: {state}",
+                    x1 + 1,
+                    y1 + 1,
+                    x2 + 1,
+                    y2 + 1
+                )
+            });
         self.layout = Some(layout);
     }
 }

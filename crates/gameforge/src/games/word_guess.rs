@@ -4,8 +4,8 @@
 use std::borrow::Cow;
 
 use eframe::egui::{
-    Align2, Button, Color32, FontId, Key, Modifiers, Painter, Rect, RichText, Sense, Stroke,
-    StrokeKind, Ui, pos2, vec2,
+    Align2, Button, Color32, FontId, Key, Modifiers, Painter, Rect, RichText, Role, Sense, Stroke,
+    StrokeKind, Ui, WidgetInfo, pos2, vec2,
 };
 use gameforge_core::random_seed;
 use gameforge_core::word_guess::{GuessError, MAX_GUESSES, Mark, Status, WORD_LENGTH, WordGuess};
@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{KEY_ROWS, KEY_SIZE, key_row_indent, typed_letters};
 use crate::game::Game;
+use crate::keyboard::label_region;
 use crate::stats::Outcome;
 
 /// Largest tile side, in points.
@@ -141,6 +142,32 @@ impl WordGuessGame {
         clicked
     }
 
+    /// What guess row `row` shows, for screen readers: each letter with its mark, the
+    /// letters being typed, or nothing yet.
+    fn row_text(&self, row: usize) -> String {
+        let guesses = self.game.guesses();
+        let Some((word, marks)) = guesses.get(row) else {
+            return if row == guesses.len() && !self.input.is_empty() {
+                format!("Guess {}: typing {}", row + 1, self.input)
+            } else {
+                format!("Guess {}: empty", row + 1)
+            };
+        };
+        let letters: Vec<String> = word
+            .iter()
+            .zip(marks)
+            .map(|(&letter, mark)| {
+                let mark = match mark {
+                    Mark::Exact => "in the right place",
+                    Mark::Present => "elsewhere in the word",
+                    Mark::Absent => "not in the word",
+                };
+                format!("{} {mark}", char::from(letter))
+            })
+            .collect();
+        format!("Guess {}: {}", row + 1, letters.join(", "))
+    }
+
     /// Paint the six rows of tiles centred in `area`.
     fn paint(&self, ui: &Ui, area: Rect) {
         let painter = ui.painter_at(area);
@@ -156,6 +183,14 @@ impl WordGuessGame {
         let ink = ui.visuals().strong_text_color();
         let guesses = self.game.guesses();
         for row in 0..MAX_GUESSES {
+            #[allow(clippy::cast_precision_loss)]
+            let row_rect = Rect::from_min_size(
+                pos2(left, area.top() + row as f32 * tile),
+                vec2(width, tile),
+            );
+            label_region(ui, row_rect, ("guess", row), || {
+                WidgetInfo::labeled(Role::Row, true, self.row_text(row))
+            });
             for column in 0..WORD_LENGTH {
                 #[allow(clippy::cast_precision_loss)]
                 let min = pos2(left + column as f32 * tile, area.top() + row as f32 * tile);

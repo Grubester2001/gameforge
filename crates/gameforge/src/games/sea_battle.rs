@@ -289,7 +289,21 @@ impl Game for SeaBattleGame {
         self.handle_input(ui, &response, &layout);
         self.paint(ui, &layout);
         let enemy = layout.sea(COMPUTER);
-        self.cursor.paint(ui, &enemy.centers(), enemy.cell());
+        let sea = self.game.sea(COMPUTER);
+        let hint = self.hint();
+        self.cursor
+            .paint(ui, &enemy.centers(), enemy.cell(), |square| {
+                let what = match sea.shot(square) {
+                    Shot::Open if hint == Some(square) => "open water, hint",
+                    Shot::Open => "open water",
+                    Shot::Miss => "miss",
+                    Shot::Hit if sea.ship(square).is_some_and(|ship| sea.is_sunk(ship)) => {
+                        "hit, ship sunk"
+                    }
+                    Shot::Hit => "hit",
+                };
+                format!("Enemy {}: {what}", square_name(square))
+            });
         self.layout = Some(layout);
     }
 }

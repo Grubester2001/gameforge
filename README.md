@@ -24,6 +24,10 @@ roadmap" Claude document.
 - Every game plays from the keyboard: arrow keys move a blue highlight between squares,
   cards or piles, Enter or Space acts on it like a click, and F does a right-click's job
   (flag a mine, mark a square empty). Tab reaches the buttons. Each Help window lists these.
+- Screen readers can read every board: each square, card, pile, peg or die says what is on
+  it ("e4: white knight", "Column 3: Queen of hearts, top card"), and the one under the
+  keyboard highlight is marked selected. Tricks, the poker board, seat panels, guess rows
+  and hands are read out too.
 - Zoom with Ctrl + scroll wheel, Ctrl + = and Ctrl + -, or from Settings.
 - Settings also picks the theme (Dark, Light, Dark Blue or Gray), the card back, the Chess
   and Checkers board colors, and can turn animations and sound effects off. Color-blind

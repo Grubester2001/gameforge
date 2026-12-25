@@ -2,7 +2,9 @@
 
 use std::borrow::Cow;
 
-use eframe::egui::{Align2, CornerRadius, FontId, Key, Sense, Stroke, StrokeKind, Ui};
+use eframe::egui::{
+    Align2, CornerRadius, FontId, Key, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo,
+};
 use gameforge_core::plan::Plan;
 use gameforge_core::random_seed;
 use gameforge_core::sliding::{Direction, SlidingPuzzle};
@@ -11,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::{HintRequest, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
+use crate::keyboard::label_region;
 use crate::stats::Outcome;
 
 const MAX_CELL: f32 = 100.0;
@@ -130,10 +133,19 @@ impl Game for SlidingGame {
         let text = visuals.strong_text_color();
         let edge = Stroke::new(1.0, visuals.weak_text_color());
         for (position, &tile) in self.puzzle.tiles().iter().enumerate() {
+            let rect = layout.cell_rect(position % size, position / size);
+            label_region(ui, rect, ("square", position), || {
+                let what = match tile {
+                    0 => Cow::Borrowed("gap"),
+                    _ if hinted == Some(position) => Cow::Owned(format!("tile {tile}, hint")),
+                    _ => Cow::Owned(format!("tile {tile}")),
+                };
+                let text = format!("{}: {what}", layout.place_name(position));
+                WidgetInfo::labeled(Role::Cell, true, text)
+            });
             if tile == 0 {
                 continue;
             }
-            let rect = layout.cell_rect(position % size, position / size);
             let inner = rect.shrink(rect.width() * 0.04);
             painter.rect(
                 inner,

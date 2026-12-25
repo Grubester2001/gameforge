@@ -152,7 +152,20 @@ impl FiveDiceGame {
                 paint_hint(painter, rect.expand(4.0));
             }
         }
-        self.cursor.paint(ui, &targets, DIE_SIZE * 1.15);
+        let (dice, held) = (self.game.dice(), self.game.held());
+        self.cursor.paint(ui, &targets, DIE_SIZE * 1.15, |index| {
+            let face = if rolled {
+                Cow::Owned(dice[index].to_string())
+            } else {
+                Cow::Borrowed("not rolled")
+            };
+            let kept = if held[index] { ", kept" } else { "" };
+            let hinted = match hint {
+                Some(Hint::Keep(keep)) if keep[index] => ", hint: keep",
+                Some(Hint::Roll | Hint::Keep(_) | Hint::Score(_)) | None => "",
+            };
+            format!("Die {}: {face}{kept}{hinted}", index + 1)
+        });
         self.dice_area = Some(area);
 
         ui.vertical_centered(|ui| {
