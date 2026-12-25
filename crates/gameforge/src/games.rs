@@ -328,7 +328,7 @@ pub fn paint_hint(painter: &Painter, rect: Rect) {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct HintRequest {
     /// The game's move count when Hint was pressed.
-    at: Option<usize>,
+    at: Option<u32>,
 }
 
 impl HintRequest {
@@ -343,7 +343,7 @@ impl HintRequest {
     /// # Returns
     ///
     /// Whether it was pressed this frame.
-    pub fn button(&mut self, ui: &mut Ui, enabled: bool, moves: usize) -> bool {
+    pub fn button(&mut self, ui: &mut Ui, enabled: bool, moves: u32) -> bool {
         let pressed = ui
             .add_enabled(enabled, Button::new("Hint"))
             .on_hover_text("Show the next move of a short way to finish")
@@ -356,7 +356,7 @@ impl HintRequest {
 
     /// Whether the hint shows: no move has been made, or undone, since Hint was pressed.
     #[must_use]
-    pub fn showing(self, moves: usize) -> bool {
+    pub fn showing(self, moves: u32) -> bool {
         self.at == Some(moves)
     }
 }

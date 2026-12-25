@@ -198,12 +198,6 @@ impl KlondikeGame {
         }
     }
 
-    /// Moves so far, as a count for [`HintRequest`].
-    fn moves(&self) -> usize {
-        // A `u32` always fits in `usize` on the 32- and 64-bit targets the app supports.
-        usize::try_from(self.game.moves()).unwrap_or(usize::MAX)
-    }
-
     fn auto_complete(&mut self, ui: &Ui) {
         if self.drag.is_some() || !self.game.can_auto_complete() {
             return;
@@ -362,8 +356,7 @@ impl Game for KlondikeGame {
                 }
             }
             ui.separator();
-            let moves = self.moves();
-            self.hint.button(ui, !self.game.is_won(), moves);
+            self.hint.button(ui, !self.game.is_won(), self.game.moves());
         });
         ui.separator();
 
@@ -376,7 +369,11 @@ impl Game for KlondikeGame {
         self.handle_input(&response, &layout, pointer, press);
         self.auto_complete(ui);
         self.paint(ui, &layout, pointer);
-        if let Some(hint) = self.game.hint().filter(|_| self.hint.showing(self.moves())) {
+        if let Some(hint) = self
+            .game
+            .hint()
+            .filter(|_| self.hint.showing(self.game.moves()))
+        {
             for rect in hint_rects(&layout, &self.game, hint) {
                 paint_hint(ui.painter(), rect);
             }
@@ -453,7 +450,7 @@ mod tests {
         assert_eq!(hint_rects(&layout(&harness), game, hint).len(), frames);
         harness.state_mut().game.draw().expect("the stock is full");
         harness.run();
-        assert!(!harness.state().hint.showing(harness.state().moves()));
+        assert!(!harness.state().hint.showing(harness.state().game.moves()));
     }
 
     #[test]

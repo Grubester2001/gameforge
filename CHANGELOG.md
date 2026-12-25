@@ -37,7 +37,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   puzzle (the next slide of a plan that places the tiles one at a time; it stays in use
   while followed). The hint shows until the next move.
 - Hint for Solitaire (a card to a foundation, a run that uncovers a hidden card, the
-  waste card onto the table, or a draw when a hidden card could play) and FreeCell (the
+  waste card onto the table, or a draw when a hidden card could play), Spider (a run
+  onto its own suit, a run that uncovers a hidden card, emptying a column, or a deal)
+  and FreeCell (the
   next move of a winning line, worked out in the background; it solves 99 of the first
   100 deals and says so when it finds none).
 

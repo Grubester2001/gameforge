@@ -5,12 +5,13 @@ use std::borrow::Cow;
 use eframe::egui::{self, Pos2, Rect, Sense, Ui, Vec2, vec2};
 use gameforge_core::cards::{Card, Rank};
 use gameforge_core::random_seed;
-use gameforge_core::spider::{COLUMNS, MoveError, RUNS, Source, Spider, SuitCount};
+use gameforge_core::spider::{COLUMNS, Hint, MoveError, RUNS, Source, Spider, SuitCount};
 use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{paint_card_back, paint_card_face, paint_empty_slot};
 use crate::card_table::{Drag, TableGrid, column_spots, fan_column, paint_column, paint_solved};
 use crate::game::Game;
+use crate::games::{HintRequest, paint_hint};
 use crate::keyboard::{KeyCursor, Press};
 use crate::sound::{Cue, on_ok};
 use crate::stats::Outcome;
@@ -97,6 +98,8 @@ pub struct SpiderGame {
     refusal: Option<MoveError>,
     drag: Option<Drag<Source>>,
     layout: Option<TableLayout>,
+    #[serde(skip)]
+    hint: HintRequest,
 }
 
 impl SpiderGame {
@@ -109,6 +112,26 @@ impl SpiderGame {
             refusal: None,
             drag: None,
             layout: None,
+            hint: HintRequest::default(),
+        }
+    }
+
+    /// Where the hint frames go: the run to move and the column it goes to, or the stock.
+    fn hint_rects(&self, layout: &TableLayout, hint: Hint) -> Vec<Rect> {
+        match hint {
+            Hint::Deal => vec![layout.stock],
+            Hint::Move(source, target) => {
+                let run = layout.column_cards(&self.game, source.column);
+                let moving = run
+                    .get(source.index..)
+                    .and_then(|run| Some(run.first()?.union(*run.last()?)));
+                let landing = layout
+                    .column_cards(&self.game, target)
+                    .last()
+                    .copied()
+                    .unwrap_or(layout.columns[target]);
+                moving.into_iter().chain([landing]).collect()
+            }
         }
     }
 
@@ -251,6 +274,8 @@ impl Game for SpiderGame {
                     self.redeal(suit_count);
                 }
             }
+            ui.separator();
+            self.hint.button(ui, !self.game.is_won(), self.game.moves());
         });
         ui.separator();
 
@@ -262,6 +287,15 @@ impl Game for SpiderGame {
         let press = self.cursor.press(ui, &response, &targets);
         self.handle_input(&response, &layout, pointer, press);
         self.paint(ui, &layout, pointer);
+        if let Some(hint) = self
+            .game
+            .hint()
+            .filter(|_| self.hint.showing(self.game.moves()))
+        {
+            for rect in self.hint_rects(&layout, hint) {
+                paint_hint(ui.painter(), rect);
+            }
+        }
         self.cursor.paint(ui, &targets, layout.card.x * 0.7);
         self.layout = Some(layout);
     }
@@ -294,6 +328,24 @@ mod tests {
         harness.run();
         harness.drop_at(pos);
         harness.run();
+    }
+
+    #[test]
+    fn hint_frames_its_cards_until_the_next_move() {
+        let mut harness = harness(SpiderGame::new(1, SuitCount::One));
+        harness.run();
+
+        harness.get_by_label("Hint").click();
+        harness.run();
+
+        let state = harness.state();
+        assert!(state.hint.showing(0));
+        let hint = state.game.hint().expect("a fresh deal has a next step");
+        let frames = if hint == Hint::Deal { 1 } else { 2 };
+        assert_eq!(state.hint_rects(&layout(&harness), hint).len(), frames);
+        harness.state_mut().game.deal().expect("the stock is full");
+        harness.run();
+        assert!(!harness.state().hint.showing(harness.state().game.moves()));
     }
 
     #[test]

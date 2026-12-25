@@ -66,6 +66,15 @@ pub struct Source {
     pub index: usize,
 }
 
+/// A suggested next step, from [`Spider::hint`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hint {
+    /// Move the run at the source onto the column.
+    Move(Source, usize),
+    /// Deal a new row from the stock.
+    Deal,
+}
+
 /// Why an action was refused. The game state is unchanged after any error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum MoveError {
@@ -303,6 +312,57 @@ impl Spider {
         Ok(())
     }
 
+    /// A good next step, or `None` when nothing helps (or the game is won). In order of
+    /// preference: a run onto the same suit one rank higher, which lengthens a one-suit
+    /// run; a run that uncovers a face-down card, onto a card before an empty column; a
+    /// whole column onto a card, which empties it; and dealing a new row.
+    ///
+    /// Each suggested move lengthens a one-suit run, turns a card up or empties a column,
+    /// so following the hints never goes round in circles.
+    #[must_use]
+    pub fn hint(&self) -> Option<Hint> {
+        if self.is_won() {
+            return None;
+        }
+        let columns = &self.table.columns;
+        // The longest movable run on top of each column.
+        let runs: Vec<Source> = (0..COLUMNS)
+            .filter_map(|column| {
+                let cards = columns[column].cards();
+                let lowest = columns[column].face_down();
+                let index = (lowest..cards.len()).find(|&index| is_suited_run(&cards[index..]))?;
+                Some(Source { column, index })
+            })
+            .collect();
+        let top = |column: usize| columns[column].cards().last();
+        let moves = |source: Source| (0..COLUMNS).map(move |target| (source, target));
+        let same_suit = runs
+            .iter()
+            .flat_map(|&source| moves(source))
+            .find(|&(source, target)| {
+                let bottom = columns[source.column].cards()[source.index];
+                self.can_move(source, target)
+                    && top(target).is_some_and(|card| card.suit() == bottom.suit())
+            });
+        let uncovering = runs
+            .iter()
+            .filter(|source| source.index > 0 && source.index == columns[source.column].face_down())
+            .flat_map(|&source| moves(source))
+            .filter(|&(source, target)| self.can_move(source, target))
+            .min_by_key(|&(_, target)| top(target).is_none());
+        let emptying = runs
+            .iter()
+            .filter(|source| source.index == 0)
+            .flat_map(|&source| moves(source))
+            .find(|&(source, target)| top(target).is_some() && self.can_move(source, target));
+        if let Some((source, target)) = same_suit.or(uncovering).or(emptying) {
+            return Some(Hint::Move(source, target));
+        }
+        let can_deal =
+            self.deals_left() > 0 && columns.iter().all(|column| !column.cards().is_empty());
+        can_deal.then_some(Hint::Deal)
+    }
+
     /// The best column for the run at `source` on a single click: one whose top card has the
     /// same suit, then any other card that fits, then an empty column.
     #[must_use]
@@ -380,6 +440,69 @@ mod tests {
             suit_count: SuitCount::Four,
             history: Vec::new(),
         }
+    }
+
+    #[test]
+    fn hint_builds_on_the_same_suit_first_then_uncovers_a_card() {
+        let mut game = empty_game();
+        game.table.columns[0] = Column {
+            cards: vec![card(Rank::Two, Suit::Clubs), card(Rank::Five, Suit::Hearts)],
+            face_down: 1,
+        };
+        game.table.columns[1] = face_up(vec![card(Rank::Six, Suit::Spades)]);
+        game.table.columns[2] = face_up(vec![card(Rank::Six, Suit::Hearts)]);
+
+        assert_eq!(
+            game.hint(),
+            Some(Hint::Move(
+                Source {
+                    column: 0,
+                    index: 1
+                },
+                2
+            ))
+        );
+        game.table.columns[2] = face_up(vec![card(Rank::Nine, Suit::Hearts)]);
+        assert_eq!(
+            game.hint(),
+            Some(Hint::Move(
+                Source {
+                    column: 0,
+                    index: 1
+                },
+                1
+            ))
+        );
+    }
+
+    #[test]
+    fn following_hints_never_goes_round_in_circles() {
+        for seed in 0..20 {
+            let mut game = Spider::new(seed, SuitCount::One);
+
+            while let Some(hint) = game.hint() {
+                match hint {
+                    Hint::Move(source, target) => game.move_cards(source, target),
+                    Hint::Deal => game.deal(),
+                }
+                .expect("hints are legal");
+                assert!(game.moves() < 1000, "seed {seed}: the hints loop");
+            }
+        }
+    }
+
+    #[test]
+    fn hint_deals_only_when_every_column_holds_a_card() {
+        let mut game = empty_game();
+        // Kings go on nothing, so no move is possible.
+        for column in &mut game.table.columns {
+            *column = face_up(vec![card(Rank::King, Suit::Clubs)]);
+        }
+        game.table.stock = vec![card(Rank::Ace, Suit::Clubs); COLUMNS];
+
+        assert_eq!(game.hint(), Some(Hint::Deal));
+        game.table.columns[9].cards.clear();
+        assert_eq!(game.hint(), None);
     }
 
     /// King down to `lowest` in `suit`, bottom first.

@@ -39,17 +39,11 @@ impl SlidingGame {
         }
     }
 
-    /// Moves so far, as a count for [`HintRequest`].
-    fn moves(&self) -> usize {
-        // A `u32` always fits in `usize` on the 32- and 64-bit targets the app supports.
-        usize::try_from(self.puzzle.moves()).unwrap_or(usize::MAX)
-    }
-
     /// The tile the plan slides next, once the player has asked for a hint.
     fn hinted_tile(&self) -> Option<usize> {
         self.plan
             .as_ref()
-            .filter(|_| self.hint.showing(self.moves()))?
+            .filter(|_| self.hint.showing(self.puzzle.moves()))?
             .next_move(self.puzzle.tiles())
     }
 
@@ -105,7 +99,7 @@ impl Game for SlidingGame {
                 }
             }
             ui.separator();
-            let moves = self.moves();
+            let moves = self.puzzle.moves();
             let off_plan = self
                 .plan
                 .as_ref()

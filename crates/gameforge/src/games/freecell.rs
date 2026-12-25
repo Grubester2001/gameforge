@@ -110,9 +110,8 @@ struct Hints {
 impl Hints {
     /// The Hint button: it starts a search when the current plan does not cover `game`.
     fn button(&mut self, ui: &mut Ui, game: &FreeCell) {
-        let moves = usize::try_from(game.moves()).unwrap_or(usize::MAX);
         let enabled = !game.is_won() && self.planning.is_none();
-        if self.request.button(ui, enabled, moves) && self.next_move(game).is_none() {
+        if self.request.button(ui, enabled, game.moves()) && self.next_move(game).is_none() {
             let game = game.clone();
             self.no_win = false;
             self.planning = Some(Background::spawn(move || game.plan()));
@@ -144,8 +143,7 @@ impl Hints {
 
     /// Whether the player asked for a hint since the last move.
     fn asked(&self, game: &FreeCell) -> bool {
-        self.request
-            .showing(usize::try_from(game.moves()).unwrap_or(usize::MAX))
+        self.request.showing(game.moves())
     }
 }
 

@@ -102,6 +102,12 @@ impl HanoiGame {
         }
     }
 
+    /// Moves so far, as a count for [`HintRequest`]. An 8-disk game cannot come near
+    /// `u32::MAX` moves in practice.
+    fn moves(&self) -> u32 {
+        u32::try_from(self.game.moves()).unwrap_or(u32::MAX)
+    }
+
     fn click_peg(&mut self, peg: usize) {
         match self.selected.take() {
             None if !self.game.pegs()[peg].is_empty() => self.selected = Some(peg),
@@ -155,8 +161,7 @@ impl Game for HanoiGame {
                 }
             }
             ui.separator();
-            self.hint
-                .button(ui, !self.game.is_solved(), self.game.moves());
+            self.hint.button(ui, !self.game.is_solved(), self.moves());
         });
         ui.separator();
 
@@ -175,7 +180,7 @@ impl Game for HanoiGame {
         let hint = self
             .game
             .next_move()
-            .filter(|_| self.hint.showing(self.game.moves()));
+            .filter(|_| self.hint.showing(self.moves()));
         let painter = ui.painter();
         let wood = ui.visuals().weak_text_color();
         let base = Rect::from_min_max(
@@ -263,7 +268,7 @@ mod tests {
         click(&mut harness, 0);
         click(&mut harness, 2);
 
-        assert!(!harness.state().hint.showing(harness.state().game.moves()));
+        assert!(!harness.state().hint.showing(harness.state().moves()));
     }
 
     #[test]

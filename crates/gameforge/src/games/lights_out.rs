@@ -38,12 +38,6 @@ impl LightsOutGame {
             layout: None,
         }
     }
-
-    /// Presses so far, as a count for [`HintRequest`].
-    fn presses(&self) -> usize {
-        // A `u32` always fits in `usize` on the 32- and 64-bit targets the app supports.
-        usize::try_from(self.game.presses()).unwrap_or(usize::MAX)
-    }
 }
 
 impl Game for LightsOutGame {
@@ -72,8 +66,8 @@ impl Game for LightsOutGame {
     }
 
     fn ui(&mut self, ui: &mut Ui) {
-        let presses = self.presses();
-        self.hint.button(ui, !self.game.is_solved(), presses);
+        self.hint
+            .button(ui, !self.game.is_solved(), self.game.presses());
         ui.separator();
         let layout = GridLayout::fit(ui.available_rect_before_wrap(), SIZE, SIZE, MAX_CELL);
         let response = ui.allocate_rect(layout.rect(), Sense::click());
@@ -100,7 +94,7 @@ impl Game for LightsOutGame {
         if let Some((x, y)) = self
             .game
             .hint()
-            .filter(|_| self.hint.showing(self.presses()))
+            .filter(|_| self.hint.showing(self.game.presses()))
         {
             paint_hint(painter, layout.cell_rect(x, y));
         }
@@ -165,6 +159,6 @@ mod tests {
             .expect("an unsolved puzzle has a hint");
         harness.state_mut().game.press(x, y);
         harness.run();
-        assert!(!harness.state().hint.showing(harness.state().presses()));
+        assert!(!harness.state().hint.showing(harness.state().game.presses()));
     }
 }
