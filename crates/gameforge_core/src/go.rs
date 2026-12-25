@@ -10,6 +10,7 @@
 //! plays many quick random games from the current position and favours the moves that win
 //! most often.
 
+use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 use rand::rngs::StdRng;
@@ -72,6 +73,74 @@ pub fn move_name(mv: u8) -> String {
         return "Pass".to_owned();
     }
     format!("{}{}", COLUMN_LETTERS[point % SIZE], SIZE - point / SIZE)
+}
+
+/// SGF's letters for columns and rows, from the top left.
+const SGF_LETTERS: &[u8; SIZE] = b"abcdefghi";
+
+/// A game in SGF (Smart Game Format), the file format Go programs share: the board size,
+/// komi, area scoring, the players, the result once the game is over, and every move.
+///
+/// # Arguments
+///
+/// * `moves` - The moves played from the empty board, in order: points, or [`PASS`].
+/// * `black` - Black's name.
+/// * `white` - White's name.
+///
+/// # Returns
+///
+/// The SGF text. Moves that the rules refuse (which a game never holds) are left out.
+///
+/// # Examples
+///
+/// ```
+/// use gameforge_core::go::{PASS, sgf};
+/// let text = sgf(&[40, PASS], "You", "The computer");
+/// assert!(text.ends_with(";B[ee];W[])"));
+/// ```
+#[must_use]
+pub fn sgf(moves: &[u8], black: &str, white: &str) -> String {
+    let mut game = Go::new();
+    let mut record = String::with_capacity(moves.len() * 6);
+    for &mv in moves {
+        let side = if game.to_move() == BLACK { 'B' } else { 'W' };
+        if game.place(mv).is_err() {
+            continue;
+        }
+        // SGF names a point by column then row, each a letter from "a" at the top left;
+        // an empty value is a pass.
+        // `write!` into a String cannot fail, so its result is safely ignored.
+        let point = usize::from(mv);
+        let _ = if point < POINTS {
+            let letter = |index: usize| char::from(SGF_LETTERS[index]);
+            write!(
+                record,
+                ";{side}[{}{}]",
+                letter(point % SIZE),
+                letter(point / SIZE)
+            )
+        } else {
+            write!(record, ";{side}[]")
+        };
+    }
+    let result = if game.is_over() {
+        let margin = game.score();
+        let winner = if margin > 0.0 { 'B' } else { 'W' };
+        format!("RE[{winner}+{:.1}]", margin.abs())
+    } else {
+        String::new()
+    };
+    format!(
+        "(;FF[4]GM[1]CA[UTF-8]AP[GameForge]SZ[{SIZE}]KM[{KOMI:.1}]RU[Chinese]\
+         PB[{}]PW[{}]{result}\n{record})",
+        sgf_text(black),
+        sgf_text(white)
+    )
+}
+
+/// `text` made safe inside an SGF value, where `]` and `\` must be escaped.
+fn sgf_text(text: &str) -> String {
+    text.replace('\\', "\\\\").replace(']', "\\]")
 }
 
 /// The points of column `column`.
@@ -764,5 +833,18 @@ mod tests {
         let mut ahead = play_all(&[at(4, 4)]);
         ahead.place(PASS).expect("white passes");
         assert_eq!(ahead.choose_move(1, 0.0, &mut rng), Some(PASS));
+    }
+
+    #[test]
+    fn sgf_records_moves_passes_names_and_the_result() {
+        // Black takes the centre, then both pass and the game ends.
+        let text = sgf(&[40, PASS, PASS], "A]B", "White");
+
+        assert!(text.starts_with("(;FF[4]GM[1]"));
+        assert!(text.contains("SZ[9]KM[7.5]"));
+        assert!(text.contains("PB[A\\]B]PW[White]"), "{text}");
+        // Black's lone stone owns the whole board: 81 - 7.5.
+        assert!(text.contains("RE[B+73.5]"), "{text}");
+        assert!(text.ends_with(";B[ee];W[];B[])"), "{text}");
     }
 }

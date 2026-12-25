@@ -487,6 +487,13 @@ where
         }
     }
 
+    /// The moves played from the start, in order, such as for saving the game in a file
+    /// format.
+    #[must_use]
+    pub fn played(&self) -> &[G::Move] {
+        &self.played
+    }
+
     /// Whether there is a move to undo. A network game has no undo: both computers would
     /// have to agree.
     #[must_use]

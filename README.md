@@ -38,7 +38,8 @@ roadmap" Claude document.
   for a win (falling notes for a loss, level ones for a draw). The sounds are made in code,
   so there are no sound files.
 - Chess, Shogi and Go list the moves played beside the board. Click a move to look at
-  the position after it, then Back to the game to carry on.
+  the position after it, then Back to the game to carry on. Copy PGN (Chess) and Copy SGF
+  (Go) put the game on the clipboard in the format other chess and Go programs read.
 - Hints in every game but War (which has no choices to make) and Memory Match (where
   remembering is the game): the two-player board games frame the move the computer would
   play (not in network games), the puzzles and solitaires show a next step, and the card

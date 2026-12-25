@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use eframe::egui::{Color32, CornerRadius, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, pos2};
-use gameforge_core::go::{BLACK, Go, KOMI, PASS, POINTS, SIZE, move_name};
+use gameforge_core::go::{BLACK, Go, KOMI, PASS, POINTS, SIZE, WHITE, move_name, sgf};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
@@ -264,6 +264,15 @@ impl Game for GoGame {
         );
         ui.scope_builder(UiBuilder::new().max_rect(panel), |ui| {
             ui.strong("Moves");
+            if ui
+                .button("Copy SGF")
+                .on_hover_text("Copy the game in SGF, the file format Go programs share")
+                .clicked()
+            {
+                let [black, white] = [BLACK, WHITE]
+                    .map(|side| self.game.side_name(u8::from(side != BLACK), SIDE_NAMES));
+                ui.ctx().copy_text(sgf(self.game.played(), black, white));
+            }
             ui.separator();
             self.game.move_list(ui, Self::notation);
         });
@@ -335,6 +344,28 @@ mod tests {
         assert_eq!(state.board().stone(40), Some(BLACK));
         assert_eq!(state.last_move, Some(40));
         assert!(state.status().starts_with("White to move"));
+    }
+
+    #[test]
+    fn copy_sgf_puts_the_game_on_the_clipboard() {
+        let mut harness = harness(Opponent::Human);
+        click_point(&mut harness, 40);
+
+        harness.get_by_label("Copy SGF").click();
+        harness.run_steps(1);
+
+        let copied = harness
+            .output()
+            .platform_output
+            .commands
+            .iter()
+            .find_map(|command| match command {
+                eframe::egui::OutputCommand::CopyText(text) => Some(text.clone()),
+                _ => None,
+            })
+            .expect("the game was copied");
+        assert!(copied.starts_with("(;FF[4]GM[1]"), "{copied}");
+        assert!(copied.ends_with(";B[ee])"), "{copied}");
     }
 
     #[test]
