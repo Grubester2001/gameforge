@@ -1,7 +1,7 @@
 ; Inno Setup script for the GameForge Windows installer.
 ;
 ; The release workflow compiles it after building GameForge:
-;   iscc /DVersion=1.2.0 /DOutputName=gameforge-1.2.0-windows-x86_64-setup gameforge.iss
+;   iscc /DVersion=2.0.0 /DOutputName=gameforge-2.0.0-windows-x86_64-setup gameforge.iss
 ; It installs for the current user (no administrator rights needed), adds Start-menu
 ; shortcuts and an optional desktop shortcut, and registers an uninstaller.
 

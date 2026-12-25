@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-25
+
 ### Added
 
 - Installers alongside the archives: a Windows setup program that installs for the
