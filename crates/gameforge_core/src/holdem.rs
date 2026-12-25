@@ -10,7 +10,8 @@ use thiserror::Error;
 use crate::betting::{Action, Event, Forced};
 use crate::cards::{Card, Deck};
 use crate::poker::{EvaluateError, HandValue, Spot, equity, evaluate};
-use crate::poker_table::{PlayError, PokerTable};
+use crate::poker_table::{PlayError, PokerAction, PokerTable};
+use crate::table::{HIDDEN, Seated, turned_slice};
 
 /// Fewest seats at the table.
 pub const MIN_PLAYERS: usize = 2;
@@ -263,6 +264,42 @@ impl HoldEm {
     }
 }
 
+impl Seated for HoldEm {
+    type Action = PokerAction;
+    type Refusal = PlayError;
+
+    fn view(&self, seat: usize) -> Self {
+        let table = self.table.view(seat);
+        // A seat's cards show only to its player, or once turned over at the showdown.
+        let hole = turned_slice(&self.hole, seat)
+            .into_iter()
+            .enumerate()
+            .map(|(other, cards)| {
+                if other == 0 || table.shown(other).is_some() {
+                    cards
+                } else {
+                    [HIDDEN; 2]
+                }
+            })
+            .collect();
+        Self {
+            table,
+            hole,
+            board: self.board.clone(),
+            deck: Deck::default(),
+            street: self.street,
+        }
+    }
+
+    fn act(&mut self, seat: usize, action: PokerAction) -> Result<(), PlayError> {
+        match action {
+            PokerAction::Bet(bet) if self.table.current() == Some(seat) => Self::act(self, bet),
+            PokerAction::Bet(_) => Err(PlayError::NotYourTurn),
+            PokerAction::Draw(_) => Err(PlayError::WrongPhase),
+        }
+    }
+}
+
 /// What `seat` sees: its cards, the board, and how many others are still in.
 fn spot<'a>(table: &PokerTable, hole: &'a [Card], board: &'a [Card], seat: usize) -> Spot<'a> {
     Spot {
@@ -288,6 +325,27 @@ fn seven_card_value(hole: [Card; 2], board: &[Card]) -> HandValue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_view_shows_the_board_but_not_the_other_hole_cards() -> Result<(), SetupError> {
+        let mut game = HoldEm::new(2, 3)?;
+        while game.street() == Street::PreFlop {
+            let action = passive(&game);
+            HoldEm::act(&mut game, action).expect("legal");
+        }
+
+        let view = game.view(1);
+
+        assert_eq!(view.hole(0), game.hole(1));
+        assert_eq!(view.hole(1), &[HIDDEN; 2]);
+        assert_eq!(view.board(), game.board());
+        assert_eq!(view.deck, Deck::default());
+        assert_eq!(
+            Seated::act(&mut game, 0, PokerAction::Draw(vec![0])),
+            Err(PlayError::WrongPhase)
+        );
+        Ok(())
+    }
 
     /// Check when possible, otherwise call.
     fn passive(game: &HoldEm) -> Action {

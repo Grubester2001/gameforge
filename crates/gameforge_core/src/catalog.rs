@@ -186,7 +186,7 @@ impl GameInfo {
     /// Whether people on other computers of the local network can take seats at its table.
     #[must_use]
     pub fn table_play(&self) -> bool {
-        self.players == TABLE
+        TABLE_GAMES.contains(&self.players)
     }
 
     /// One-line description for the game card.
@@ -224,8 +224,12 @@ const fn game(
 const SOLO: &str = "1 player";
 /// Two-player games that can also be played between two computers on the local network.
 const NETWORK: &str = "1 vs computer, 2 players or LAN";
-/// The players line of a card game that people on other computers can join.
-const TABLE: &str = "1 vs 3 computer players, or people over LAN";
+/// The players lines of the card games whose seats people on other computers can take.
+const TABLE_GAMES: [&str; 3] = [
+    "1 vs 3 computer players, or people over LAN",
+    "1 vs 1-5 computer players, or people over LAN",
+    "1 vs 1-8 computer players, or people over LAN",
+];
 
 /// Every game, ordered by [`GameId`] discriminant.
 pub static CATALOG: [GameInfo; 55] = {
@@ -260,7 +264,7 @@ pub static CATALOG: [GameInfo; 55] = {
             G::FiveCardDraw,
             "Poker",
             Card,
-            "1 vs 1-5 computer players",
+            TABLE_GAMES[1],
             "Five-card draw: bet, swap cards, show down",
             &help::FIVE_CARD_DRAW,
         ),
@@ -268,7 +272,7 @@ pub static CATALOG: [GameInfo; 55] = {
             G::TexasHoldem,
             "Texas Hold 'em",
             Card,
-            "1 vs 1-8 computer players",
+            TABLE_GAMES[2],
             "Two hole cards, five shared cards, four betting rounds",
             &help::TEXAS_HOLDEM,
         ),
@@ -308,7 +312,7 @@ pub static CATALOG: [GameInfo; 55] = {
             G::Hearts,
             "Hearts",
             Card,
-            TABLE,
+            TABLE_GAMES[0],
             "Avoid hearts and the queen of spades",
             &help::HEARTS,
         ),
@@ -749,6 +753,8 @@ mod tests {
         assert!(GameId::Backgammon.info().network_play());
         assert!(GameId::Go.info().network_play());
         assert!(GameId::Hearts.info().table_play());
+        assert!(GameId::TexasHoldem.info().table_play());
+        assert!(!GameId::Spades.info().table_play());
         assert!(!GameId::Hearts.info().network_play());
     }
 }

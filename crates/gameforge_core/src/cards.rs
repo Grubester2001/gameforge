@@ -256,8 +256,9 @@ impl Column {
     }
 }
 
-/// An ordered pile of cards; the top of the deck is the end of the vector.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// An ordered pile of cards; the top of the deck is the end of the vector. The default deck
+/// is empty.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Deck {
     cards: Vec<Card>,
 }

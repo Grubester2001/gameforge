@@ -12,6 +12,7 @@ use thiserror::Error;
 
 use crate::holdem::Street;
 use crate::poker::{HandCategory, HandValue};
+use crate::table::{turned_seat, turned_slice};
 
 /// Something a player does when it is their turn to bet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -79,6 +80,45 @@ pub enum Event {
         /// The winning hand's category at a showdown.
         hand: Option<HandCategory>,
     },
+}
+
+impl Event {
+    /// The same event with the seats turned so that seat `by` becomes seat 0.
+    pub(crate) fn turned(self, by: usize, seats: usize) -> Self {
+        let turn = |seat| turned_seat(seat, by, seats);
+        match self {
+            Self::Posted {
+                seat,
+                blind,
+                amount,
+            } => Self::Posted {
+                seat: turn(seat),
+                blind,
+                amount,
+            },
+            Self::Acted {
+                seat,
+                action,
+                amount,
+                all_in,
+            } => Self::Acted {
+                seat: turn(seat),
+                action,
+                amount,
+                all_in,
+            },
+            Self::Drew { seat, count } => Self::Drew {
+                seat: turn(seat),
+                count,
+            },
+            Self::Won { seat, amount, hand } => Self::Won {
+                seat: turn(seat),
+                amount,
+                hand,
+            },
+            Self::Antes(_) | Self::Dealt(_) => self,
+        }
+    }
 }
 
 /// What the player to act may do, for the buttons on the table.
@@ -157,6 +197,23 @@ impl Betting {
             high_bet: 0,
             min_raise: big_blind,
             big_blind,
+        }
+    }
+
+    /// The same state with the seats turned so that seat `by` becomes seat 0.
+    pub(crate) fn turned(&self, by: usize) -> Self {
+        Self {
+            stacks: turned_slice(&self.stacks, by),
+            bets: turned_slice(&self.bets, by),
+            contributed: turned_slice(&self.contributed, by),
+            folded: turned_slice(&self.folded, by),
+            acted: turned_slice(&self.acted, by),
+            current: self
+                .current
+                .map(|seat| turned_seat(seat, by, self.players())),
+            high_bet: self.high_bet,
+            min_raise: self.min_raise,
+            big_blind: self.big_blind,
         }
     }
 

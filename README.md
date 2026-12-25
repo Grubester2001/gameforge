@@ -60,10 +60,11 @@ page. The roadmap lives in the "GameForge roadmap" Claude document.
   Shogi and Checkers turn the board around for the second player. Hosting listens on TCP
   port 47474 (or a free port, which the address then includes) only until someone joins,
   and your firewall may ask first.
-- Network seats people at the card tables (Hearts so far) from up to four computers: the
-  host presses Host a table, the others join its address, and the host presses Start; the
-  computer plays every empty seat and takes over for anyone who leaves. The host's
-  computer holds the deck, checks every play, and sends each player only their own cards.
+- Network seats people from other computers at the Hearts, Poker and Texas Hold 'em
+  tables: the host presses Host a table, the others join its address, and the host presses
+  Start; the computer plays every empty seat and takes over for anyone who leaves. The
+  host's computer holds the deck, checks every play, and sends each player only their own
+  cards (and the hands turned over at a showdown).
 - Achievements lists eleven goals across games and when each was earned.
 - Stats keeps every game's wins, losses, draws, win rate and win streaks between sessions,
   with a reset for one game or all of them. Hand-by-hand games such as Blackjack and

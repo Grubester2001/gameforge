@@ -41,6 +41,22 @@ pub fn seat_name(seat: usize) -> Cow<'static, str> {
     }
 }
 
+/// The name of `seat` at a table shared over the network: "You", "Player 2" for a person
+/// on another computer, or "Computer 3".
+///
+/// # Arguments
+///
+/// * `seat` - The seat, 0 being the person at this screen.
+/// * `people` - A bit for each seat a person plays (bit 0 for seat 0).
+#[must_use]
+pub fn player_name(seat: usize, people: u32) -> Cow<'static, str> {
+    if seat != 0 && people & (1 << seat) != 0 {
+        Cow::Owned(format!("Player {seat}"))
+    } else {
+        seat_name(seat)
+    }
+}
+
 /// The name of `seat` as the object of a sentence: "you" or "Computer 1" upward.
 #[must_use]
 pub fn seat_object(seat: usize) -> Cow<'static, str> {

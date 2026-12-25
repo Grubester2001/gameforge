@@ -11,6 +11,7 @@ use thiserror::Error;
 use crate::betting::{Action, BetError, Betting, Event, Options, decide};
 use crate::cards::Deck;
 use crate::poker::HandValue;
+use crate::table::{turned_seat, turned_slice};
 
 /// Why a poker action was refused. The game state is unchanged after any error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -30,6 +31,18 @@ pub enum PlayError {
     /// Only one seat has chips left, or you have none.
     #[error("the game is over")]
     GameOver,
+    /// Another player is due to act.
+    #[error("it is not your turn")]
+    NotYourTurn,
+}
+
+/// A choice one player makes at a poker table, sent from their computer to the host's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PokerAction {
+    /// Bet, call, check or fold.
+    Bet(Action),
+    /// Five-Card Draw: swap the cards at these positions in the hand.
+    Draw(Vec<usize>),
 }
 
 /// Chips, the button and the record of a hand, shared by every poker variant.
@@ -61,12 +74,13 @@ impl PokerTable {
         }
     }
 
-    /// Check that the next hand may start.
+    /// Check that the next hand may start: this one is over and two seats have chips. A
+    /// host out of chips may still deal for the people at its table.
     pub(crate) fn ready_for_next_hand(&self) -> Result<(), PlayError> {
         if !self.hand_over {
             return Err(PlayError::HandNotOver);
         }
-        if self.is_game_over() {
+        if !self.can_deal() {
             return Err(PlayError::GameOver);
         }
         Ok(())
@@ -137,6 +151,24 @@ impl PokerTable {
         ))
     }
 
+    /// The table as `seat` sees it, turned so that `seat` becomes seat 0.
+    pub(crate) fn view(&self, seat: usize) -> Self {
+        let players = self.players();
+        Self {
+            betting: self.betting.turned(seat),
+            dealer: turned_seat(self.dealer, seat, players),
+            shown: turned_slice(&self.shown, seat),
+            events: self
+                .events
+                .iter()
+                .map(|event| event.turned(seat, players))
+                .collect(),
+            hand_number: self.hand_number,
+            hand_over: self.hand_over,
+            rng: crate::fresh_rng(),
+        }
+    }
+
     /// Chips, bets and folds at the table.
     #[must_use]
     pub const fn betting(&self) -> &Betting {
@@ -195,6 +227,12 @@ impl PokerTable {
     #[must_use]
     pub const fn is_hand_over(&self) -> bool {
         self.hand_over
+    }
+
+    /// Whether two seats still have chips, so another hand can be dealt.
+    #[must_use]
+    pub fn can_deal(&self) -> bool {
+        self.betting.with_chips().nth(1).is_some()
     }
 
     /// Whether the game has ended: you are out of chips or hold them all.

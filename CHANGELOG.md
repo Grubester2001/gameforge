@@ -8,11 +8,14 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Network play for Hearts: up to four people on different computers of the local network
-  share a table, with the computer playing every empty seat and taking over for anyone who
-  leaves. The host's computer holds the real game, checks every pass and play, and sends
-  each player only a view with their own cards, turned so their seat is at the bottom; the
-  others send back just their choices. Passing now waits for every seat.
+- Network play for Hearts, Poker (Five-Card Draw) and Texas Hold 'em: people on different
+  computers of the local network share a table, with the computer playing every empty seat
+  and taking over for anyone who leaves. The host's computer holds the real game, checks
+  every pass, play, bet and draw, and sends each player only a view with their own cards
+  (plus any hands shown down), turned so their seat is at the bottom; the others send back
+  just their choices, each tied to the view it was chosen from so a repeated click never
+  acts twice. Hearts passing now waits for every seat, and a poker host who runs out of
+  chips can keep dealing for the others.
 - Chess Lessons and Go Lessons (Board): interactive first-game tutorials. Each is a
   short course of one-move lessons on a real board, with the rule explained above it and
   the task in the status bar: fourteen for chess (how each piece moves, pawn captures,

@@ -9,7 +9,8 @@ use thiserror::Error;
 use crate::betting::{Action, Event};
 use crate::cards::{Card, Deck};
 use crate::poker::{EvaluateError, HandCategory, HandValue, Spot, equity, evaluate};
-use crate::poker_table::{PlayError, PokerTable};
+use crate::poker_table::{PlayError, PokerAction, PokerTable};
+use crate::table::{HIDDEN, Seated, turned_slice};
 
 /// Fewest seats at the table.
 pub const MIN_PLAYERS: usize = 2;
@@ -288,6 +289,42 @@ impl DrawPoker {
     }
 }
 
+impl Seated for DrawPoker {
+    type Action = PokerAction;
+    type Refusal = PlayError;
+
+    fn view(&self, seat: usize) -> Self {
+        let table = self.table.view(seat);
+        // A seat's cards show only to its player, or once turned over at the showdown.
+        let hands = turned_slice(&self.hands, seat)
+            .into_iter()
+            .enumerate()
+            .map(|(other, hand)| {
+                if other == 0 || table.shown(other).is_some() {
+                    hand
+                } else {
+                    [HIDDEN; HAND_SIZE]
+                }
+            })
+            .collect();
+        Self {
+            table,
+            hands,
+            drawn: turned_slice(&self.drawn, seat),
+            deck: Deck::default(),
+            round: self.round,
+        }
+    }
+
+    fn act(&mut self, seat: usize, action: PokerAction) -> Result<(), PlayError> {
+        match action {
+            PokerAction::Bet(bet) if self.table.current() == Some(seat) => Self::act(self, bet),
+            PokerAction::Draw(discards) if self.drawer() == Some(seat) => self.draw(&discards),
+            PokerAction::Bet(_) | PokerAction::Draw(_) => Err(PlayError::NotYourTurn),
+        }
+    }
+}
+
 /// The positions a sensible player swaps from `hand`.
 fn choose_discards(hand: &[Card; HAND_SIZE]) -> Vec<usize> {
     let Ok(value) = evaluate(hand) else {
@@ -338,6 +375,71 @@ fn choose_discards(hand: &[Card; HAND_SIZE]) -> Vec<usize> {
 mod tests {
     use super::*;
     use crate::cards::{Rank, Suit};
+
+    #[test]
+    fn a_view_hides_other_hands_and_the_deck_and_turns_the_table() -> Result<(), SetupError> {
+        let game = DrawPoker::new(3, 4)?;
+
+        let view = game.view(2);
+
+        assert_eq!(view.hand(0), game.hand(2));
+        assert_eq!(view.hand(1), &[HIDDEN; HAND_SIZE]);
+        assert_eq!(view.deck, Deck::default());
+        assert_eq!(
+            view.table().dealer(),
+            crate::table::turned_seat(game.table().dealer(), 2, 4)
+        );
+        assert_eq!(
+            view.table().betting().stack(0),
+            game.table().betting().stack(2)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn only_the_seat_due_may_bet_or_draw() -> Result<(), SetupError> {
+        let mut game = DrawPoker::new(3, 3)?;
+        let due = game.table().current().expect("someone bets first");
+        let other = (due + 1) % 3;
+
+        assert_eq!(
+            Seated::act(&mut game, other, PokerAction::Bet(Action::Fold)),
+            Err(PlayError::NotYourTurn)
+        );
+        assert_eq!(
+            Seated::act(&mut game, due, PokerAction::Draw(Vec::new())),
+            Err(PlayError::NotYourTurn)
+        );
+        assert_eq!(
+            Seated::act(&mut game, due, PokerAction::Bet(Action::Fold)),
+            Ok(())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn shown_hands_appear_in_every_view() -> Result<(), SetupError> {
+        let mut game = DrawPoker::new(5, 2)?;
+        while game.round() != Round::HandOver {
+            if let Some(discards) = game.computer_discards() {
+                game.draw(&discards).expect("legal draw");
+            } else {
+                let options = game.table().options().expect("someone is due");
+                let action = if options.to_call == 0 {
+                    Action::Check
+                } else {
+                    Action::Call
+                };
+                DrawPoker::act(&mut game, action).expect("legal bet");
+            }
+        }
+
+        let view = game.view(1);
+
+        assert!(view.table().shown(1).is_some());
+        assert_eq!(view.hand(1), game.hand(0));
+        Ok(())
+    }
 
     fn card(rank: Rank, suit: Suit) -> Card {
         Card::new(rank, suit)

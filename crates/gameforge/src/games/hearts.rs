@@ -14,9 +14,9 @@ use super::computer::refuse_network;
 use crate::game::Game;
 use crate::games::{Pacer, hint_button, paint_hint};
 use crate::keyboard::KeyCursor;
-use crate::lan_table::{NetTable, TableEvent};
+use crate::lan_table::{NetTable, TableEvent, network_button};
 use crate::seat_table::{
-    Holding, hand_card_at, hand_card_rect, hand_spots, paint_hand, paint_seat_panel, seat_name,
+    Holding, hand_card_at, hand_card_rect, hand_spots, paint_hand, paint_seat_panel, player_name,
 };
 use crate::sound::{Cue, on_ok};
 use crate::stats::Outcome;
@@ -80,11 +80,7 @@ impl HeartsGame {
 
     /// What to call `seat`: "You", "Player 2" for a person elsewhere, or "Computer 3".
     fn name(&self, seat: usize) -> Cow<'static, str> {
-        if seat != 0 && self.is_person(seat) {
-            Cow::Owned(format!("Player {seat}"))
-        } else {
-            seat_name(seat)
-        }
+        player_name(seat, self.net.as_ref().map_or(1, NetTable::people))
     }
 
     /// Whether you choose cards now: to pass, or to play on your turn.
@@ -164,21 +160,11 @@ impl HeartsGame {
 
     /// Network opens the table setup; Leave network goes back to playing the computers.
     fn network_button(&mut self, ui: &mut Ui) {
-        if self.net.is_none() {
-            if ui
-                .button("Network")
-                .on_hover_text("Play with people on other computers of the local network")
-                .clicked()
-            {
-                self.net = Some(NetTable::new(NET_KEY, GUEST_SEATS.len() + 1, GUEST_SEATS));
-            }
-        } else if ui.button("Leave network").clicked() {
-            if self.is_guest() {
-                // A guest's game is only a view, which cannot go on without the host.
-                self.game = Hearts::new(random_seed());
-                self.chosen.clear();
-            }
-            self.net = None;
+        let open = || NetTable::new(NET_KEY, GUEST_SEATS.len() + 1, GUEST_SEATS);
+        if network_button(ui, &mut self.net, open) {
+            // A guest's game is only a view, which cannot go on without the host.
+            self.game = Hearts::new(random_seed());
+            self.chosen.clear();
         }
     }
 

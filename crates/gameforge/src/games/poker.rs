@@ -1,6 +1,7 @@
-//! Poker tables for Five-Card Draw and Texas Hold 'em: computer seats across the top, the
-//! board and pot in the middle beside the commentary, your cards along the bottom, and the
-//! betting buttons above the table.
+//! Poker tables for Five-Card Draw and Texas Hold 'em: the other seats across the top (the
+//! computer, or people on other computers of the local network), the board and pot in the
+//! middle beside the commentary, your cards along the bottom, and the betting buttons above
+//! the table.
 //!
 //! Both variants share one table, [`PokerGame`], which works with any type implementing
 //! [`Variant`].
@@ -13,16 +14,19 @@ use gameforge_core::cards::Card;
 use gameforge_core::draw_poker::{self, DrawPoker, MAX_DISCARDS, Round};
 use gameforge_core::holdem::{self, HoldEm, Street};
 use gameforge_core::poker::{HandCategory, HandValue, evaluate};
-use gameforge_core::poker_table::{PlayError, PokerTable};
+use gameforge_core::poker_table::{PlayError, PokerAction, PokerTable};
 use gameforge_core::random_seed;
+use gameforge_core::table::Seated;
 use serde::{Deserialize, Serialize};
 
+use super::computer::refuse_network;
 use crate::card_painter::{paint_card_face, paint_empty_slot};
 use crate::game::Game;
 use crate::games::{Pacer, hint_button, paint_hint};
 use crate::keyboard::{KeyCursor, label_region};
+use crate::lan_table::{NetTable, TableEvent, network_button};
 use crate::seat_table::{
-    HIGHLIGHT, Holding, SeatLayout, hand_card_at, hand_spots, player_count_picker, seat_name,
+    HIGHLIGHT, Holding, SeatLayout, hand_card_at, hand_spots, player_count_picker, player_name,
 };
 use crate::sound::{Cue, on_ok};
 use crate::stats::Outcome;
@@ -31,12 +35,17 @@ use crate::stats::Outcome;
 const COMPUTER_DELAY: f64 = 0.9;
 /// Deals simulated for your chance of winning: about 0.5% error, in well under a millisecond.
 const ODDS_SAMPLES: u32 = 20_000;
+/// The seats people on other computers may take, in the order they join; a table of `n`
+/// seats uses the first `n - 1`.
+const GUEST_SEATS: &[usize] = &[1, 2, 3, 4, 5, 6, 7, 8];
 
 /// The rules a poker table plays by.
 ///
 /// A trait is Rust's version of an interface (like a Python `Protocol`): [`PokerGame`] works
 /// with any type that provides these items, and the compiler checks it at build time.
-pub trait Variant: std::fmt::Debug + Serialize {
+pub trait Variant: std::fmt::Debug + Seated<Action = PokerAction, Refusal = PlayError> {
+    /// Names the variant in a network greeting.
+    const NET_KEY: &'static str;
     /// Fewest seats.
     const MIN_PLAYERS: usize;
     /// Most seats.
@@ -86,6 +95,7 @@ pub trait Variant: std::fmt::Debug + Serialize {
 }
 
 impl Variant for HoldEm {
+    const NET_KEY: &'static str = "holdem";
     const MIN_PLAYERS: usize = holdem::MIN_PLAYERS;
     const MAX_PLAYERS: usize = holdem::MAX_PLAYERS;
     const BOARD_CARDS: usize = 5;
@@ -166,6 +176,7 @@ impl Variant for HoldEm {
 }
 
 impl Variant for DrawPoker {
+    const NET_KEY: &'static str = "draw-poker";
     const MIN_PLAYERS: usize = draw_poker::MIN_PLAYERS;
     const MAX_PLAYERS: usize = draw_poker::MAX_PLAYERS;
     const BOARD_CARDS: usize = 0;
@@ -235,16 +246,17 @@ impl Variant for DrawPoker {
 }
 
 /// "You fold" or "Computer 2 folds": the sentence with the verb agreeing with the seat.
-fn says(seat: usize, you: &str, they: &str) -> String {
+/// `people` has a bit for each seat a person plays, who is named "Player" instead.
+fn says(seat: usize, people: u32, (you, they): (&str, &str)) -> String {
     if seat == 0 {
         format!("You {you}")
     } else {
-        format!("{} {they}", seat_name(seat))
+        format!("{} {they}", player_name(seat, people))
     }
 }
 
-/// One line of commentary for `event`.
-fn describe(event: &Event) -> String {
+/// One line of commentary for `event`; `people` has a bit for each seat a person plays.
+fn describe(event: &Event, people: u32) -> String {
     match *event {
         Event::Antes(amount) => format!("Everyone antes {amount}"),
         Event::Posted {
@@ -257,7 +269,11 @@ fn describe(event: &Event) -> String {
                 Forced::BigBlind => "big",
             };
             let text = format!("the {blind} blind of {amount}");
-            says(seat, &format!("post {text}"), &format!("posts {text}"))
+            says(
+                seat,
+                people,
+                (&format!("post {text}"), &format!("posts {text}")),
+            )
         }
         Event::Acted {
             seat,
@@ -281,17 +297,20 @@ fn describe(event: &Event) -> String {
             let they_suffix = if all_in { " and is all in" } else { "" };
             says(
                 seat,
-                &format!("{you}{suffix}"),
-                &format!("{they}{they_suffix}"),
+                people,
+                (&format!("{you}{suffix}"), &format!("{they}{they_suffix}")),
             )
         }
-        Event::Drew { seat, count: 0 } => says(seat, "stand pat", "stands pat"),
+        Event::Drew { seat, count: 0 } => says(seat, people, ("stand pat", "stands pat")),
         Event::Drew { seat, count } => {
             let cards = if count == 1 { "card" } else { "cards" };
             says(
                 seat,
-                &format!("draw {count} {cards}"),
-                &format!("draws {count} {cards}"),
+                people,
+                (
+                    &format!("draw {count} {cards}"),
+                    &format!("draws {count} {cards}"),
+                ),
             )
         }
         Event::Dealt(street) => format!("The {} is dealt", street.name()),
@@ -301,8 +320,11 @@ fn describe(event: &Event) -> String {
             });
             says(
                 seat,
-                &format!("win {amount}{how}"),
-                &format!("wins {amount}{how}"),
+                people,
+                (
+                    &format!("win {amount}{how}"),
+                    &format!("wins {amount}{how}"),
+                ),
             )
         }
     }
@@ -331,12 +353,14 @@ fn seat_status(table: &PokerTable, seat: usize) -> String {
     }
 }
 
-/// A seat's name with "(D)" when it holds the dealer button.
-fn seat_title(table: &PokerTable, seat: usize) -> String {
+/// A seat's name with "(D)" when it holds the dealer button; `people` has a bit for each
+/// seat a person plays.
+fn seat_title(table: &PokerTable, seat: usize, people: u32) -> String {
+    let name = player_name(seat, people);
     if table.dealer() == seat {
-        format!("{} (D)", seat_name(seat))
+        format!("{name} (D)")
     } else {
-        seat_name(seat).into_owned()
+        name.into_owned()
     }
 }
 
@@ -376,6 +400,8 @@ impl PokerLayout {
 
 /// A poker game as hosted by the launcher, for any [`Variant`].
 #[derive(Debug, Serialize, Deserialize)]
+// serde would otherwise ask for `V: Default` because of the skipped network table.
+#[serde(bound(serialize = "V: Serialize", deserialize = "V: Deserialize<'de>"))]
 pub struct PokerGame<V> {
     /// The keyboard highlight on the table.
     cursor: KeyCursor,
@@ -394,6 +420,10 @@ pub struct PokerGame<V> {
     /// The bet Hint suggested, until you act. Not saved.
     #[serde(skip)]
     hint: Option<Action>,
+    /// The network table, when playing with people on other computers. A network game is
+    /// never saved: writing one out fails, so the launcher keeps no copy of it.
+    #[serde(serialize_with = "refuse_network", skip_deserializing)]
+    net: Option<NetTable<V>>,
 }
 
 /// Texas Hold 'em at the poker table.
@@ -416,7 +446,36 @@ impl<V: Variant> PokerGame<V> {
             pacer: Pacer::default(),
             layout: None,
             hint: None,
+            net: None,
         }
+    }
+
+    /// Whether this computer is a guest at someone else's table, showing only a view.
+    fn is_guest(&self) -> bool {
+        self.net.as_ref().is_some_and(NetTable::is_guest)
+    }
+
+    /// Whether Next hand is offered: between hands, not to a guest, and while the game goes
+    /// on. A host out of chips keeps dealing for the people at its table.
+    fn can_deal_next(&self) -> bool {
+        let table = self.game.table();
+        let hosting = self.net.as_ref().is_some_and(NetTable::is_playing) && !self.is_guest();
+        table.is_hand_over()
+            && !self.is_guest()
+            && table.can_deal()
+            && (hosting || !table.is_game_over())
+    }
+
+    /// A bit for each seat a person plays, here or on another computer.
+    fn people(&self) -> u32 {
+        self.net.as_ref().map_or(1, NetTable::people)
+    }
+
+    /// Deal a fresh game for the same number of seats, keeping the network table.
+    fn redeal(&mut self) {
+        let net = self.net.take();
+        *self = Self::new(random_seed(), self.game.table().players());
+        self.net = net;
     }
 
     /// Give a hint on your turn: the computer's swap in the draw, chosen for you, or a
@@ -452,31 +511,59 @@ impl<V: Variant> PokerGame<V> {
             .flatten()
     }
 
+    /// Bet: sent to the host as a guest, played here otherwise.
     fn act(&mut self, action: Action) {
-        self.refusal = on_ok(self.game.act(action), Cue::Card).err();
+        if let Some(net) = self.net.as_mut().filter(|net| net.is_guest()) {
+            net.send(&PokerAction::Bet(action));
+            crate::sound::cue(Cue::Card);
+        } else {
+            // Both traits name a method `act`, so this one is picked by its trait's name.
+            self.refusal = on_ok(Variant::act(&mut self.game, action), Cue::Card).err();
+        }
         self.hint = None;
     }
 
+    /// Swap the chosen cards: sent to the host as a guest, played here otherwise.
     fn draw(&mut self) {
-        self.refusal = on_ok(self.game.draw(&self.discards), Cue::Card).err();
+        if let Some(net) = self.net.as_mut().filter(|net| net.is_guest()) {
+            net.send(&PokerAction::Draw(self.discards.clone()));
+            crate::sound::cue(Cue::Card);
+        } else {
+            self.refusal = on_ok(self.game.draw(&self.discards), Cue::Card).err();
+        }
         self.discards.clear();
     }
 
     fn controls(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let players = self.game.table().players();
-            let picked = player_count_picker(ui, players, V::MIN_PLAYERS..=V::MAX_PLAYERS);
+            // The seats are fixed once a network table is open.
+            let picked = ui
+                .add_enabled_ui(self.net.is_none(), |ui| {
+                    player_count_picker(ui, players, V::MIN_PLAYERS..=V::MAX_PLAYERS)
+                })
+                .inner;
             if let Some(players) = picked {
                 *self = Self::new(random_seed(), players);
             }
+            ui.separator();
+            let open = || NetTable::new(V::NET_KEY, players, &GUEST_SEATS[..players - 1]);
+            if network_button(ui, &mut self.net, open) {
+                // A guest's game is only a view, which cannot go on without the host.
+                self.redeal();
+            }
         });
+        if let Some(net) = &mut self.net
+            && net.ui(ui) == Some(TableEvent::Started)
+        {
+            self.redeal();
+        }
         ui.horizontal(|ui| {
             let tip = "Suggest a steady bet from your chance of winning, or the cards to swap";
             if hint_button(ui, self.due() == Some(0) && self.hint.is_none(), tip) {
                 self.give_hint();
             }
-            let table = self.game.table();
-            if table.is_hand_over() && !table.is_game_over() && ui.button("Next hand").clicked() {
+            if self.can_deal_next() && ui.button("Next hand").clicked() {
                 self.refusal = self.game.next_hand().err();
             }
             if let Some(options) = self.your_options() {
@@ -575,9 +662,12 @@ impl<V: Variant> PokerGame<V> {
         }
     }
 
+    /// Let the computer take the turn of a seat nobody plays. A guest runs nothing: the
+    /// host's computer plays those seats.
     fn run_computers(&mut self, ui: &Ui) {
+        let people = self.people();
         match self.due() {
-            Some(seat) if seat != 0 => {
+            Some(seat) if !self.is_guest() && people & (1 << seat) == 0 => {
                 if self.pacer.ready(ui, COMPUTER_DELAY) {
                     self.game.computer_step();
                 }
@@ -610,7 +700,7 @@ impl<V: Variant> PokerGame<V> {
             } else {
                 Holding::FaceDown(cards.len())
             };
-            let title = seat_title(table, seat);
+            let title = seat_title(table, seat, self.people());
             seats.paint_seat(ui, seat, &title, holding, due == Some(seat));
             if let Some(rect) = seats.seats.get(seat - 1) {
                 let color = if due == Some(seat) {
@@ -648,7 +738,15 @@ impl<V: Variant> PokerGame<V> {
             seats.font(),
             ui.visuals().text_color(),
         );
-        seats.paint_log(ui, table.events().iter().rev().map(describe));
+        let people = self.people();
+        seats.paint_log(
+            ui,
+            table
+                .events()
+                .iter()
+                .rev()
+                .map(|event| describe(event, people)),
+        );
 
         seats.paint_hand(
             ui,
@@ -679,7 +777,7 @@ impl<V: Variant> PokerGame<V> {
         };
         format!(
             "{}    {}{hand}{odds}",
-            seat_title(table, 0),
+            seat_title(table, 0, self.people()),
             seat_status(table, 0)
         )
     }
@@ -726,7 +824,7 @@ impl<V: Variant> PokerGame<V> {
             .events()
             .iter()
             .filter(|event| matches!(event, Event::Won { .. }))
-            .map(describe)
+            .map(|event| describe(event, self.people()))
             .collect();
         winners.join("; ")
     }
@@ -745,23 +843,35 @@ impl<V: Variant> Game for PokerGame<V> {
     }
 
     fn new_game(&mut self) {
-        *self = Self::new(random_seed(), self.game.table().players());
+        // A host deals everyone a new game; a guest leaves the table for a game of its own.
+        if self.is_guest() {
+            self.net = None;
+        }
+        self.redeal();
     }
 
     fn status(&self) -> Cow<'_, str> {
         if let Some(refusal) = self.refusal {
             return Cow::Owned(format!("Not allowed: {refusal}"));
         }
+        if self.net.as_ref().is_some_and(NetTable::awaiting_view) {
+            return Cow::Borrowed("Waiting for the host to deal");
+        }
         let table = self.game.table();
         if table.is_game_over() {
-            return Cow::Borrowed(if table.betting().stack(0) == 0 {
-                "You are out of chips. Press New game to play again"
-            } else {
-                "You won every chip!"
+            return Cow::Borrowed(match (table.betting().stack(0), self.can_deal_next()) {
+                (0, true) => "You are out of chips. Press Next hand to deal for the others",
+                (0, false) => "You are out of chips. Press New game to play again",
+                _ => "You won every chip!",
             });
         }
         if table.is_hand_over() {
-            return Cow::Owned(format!("{}. Press Next hand", self.results()));
+            let next = if self.is_guest() {
+                "The host deals next"
+            } else {
+                "Press Next hand"
+            };
+            return Cow::Owned(format!("{}. {next}", self.results()));
         }
         let stage = self.game.stage();
         match (self.due(), self.your_options()) {
@@ -773,12 +883,21 @@ impl<V: Variant> Game for PokerGame<V> {
             (Some(0), None) => Cow::Owned(format!(
                 "Click up to {MAX_DISCARDS} cards to swap, then press Draw (or Stand pat)"
             )),
-            (Some(seat), _) => Cow::Owned(format!("{stage}: {} is thinking...", seat_name(seat))),
+            (Some(seat), _) => Cow::Owned(format!(
+                "{stage}: {} is thinking...",
+                player_name(seat, self.people())
+            )),
             (None, _) => Cow::Borrowed(stage),
         }
     }
 
     fn ui(&mut self, ui: &mut Ui) {
+        if let Some(net) = &mut self.net
+            && net.update(&mut self.game).contains(&TableEvent::Ended)
+        {
+            // The host is gone and this view cannot go on: deal a game against computers.
+            self.redeal();
+        }
         self.controls(ui);
         let area = ui.available_rect_before_wrap();
         let layout = PokerLayout::new(area, self.game.table().players(), V::BOARD_CARDS);
@@ -796,6 +915,9 @@ impl<V: Variant> Game for PokerGame<V> {
         self.paint(ui, &layout);
         self.label_table(ui, &layout, &targets);
         self.layout = Some(layout);
+        if let Some(net) = &mut self.net {
+            net.publish(&self.game);
+        }
     }
 }
 
@@ -1011,12 +1133,69 @@ mod tests {
             hand: Some(HandCategory::TwoPair),
         };
 
-        assert_eq!(describe(&raise), "Computer 2 raises to 40");
-        assert_eq!(describe(&shove), "You call 30 and are all in");
-        assert_eq!(describe(&won), "Computer 1 wins 90 with two pair");
+        assert_eq!(describe(&raise, 1), "Computer 2 raises to 40");
+        assert_eq!(describe(&shove, 1), "You call 30 and are all in");
+        assert_eq!(describe(&won, 1), "Computer 1 wins 90 with two pair");
         assert_eq!(
-            describe(&Event::Drew { seat: 0, count: 0 }),
+            describe(&Event::Drew { seat: 0, count: 0 }, 1),
             "You stand pat"
         );
+    }
+
+    #[test]
+    fn a_guest_plays_a_hand_of_hold_em_through_the_host() {
+        let (host_table, tables, host_game) = crate::lan_table::testing::seated_table(
+            HoldEm::NET_KEY,
+            3,
+            &GUEST_SEATS[..2],
+            1,
+            || HoldEm::deal(4, 3),
+        );
+        let mut host = HoldEmGame::new(0, 3);
+        host.game = host_game;
+        host.net = Some(host_table);
+        let mut guest = HoldEmGame::new(0, 3);
+        let (guest_table, view) = tables.into_iter().next().expect("one guest");
+        guest.game = view;
+        guest.net = Some(guest_table);
+        let mut host = harness(host);
+        let mut guest = harness(guest);
+
+        let start = std::time::Instant::now();
+        while !guest.state().game.table().is_hand_over()
+            || guest
+                .state()
+                .net
+                .as_ref()
+                .is_some_and(NetTable::awaiting_view)
+        {
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(20),
+                "timed out"
+            );
+            for side in [&mut host, &mut guest] {
+                if let Some(options) = side.state().your_options() {
+                    let action = if options.to_call == 0 {
+                        Action::Check
+                    } else {
+                        Action::Call
+                    };
+                    side.state_mut().act(action);
+                }
+                side.step();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+
+        let host_table = host.state().game.table();
+        assert!(host_table.is_hand_over());
+        // The guest took seat 1, so its seat 0 is the host's seat 1.
+        assert_eq!(guest.state().game.hole(0), host.state().game.hole(1));
+        assert_eq!(
+            guest.state().game.table().betting().stack(0),
+            host_table.betting().stack(1)
+        );
+        assert_eq!(guest.state().people(), 0b101);
+        assert!(guest.state().status().ends_with("The host deals next"));
     }
 }

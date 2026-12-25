@@ -10,9 +10,11 @@
 //!   same protocol version and game.
 //! * `SEAT <seat> <people>` - the host seats a guest: its seat, and a bit for each seat a
 //!   person plays (bit 0 for seat 0), both as the host numbers the seats.
-//! * `VIEW <ron>` - the host sends the guest's view of the game, written in RON (a text
-//!   format like Python literals).
-//! * `ACT <ron>` - a guest's action, in RON.
+//! * `VIEW <number> <ron>` - the host sends the guest's view of the game, written in RON (a
+//!   text format like Python literals), numbering the views it sends that guest from 1.
+//! * `ACT <number> <ron>` - a guest's action, in RON, with the number of the view it was
+//!   chosen from. The host plays at most one action per view and ignores actions chosen
+//!   from older views, so a repeated click can never act twice.
 //!
 //! Anything unexpected from a guest unseats it; anything unexpected from the host ends the
 //! game for that guest.
@@ -47,10 +49,10 @@ enum TableMessage {
         /// A bit for each seat a person plays, as the host numbers them.
         people: u32,
     },
-    /// The guest's view of the game, in RON.
-    View(String),
-    /// A guest's action, in RON.
-    Act(String),
+    /// The guest's view of the game, in RON, with its number.
+    View(u64, String),
+    /// A guest's action, in RON, with the number of the view it was chosen from.
+    Act(u64, String),
 }
 
 impl Wire for TableMessage {
@@ -60,8 +62,8 @@ impl Wire for TableMessage {
         match self {
             Self::Hello(game) => format!("{PROTOCOL} {game}\n"),
             Self::Seat { seat, people } => format!("SEAT {seat} {people}\n"),
-            Self::View(view) => format!("VIEW {view}\n"),
-            Self::Act(action) => format!("ACT {action}\n"),
+            Self::View(number, view) => format!("VIEW {number} {view}\n"),
+            Self::Act(number, action) => format!("ACT {number} {action}\n"),
         }
     }
 
@@ -72,11 +74,19 @@ impl Wire for TableMessage {
         {
             return Ok(Self::Hello(game.to_owned()));
         }
-        if let Some(view) = line.strip_prefix("VIEW ") {
-            return Ok(Self::View(view.to_owned()));
+        // `split_once` splits at the first space only, like Python's `str.split(' ', 1)`.
+        let numbered = |rest: &str| -> Result<(u64, String), LanError> {
+            let (number, text) = rest.split_once(' ').ok_or(LanError::BadMessage)?;
+            let number = number.parse().map_err(|_| LanError::BadMessage)?;
+            Ok((number, text.to_owned()))
+        };
+        if let Some(rest) = line.strip_prefix("VIEW ") {
+            let (number, view) = numbered(rest)?;
+            return Ok(Self::View(number, view));
         }
-        if let Some(action) = line.strip_prefix("ACT ") {
-            return Ok(Self::Act(action.to_owned()));
+        if let Some(rest) = line.strip_prefix("ACT ") {
+            let (number, action) = numbered(rest)?;
+            return Ok(Self::Act(number, action));
         }
         let mut words = line.split(' ');
         match (words.next(), words.next(), words.next(), words.next()) {
@@ -104,6 +114,10 @@ struct Guest {
     seat: usize,
     /// The last view sent, so an unchanged view is not sent again.
     sent: String,
+    /// The number of the last view sent.
+    number: u64,
+    /// Whether an action chosen from that view has been played.
+    answered: bool,
 }
 
 /// Where a network table stands, from choosing Host or Join to playing.
@@ -175,8 +189,8 @@ pub struct NetTable<G> {
     seats: usize,
     /// A bit for each seat a person plays, as this side numbers the seats.
     people: u32,
-    /// Whether a guest has received its first view.
-    viewed: bool,
+    /// The number of the latest view a guest has received, 0 before the first.
+    viewed: u64,
     // `PhantomData` marks that the table works with games of type `G` without holding one.
     game: PhantomData<fn() -> G>,
 }
@@ -198,7 +212,7 @@ impl<G: Seated> NetTable<G> {
             guest_seats,
             seats,
             people: 1,
-            viewed: false,
+            viewed: 0,
             game: PhantomData,
         }
     }
@@ -212,14 +226,21 @@ impl<G: Seated> NetTable<G> {
     /// Whether a guest is waiting for its first view of the game.
     #[must_use]
     pub const fn awaiting_view(&self) -> bool {
-        self.is_guest() && !self.viewed
+        self.is_guest() && self.viewed == 0
+    }
+
+    /// A bit for each seat a person plays, here or on another computer (numbered from this
+    /// side, bit 0 being this player).
+    #[must_use]
+    pub const fn people(&self) -> u32 {
+        if self.is_playing() { self.people } else { 1 }
     }
 
     /// Whether a person, here or on another computer, plays `seat` (numbered from this
     /// side, seat 0 being this player).
     #[must_use]
     pub const fn is_person(&self, seat: usize) -> bool {
-        seat == 0 || (self.is_playing() && self.people & (1 << seat) != 0)
+        self.people() & (1 << seat) != 0
     }
 
     /// Whether the game here is shared with other computers, as host or guest.
@@ -292,7 +313,12 @@ impl<G: Seated> NetTable<G> {
             if view == guest.sent {
                 return true;
             }
-            let sent = guest.link.send(&TableMessage::View(view.clone())).is_ok();
+            guest.number += 1;
+            guest.answered = false;
+            let sent = guest
+                .link
+                .send(&TableMessage::View(guest.number, view.clone()))
+                .is_ok();
             guest.sent = view;
             sent
         });
@@ -302,7 +328,7 @@ impl<G: Seated> NetTable<G> {
     pub fn send(&mut self, action: &G::Action) {
         if let Table::Seated { link, .. } = &mut self.table
             && let Ok(text) = ron::to_string(action)
-            && let Err(error) = link.send(&TableMessage::Act(text))
+            && let Err(error) = link.send(&TableMessage::Act(self.viewed, text))
         {
             self.table = failure(&error, String::new());
         }
@@ -406,6 +432,8 @@ impl<G: Seated> NetTable<G> {
                 link: joined.link,
                 seat,
                 sent: String::new(),
+                number: 0,
+                answered: false,
             })
             .collect();
         let people = guests
@@ -467,13 +495,16 @@ impl<G: Seated> NetTable<G> {
             loop {
                 match guest.link.receive() {
                     None => return true,
-                    Some(Ok(TableMessage::Act(text))) => {
+                    Some(Ok(TableMessage::Act(number, text))) => {
                         let Ok(action) = ron::from_str::<G::Action>(&text) else {
                             events.push(TableEvent::Left(guest.seat));
                             return false;
                         };
-                        // A refused action changes nothing; the guest's view stays as it was.
-                        let _ = game.act(guest.seat, action);
+                        // One action per view, chosen from the latest one. A refused action
+                        // changes nothing, and the guest may choose again.
+                        if number == guest.number && !guest.answered {
+                            guest.answered = game.act(guest.seat, action).is_ok();
+                        }
                     }
                     Some(_) => {
                         events.push(TableEvent::Left(guest.seat));
@@ -519,7 +550,7 @@ impl<G: Seated> NetTable<G> {
                         .fold(0, |mask, other| {
                             mask | 1 << turned_seat(other, seat, self.seats)
                         });
-                    self.viewed = false;
+                    self.viewed = 0;
                     return Table::Seated { link, seat };
                 }
                 Some(Ok(_)) => return failure(&LanError::BadMessage, String::new()),
@@ -533,16 +564,56 @@ impl<G: Seated> NetTable<G> {
         loop {
             match link.receive() {
                 None => return Table::Seated { link, seat },
-                Some(Ok(TableMessage::View(text))) => match ron::from_str::<G>(&text) {
+                Some(Ok(TableMessage::View(number, text))) => match ron::from_str::<G>(&text) {
                     Ok(view) => {
                         *game = view;
-                        self.viewed = true;
+                        self.viewed = number;
                     }
                     Err(_) => return failure(&LanError::BadMessage, String::new()),
                 },
                 Some(Ok(_)) => return failure(&LanError::BadMessage, String::new()),
                 Some(Err(error)) => return failure(&error, String::new()),
             }
+        }
+    }
+}
+
+/// The Network button of a card game: it opens the table setup, and once open becomes
+/// Leave network, which closes it.
+///
+/// # Arguments
+///
+/// * `ui` - Where the button goes.
+/// * `net` - The game's network table, if open.
+/// * `open` - Makes a new table for this game.
+///
+/// # Returns
+///
+/// Whether a guest just left its host's table: its game was only a view, so the caller
+/// should deal a fresh game.
+pub fn network_button<G: Seated>(
+    ui: &mut Ui,
+    net: &mut Option<NetTable<G>>,
+    open: impl FnOnce() -> NetTable<G>,
+) -> bool {
+    match net {
+        None => {
+            if ui
+                .button("Network")
+                .on_hover_text("Play with people on other computers of the local network")
+                .clicked()
+            {
+                *net = Some(open());
+            }
+            false
+        }
+        Some(table) => {
+            let left = ui.button("Leave network").clicked();
+            let was_guest = table.is_guest();
+            if left {
+                *net = None;
+            }
+            left && was_guest
         }
     }
 }
@@ -671,8 +742,8 @@ mod tests {
         for message in [
             TableMessage::Hello("hearts".to_owned()),
             TableMessage::Seat { seat: 2, people: 5 },
-            TableMessage::View("(a: 1)".to_owned()),
-            TableMessage::Act("Play(x)".to_owned()),
+            TableMessage::View(3, "(a: 1)".to_owned()),
+            TableMessage::Act(3, "Play(x)".to_owned()),
         ] {
             let line = message.encode();
             assert_eq!(TableMessage::decode(line.trim_end()).ok(), Some(message));
@@ -684,6 +755,8 @@ mod tests {
             "SEAT a 2",
             "SEAT 1 2 3",
             "VIEW",
+            "VIEW (a: 1)",
+            "ACT x Play(y)",
             "MOVE 1 2",
         ] {
             assert!(TableMessage::decode(junk).is_err(), "{junk:?}");

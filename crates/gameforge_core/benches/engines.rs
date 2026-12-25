@@ -23,6 +23,7 @@ use gameforge_core::gomoku::Gomoku;
 use gameforge_core::hanoi::Hanoi;
 use gameforge_core::hearts::Hearts;
 use gameforge_core::hex::Hex;
+use gameforge_core::holdem::HoldEm;
 use gameforge_core::lessons::Lesson;
 use gameforge_core::letter_grid::LetterGrid;
 use gameforge_core::lights_out::LightsOut;
@@ -195,6 +196,11 @@ fn trick_games(criterion: &mut Criterion) {
     criterion.bench_function("hearts view for a network seat", |bencher| {
         bencher.iter(|| black_box(black_box(&hearts).view(black_box(2))));
     });
+    if let Ok(holdem) = HoldEm::new(1, 9) {
+        criterion.bench_function("hold 'em view for a network seat (9 seats)", |bencher| {
+            bencher.iter(|| black_box(black_box(&holdem).view(black_box(4))));
+        });
+    }
     criterion.bench_function("euchre hand called and played by computers", |bencher| {
         bencher.iter(|| {
             let mut game = Euchre::new(black_box(1));

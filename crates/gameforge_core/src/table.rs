@@ -76,6 +76,22 @@ pub fn turned<T: Clone, const SEATS: usize>(values: &[T; SEATS], by: usize) -> [
     std::array::from_fn(|seat| values[(seat + by) % SEATS].clone())
 }
 
+/// One value per seat, turned so that seat `by` comes first, for tables of any size.
+///
+/// # Examples
+///
+/// ```
+/// use gameforge_core::table::turned_slice;
+///
+/// assert_eq!(turned_slice(&[10, 11, 12], 2), [12, 10, 11]);
+/// ```
+#[must_use]
+pub fn turned_slice<T: Clone>(values: &[T], by: usize) -> Vec<T> {
+    let by = by % values.len().max(1);
+    // Like Python's `values[by:] + values[:by]`.
+    values[by..].iter().chain(&values[..by]).cloned().collect()
+}
+
 /// A hand as another player sees it: as many [`HIDDEN`] cards as it holds.
 #[must_use]
 pub fn hidden(hand: &[Card]) -> Vec<Card> {
