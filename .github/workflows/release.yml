@@ -1,4 +1,6 @@
-# Builds the release archives for every supported platform.
+# Builds the release archives and installers for every supported platform: a zip and a
+# Windows installer, a tar.gz, AppImage, .deb and Flatpak bundle for each Linux architecture,
+# and an optional macOS app.
 #
 # Pushing a tag such as v1.0.0 publishes them as a GitHub release; running the workflow by
 # hand (Actions > Release > Run workflow) only uploads them as build artifacts, to check the
@@ -35,6 +37,12 @@ jobs:
             os: ubuntu-22.04-arm
             platform: linux-arm64
             appimage_arch: aarch64
+          # macOS is not a supported platform yet, so its failure does not fail the release.
+          - name: macOS ARM64
+            os: macos-latest
+            platform: macos-arm64
+            optional: true
+    continue-on-error: ${{ matrix.optional == true }}
     steps:
       - uses: actions/checkout@v4
 
@@ -95,6 +103,59 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN=1 ARCH=${{ matrix.appimage_arch }} \
             "./$tool" "$appdir" "dist/$STEM.AppImage"
 
+      - name: Package Linux .deb
+        if: runner.os == 'Linux'
+        run: |
+          cargo install cargo-deb --locked
+          cargo deb -p gameforge --no-build --output "dist/$STEM.deb"
+
+      # The manifest only copies the binary built above into the bundle.
+      - name: Package Linux Flatpak
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub \
+            https://dl.flathub.org/repo/flathub.flatpakrepo
+          manifest=packaging/linux/io.github.Grubester2001.GameForge.yml
+          flatpak-builder --user --install-deps-from=flathub --force-clean \
+            --repo=flatpak-repo flatpak-build "$manifest"
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            flatpak-repo "dist/$STEM.flatpak" io.github.Grubester2001.GameForge
+
+      - name: Package Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            choco install innosetup --no-progress -y
+            $env:PATH += ";${env:ProgramFiles(x86)}\Inno Setup 6"
+          }
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.0' }
+          iscc /Q "/DVersion=$version" "/DOutputName=$env:STEM-setup" packaging/windows/gameforge.iss
+
+      - name: Package macOS app
+        if: runner.os == 'macOS'
+        run: |
+          app="dist/$STEM/GameForge.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp target/release/gameforge "$app/Contents/MacOS/"
+          version="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then version="0.0.0"; fi
+          sed "s/@VERSION@/$version/" packaging/macos/Info.plist > "$app/Contents/Info.plist"
+          # An .icns holds the icon at each size macOS asks for.
+          iconset=dist/GameForge.iconset
+          mkdir -p "$iconset"
+          # iconutil accepts only these names: each @2x image is twice the size in pixels.
+          for entry in 16x16:16 16x16@2x:32 32x32:32 32x32@2x:64 128x128:128 \
+            128x128@2x:256 256x256:256; do
+            pixels="${entry#*:}"
+            sips -z "$pixels" "$pixels" assets/icon.png \
+              --out "$iconset/icon_${entry%:*}.png" >/dev/null
+          done
+          iconutil -c icns "$iconset" -o "$app/Contents/Resources/GameForge.icns"
+          cp README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "dist/$STEM"
+          ditto -c -k --keepParent "dist/$STEM" "dist/$STEM.zip"
+
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.STEM }}
@@ -102,6 +163,9 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
             dist/*.AppImage
+            dist/*.deb
+            dist/*.flatpak
+            dist/*.exe
           if-no-files-found: error
 
   publish:

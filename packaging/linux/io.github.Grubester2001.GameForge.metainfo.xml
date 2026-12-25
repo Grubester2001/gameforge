@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata: what software centers show for GameForge. -->
+<component type="desktop-application">
+  <id>io.github.Grubester2001.GameForge</id>
+  <name>GameForge</name>
+  <summary>A command center for classic games</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <developer id="io.github.Grubester2001">
+    <name>Brandon Graeber</name>
+  </developer>
+  <description>
+    <p>
+      GameForge gathers classic card, board, brain, word and arcade games in one place,
+      each with a Help page for new players.
+    </p>
+    <p>
+      Play the computer at three levels or in tournaments, take turns with a friend at one
+      screen, or play over the local network. Stats, achievements and daily challenges
+      follow your progress.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.Grubester2001.GameForge.desktop</launchable>
+  <url type="homepage">https://github.com/Grubester2001/gameforge</url>
+  <url type="bugtracker">https://github.com/Grubester2001/gameforge/issues</url>
+  <content_rating type="oars-1.1"/>
+  <categories>
+    <category>Game</category>
+    <category>BoardGame</category>
+    <category>CardGame</category>
+  </categories>
+  <releases>
+    <release version="1.2.0" date="2026-12-25"/>
+  </releases>
+</component>

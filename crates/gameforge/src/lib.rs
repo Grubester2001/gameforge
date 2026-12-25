@@ -45,6 +45,13 @@ const INITIAL_WINDOW_SIZE: [f32; 2] = [1024.0, 720.0];
 /// Smallest window size that still fits a game board, in logical points.
 const MIN_WINDOW_SIZE: [f32; 2] = [640.0, 480.0];
 
+/// The window's application ID, which Linux desktops match to the installed desktop entry
+/// and icon: the Flatpak's own ID when running in one (Flatpak sets `FLATPAK_ID`), and
+/// "gameforge" otherwise, as the `.deb` package and the `AppImage` install it.
+fn app_id(flatpak_id: Option<String>) -> String {
+    flatpak_id.unwrap_or_else(|| "gameforge".to_owned())
+}
+
 /// Build the native window options: title, size limits and window icon.
 ///
 /// # Returns
@@ -58,7 +65,7 @@ pub fn native_options() -> anyhow::Result<eframe::NativeOptions> {
     let icon = eframe::icon_data::from_png_bytes(ICON_PNG).context("decoding window icon")?;
     let viewport = egui::ViewportBuilder::default()
         .with_title(APP_NAME)
-        .with_app_id("gameforge")
+        .with_app_id(app_id(std::env::var("FLATPAK_ID").ok()))
         .with_inner_size(INITIAL_WINDOW_SIZE)
         .with_min_inner_size(MIN_WINDOW_SIZE)
         .with_icon(icon);
@@ -72,6 +79,15 @@ pub fn native_options() -> anyhow::Result<eframe::NativeOptions> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_app_id_follows_the_flatpak_when_there_is_one() {
+        assert_eq!(app_id(None), "gameforge");
+        assert_eq!(
+            app_id(Some("io.github.Grubester2001.GameForge".to_owned())),
+            "io.github.Grubester2001.GameForge"
+        );
+    }
 
     #[test]
     fn native_options_set_title_icon_and_sizes() {

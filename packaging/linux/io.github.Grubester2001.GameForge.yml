@@ -1,0 +1,38 @@
+# Flatpak manifest. The release workflow builds GameForge first, then wraps that binary in a
+# Flatpak bundle with this manifest: flatpak-builder only installs files here, so it needs
+# no network access or Rust toolchain inside the sandbox.
+app-id: io.github.Grubester2001.GameForge
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: gameforge
+finish-args:
+  # The window, on Wayland with an X11 fallback, drawn with the GPU.
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Sound effects.
+  - --socket=pulseaudio
+  # Network play on the local network.
+  - --share=network
+  # Game controllers.
+  - --device=input
+modules:
+  - name: gameforge
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 gameforge /app/bin/gameforge
+      - install -Dm644 gameforge.desktop /app/share/applications/${FLATPAK_ID}.desktop
+      - desktop-file-edit --set-icon=${FLATPAK_ID} /app/share/applications/${FLATPAK_ID}.desktop
+      - install -Dm644 icon.png /app/share/icons/hicolor/256x256/apps/${FLATPAK_ID}.png
+      - install -Dm644 ${FLATPAK_ID}.metainfo.xml /app/share/metainfo/${FLATPAK_ID}.metainfo.xml
+    sources:
+      - type: file
+        path: ../../target/release/gameforge
+      - type: file
+        path: gameforge.desktop
+      - type: file
+        path: ../../assets/icon.png
+      - type: file
+        path: io.github.Grubester2001.GameForge.metainfo.xml
