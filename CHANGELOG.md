@@ -13,6 +13,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The stock can be gone through three times. It has Undo, a Hint (a King, then a pair in
   the pyramid, then one with the waste card, otherwise a draw), keyboard and controller
   play, and screen reader labels for every uncovered card.
+- Three Peaks, a new solitaire: play face-up cards one rank above or below the waste card
+  (Kings and Aces touch) to clear three overlapping peaks of 28 cards, turning a stock
+  card when nothing plays. Each play scores the length of the run it extends. Covered
+  cards stay face down until freed, and the Hint starts the longest run the face-up cards
+  allow, so it never peeks.
 - Save and resume: leaving an unfinished game, or closing the app, saves it, and opening
   that game again picks up where it was left, timer and undo history included. Each game
   keeps one saved game; daily challenges and network games are not saved, and a resumed

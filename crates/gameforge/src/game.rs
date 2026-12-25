@@ -37,6 +37,7 @@ use crate::games::math_sudoku::MathSudokuGame;
 use crate::games::memory::MemoryGame;
 use crate::games::minesweeper::MinesweeperGame;
 use crate::games::nonogram::NonogramGame;
+use crate::games::peaks::PeaksGame;
 use crate::games::poker::{DrawPokerGame, HoldEmGame};
 use crate::games::pyramid::PyramidGame;
 use crate::games::reversi::ReversiGame;
@@ -132,6 +133,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::FreeCell => Box::new(FreeCellGame::new(FreeCellGame::random_deal())),
         GameId::Spider => Box::new(SpiderGame::new(random_seed(), SuitCount::default())),
         GameId::Pyramid => Box::new(PyramidGame::new(random_seed())),
+        GameId::ThreePeaks => Box::new(PeaksGame::new(random_seed())),
         GameId::War => Box::new(WarGame::new(random_seed())),
         GameId::GoFish => Box::new(GoFishGame::new(random_seed(), 2)),
         GameId::CrazyEights => Box::new(CrazyEightsGame::new(random_seed(), 2)),
@@ -199,6 +201,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::FreeCell => load::<FreeCellGame>(saved),
         GameId::Spider => load::<SpiderGame>(saved),
         GameId::Pyramid => load::<PyramidGame>(saved),
+        GameId::ThreePeaks => load::<PeaksGame>(saved),
         GameId::War => load::<WarGame>(saved),
         GameId::GoFish => load::<GoFishGame>(saved),
         GameId::CrazyEights => load::<CrazyEightsGame>(saved),

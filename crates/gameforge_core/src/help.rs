@@ -344,6 +344,38 @@ pub(crate) const PYRAMID: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const THREE_PEAKS: HelpContent = HelpContent {
+    goal: "Clear all 28 cards of the three peaks.",
+    setup: &[
+        "28 cards are dealt in three overlapping peaks of four rows; only the bottom row is \
+         face up.",
+        "One card starts the waste pile and the other 23 form the stock.",
+    ],
+    how_to_play: &[
+        "Play any face-up card that is one rank above or below the waste card, whatever its \
+         suit. It becomes the new waste card.",
+        "Kings and Aces count as next to each other, so the ranks wrap around.",
+        "A card turns face up once both cards resting on it are gone.",
+        "When nothing plays, click the stock to turn its next card onto the waste. The stock \
+         is gone through only once.",
+    ],
+    controls: &[
+        "Click a face-up card to play it onto the waste.",
+        "Click the stock, left of the waste below the peaks, to turn a card.",
+        "The status bar explains why a play was refused.",
+    ],
+    scoring: &[
+        "You win when all three peaks are cleared.",
+        "Each play adds the length of the current run: the first card after a turn scores \
+         1, the next 2, then 3, and so on. Turning a stock card starts a new run.",
+    ],
+    tips: &[
+        "When two cards play, pick the one that leads to the longer run, or the one that \
+         turns over a face-down card.",
+        "Clearing a peak's lower cards first opens more choices for later.",
+    ],
+};
+
 pub(crate) const HEARTS: HelpContent = HelpContent {
     goal: "Have the lowest score when any player reaches 100 points.",
     setup: &[
