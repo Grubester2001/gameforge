@@ -8,6 +8,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Chess Puzzles (Brain): 300 mate-in-two positions. Play the one first move that forces
+  checkmate, see the computer's toughest defense, then mate. Wrong moves are taken back
+  and explained; Hint frames the next solution move and Show solution plays it out.
+  Positions where Black mates are shown from Black's side. The puzzles come from games
+  between computer players, kept only when exactly one first move forces mate and none
+  mates at once; the `mate_in_two` example regenerates them.
 - Euchre, with you and a computer partner against two computers: a 24-card deck, the
   right and left bowers, ordering up the turned card or naming trump in a second round
   (the dealer must name one), going alone while your partner sits out, and a game to 10.

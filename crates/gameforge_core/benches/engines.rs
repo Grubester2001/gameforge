@@ -10,7 +10,8 @@ use gameforge_core::anagram::Anagram;
 use gameforge_core::backgammon::{Backgammon, Board};
 use gameforge_core::cards::{Card, Deck};
 use gameforge_core::checkers::Checkers;
-use gameforge_core::chess::{Chess, Position};
+use gameforge_core::chess::{Chess, Position, mate};
+use gameforge_core::chess_puzzles::MatePuzzle;
 use gameforge_core::code_breaker::CodeBreaker;
 use gameforge_core::connect_four::ConnectFour;
 use gameforge_core::dots_and_boxes::{DotsAndBoxes, MAX_SIZE};
@@ -164,6 +165,16 @@ fn benchmarks(criterion: &mut Criterion) {
 
 /// `game` after `plies` random legal moves: a typical middle game, where searches are
 /// slowest.
+/// The mate-in-two puzzle solver.
+fn chess_puzzles(criterion: &mut Criterion) {
+    let puzzle = MatePuzzle::new(1).map(|puzzle| *puzzle.chess().position());
+    if let Ok(position) = puzzle {
+        criterion.bench_function("chess mate-in-two keys (parallel)", |bencher| {
+            bencher.iter(|| black_box(mate::mate_in_two_keys(black_box(&position))));
+        });
+    }
+}
+
 /// Computer players in the trick-taking games.
 fn trick_games(criterion: &mut Criterion) {
     criterion.bench_function("euchre hand called and played by computers", |bencher| {
@@ -306,7 +317,7 @@ fn hard_moves(criterion: &mut Criterion) {
     });
 }
 
-criterion_group!(card_benches, benchmarks, trick_games);
+criterion_group!(card_benches, benchmarks, trick_games, chess_puzzles);
 criterion_group! {
     name = ai_benches;
     // Searches on Hard take up to 1.5 s, so ten samples each keep the run short.

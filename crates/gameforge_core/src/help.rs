@@ -1273,6 +1273,40 @@ pub(crate) const MEMORY_MATCH: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const CHESS_PUZZLES: HelpContent = HelpContent {
+    goal: "Find the one move that forces checkmate on your next move, whatever the other \
+           side does: mate in two.",
+    setup: &[
+        "Each puzzle is a position from a game between computer players. The side that \
+         mates is at the bottom of the board.",
+        "The puzzles are numbered; Previous and Next move through them, and New game opens \
+         the next one.",
+    ],
+    how_to_play: &[
+        "Play the first move. Only one move forces mate: a move that merely threatens mate, \
+         or mates against some replies only, is not the solution.",
+        "The computer answers with its toughest defense.",
+        "Then play a checkmate. Any mating move counts.",
+    ],
+    controls: &[
+        "Click a piece, then a highlighted square. A pawn reaching the last rank asks for \
+         the new piece.",
+        "A wrong move is taken back and explained in the status bar; try again.",
+        "Hint frames the next move of the solution. Show solution plays it out and gives up \
+         the puzzle.",
+        "The keyboard arrows move a highlight over the board, and Enter or Space clicks.",
+    ],
+    scoring: &[
+        "A solved puzzle counts as a win in the stats, and a shown solution as a loss.",
+        "Wrong tries and hints do not count against you, but the status bar notes hints.",
+    ],
+    tips: &[
+        "Look at every check and capture first, then at quiet moves that take squares from \
+         the king.",
+        "Ask what the defender would do against each idea: the solution leaves no escape.",
+    ],
+};
+
 pub(crate) const CODE_BREAKER: HelpContent = HelpContent {
     goal: "Work out the hidden code of four colored pegs in 10 guesses or fewer.",
     setup: &["The code uses 4 pegs chosen from 6 colors. A color may appear more than once."],

@@ -13,6 +13,7 @@ pub mod cards;
 mod catalog;
 pub mod checkers;
 pub mod chess;
+pub mod chess_puzzles;
 pub mod code_breaker;
 pub mod connect_four;
 pub mod crazy_eights;

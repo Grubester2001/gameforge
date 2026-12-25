@@ -4,15 +4,15 @@ GameForge is a desktop command center for classic games. The home screen groups 
 into categories (Card, Board, Brain, Logic Puzzles and Word Games). Each game has a Help menu
 for new players.
 
-Status: 1.2.0 plus unreleased additions. All 51 games in the catalog are playable:
+Status: 1.2.0 plus unreleased additions. All 52 games in the catalog are playable:
 Solitaire, FreeCell, Spider Solitaire, Pyramid, Three Peaks, War, Go Fish, Crazy Eights,
 Blackjack, Hearts, Spades, Euchre, Gin Rummy, Cribbage, Poker (Five-Card Draw), Texas Hold
 'em, Hangman, Word Search, Word Guess, Anagram, Letter Grid, Minesweeper, Sudoku, Math
-Sudoku, Killer Sudoku, Kakuro, Memory Match, Code Breaker, Nonograms, Slitherlink, Tic-
-Tac-Toe, Connect Four, Chess, Shogi, Reversi, Checkers, Mancala, Nine Men's Morris,
-Gomoku, Hex, Dominoes, Dots and Boxes, Backgammon, Five Dice, Sea Battle, Go (9 x 9),
-Lights Out, the 15 Puzzle, Number Merge, Tower of Hanoi and Tile Pairs. Downloads for
-Windows and Linux are on the GitHub Releases page. The roadmap lives in the "GameForge
+Sudoku, Killer Sudoku, Kakuro, Memory Match, Code Breaker, Chess Puzzles, Nonograms,
+Slitherlink, Tic- Tac-Toe, Connect Four, Chess, Shogi, Reversi, Checkers, Mancala, Nine
+Men's Morris, Gomoku, Hex, Dominoes, Dots and Boxes, Backgammon, Five Dice, Sea Battle, Go
+(9 x 9), Lights Out, the 15 Puzzle, Number Merge, Tower of Hanoi and Tile Pairs. Downloads
+for Windows and Linux are on the GitHub Releases page. The roadmap lives in the "GameForge
 roadmap" Claude document.
 
 ## Using the launcher
@@ -109,6 +109,8 @@ CI runs these checks on Windows x86-64, Linux x86-64 and Linux ARM64 for every p
 | `crates/gameforge` | The executable: window, screens, navigation, `egui_kittest` UI tests |
 | `crates/gameforge_core` | Shared engines with no GUI code: cards, boards, grids, AI |
 | `crates/gameforge_core/data/words` | Built-in English word lists for the word games |
+| `crates/gameforge_core/data/chess` | Mate-in-two puzzle positions, one FEN per line |
+| `crates/gameforge_core/examples` | `mate_in_two`, which generates the chess puzzles |
 | `assets/` | Application icon (`icon.png` for the window, `icon.ico` embedded in the Windows `.exe`) |
 
 ## License

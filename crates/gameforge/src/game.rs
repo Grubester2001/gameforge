@@ -20,6 +20,7 @@ use crate::games::backgammon::BackgammonGame;
 use crate::games::blackjack::BlackjackGame;
 use crate::games::checkers::CheckersGame;
 use crate::games::chess::ChessGame;
+use crate::games::chess_puzzles::ChessPuzzlesGame;
 use crate::games::code_breaker::CodeBreakerGame;
 use crate::games::connect_four::ConnectFourGame;
 use crate::games::crazy_eights::CrazyEightsGame;
@@ -168,6 +169,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::Kakuro => Box::new(KakuroGame::new(8, random_seed())),
         GameId::MemoryMatch => Box::new(MemoryGame::new(BoardSize::Small, 1, random_seed())),
         GameId::CodeBreaker => Box::new(CodeBreakerGame::new(random_seed())),
+        GameId::ChessPuzzles => Box::new(ChessPuzzlesGame::new(random_seed())),
         GameId::Nonograms => Box::new(NonogramGame::new(0)),
         GameId::Slitherlink => Box::new(SlitherlinkGame::new(7, random_seed())),
         GameId::ConnectFour => Box::new(ConnectFourGame::new(random_seed(), Opponent::default())),
@@ -250,6 +252,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::Kakuro => load::<KakuroGame>(saved),
         GameId::MemoryMatch => load::<MemoryGame>(saved),
         GameId::CodeBreaker => load::<CodeBreakerGame>(saved),
+        GameId::ChessPuzzles => load::<ChessPuzzlesGame>(saved),
         GameId::Nonograms => load::<NonogramGame>(saved),
         GameId::Slitherlink => load::<SlitherlinkGame>(saved),
         GameId::ConnectFour => load::<ConnectFourGame>(saved),

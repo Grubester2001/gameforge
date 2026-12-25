@@ -6,6 +6,7 @@
 //! off. Positions are small `Copy` values, so making a move copies the position instead of
 //! undoing it later.
 
+pub mod mate;
 mod notation;
 mod search;
 mod tables;

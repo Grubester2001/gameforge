@@ -5,6 +5,8 @@ pub mod backgammon;
 pub mod blackjack;
 pub mod checkers;
 pub mod chess;
+pub mod chess_board;
+pub mod chess_puzzles;
 pub mod code_breaker;
 pub mod computer;
 pub mod connect_four;

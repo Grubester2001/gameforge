@@ -1,5 +1,7 @@
 //! Text formats: FEN positions, standard algebraic notation (SAN) and PGN game records.
 
+use std::fmt::Write;
+
 use thiserror::Error;
 
 use super::{
@@ -113,6 +115,68 @@ impl Position {
         position.halfmove = counter(0)?;
         position.fullmove = counter(1)?;
         Ok(position)
+    }
+
+    /// The position in FEN, the standard one-line text form [`Self::from_fen`] reads.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use gameforge_core::chess::Position;
+    ///
+    /// let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    /// assert_eq!(Position::from_fen(start)?.fen(), start);
+    /// # Ok::<(), gameforge_core::chess::FenError>(())
+    /// ```
+    #[must_use]
+    pub fn fen(&self) -> String {
+        let mut fen = String::with_capacity(90);
+        for rank in (0..8).rev() {
+            let mut empty = 0u8;
+            for file in 0..8 {
+                match self.board[rank * 8 + file] {
+                    Some(piece) => {
+                        if empty > 0 {
+                            fen.push(char::from(b'0' + empty));
+                            empty = 0;
+                        }
+                        let letter = piece.kind.letter();
+                        fen.push(if piece.color == WHITE {
+                            letter
+                        } else {
+                            letter.to_ascii_lowercase()
+                        });
+                    }
+                    None => empty += 1,
+                }
+            }
+            if empty > 0 {
+                fen.push(char::from(b'0' + empty));
+            }
+            if rank > 0 {
+                fen.push('/');
+            }
+        }
+        fen.push_str(if self.side == WHITE { " w " } else { " b " });
+        let rights = [
+            (WHITE_KING_SIDE, 'K'),
+            (WHITE_QUEEN_SIDE, 'Q'),
+            (BLACK_KING_SIDE, 'k'),
+            (BLACK_QUEEN_SIDE, 'q'),
+        ];
+        let before = fen.len();
+        for (right, letter) in rights {
+            if self.castling & right != 0 {
+                fen.push(letter);
+            }
+        }
+        if fen.len() == before {
+            fen.push('-');
+        }
+        let en_passant = self.en_passant.map_or_else(|| "-".to_owned(), square_name);
+        // Writing to a `String` cannot fail, so the `fmt::Result` is ignored.
+        let _ = write!(fen, " {en_passant} {} {}", self.halfmove, self.fullmove);
+        fen
     }
 
     /// `mv` in standard algebraic notation, such as "Nbd7", "exd5", "e8=Q+" or "O-O".
