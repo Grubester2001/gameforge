@@ -119,6 +119,71 @@ impl Tween {
     }
 }
 
+/// Seconds a moved piece takes to glide to its new square.
+pub const GLIDE_SECONDS: f64 = 0.18;
+
+/// The latest move of a board game while it is being animated: a piece gliding, or
+/// captured stones fading.
+///
+/// Call [`Motion::update`] each frame with the number of moves played; a move one more
+/// than last time starts the animation, anything else (an undo, a new game) stops it. Not
+/// saved with a game (being UI time), so a resumed game shows its latest move once more.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Motion<M> {
+    /// Moves played as of the last frame.
+    seen: usize,
+    /// The move being animated, with its animation.
+    current: Option<(M, Tween)>,
+}
+
+// Written out rather than derived: `derive(Default)` would demand `M: Default`.
+impl<M> Default for Motion<M> {
+    fn default() -> Self {
+        Self {
+            seen: 0,
+            current: None,
+        }
+    }
+}
+
+impl<M> Motion<M> {
+    /// Note that `played` moves have now been played, the latest being `latest`.
+    ///
+    /// # Arguments
+    ///
+    /// * `ui` - Supplies the clock and the animation setting.
+    /// * `played` - Moves played so far.
+    /// * `latest` - The latest move, animated when it is new.
+    pub fn update(&mut self, ui: &Ui, played: usize, latest: Option<M>) {
+        if played == self.seen {
+            return;
+        }
+        let now = ui.input(|input| input.time);
+        self.current = if played == self.seen + 1 {
+            latest.zip(Tween::new(now, animation_seconds(ui, GLIDE_SECONDS)))
+        } else {
+            None
+        };
+        self.seen = played;
+    }
+
+    /// The move being animated and how far along it is, eased to start and stop gently
+    /// (0.0 to 1.0), while it runs; the screen keeps repainting until it ends.
+    #[must_use]
+    pub fn current(&self, ui: &Ui) -> Option<(&M, f32)> {
+        let now = ui.input(|input| input.time);
+        let (latest, tween) = self
+            .current
+            .as_ref()
+            .filter(|(_, tween)| tween.is_running(now))?;
+        ui.ctx().request_repaint();
+        // Smoothstep: slow at both ends. The progress is between 0 and 1, so f32 is plenty.
+        #[allow(clippy::cast_possible_truncation)]
+        let t = tween.progress(now) as f32;
+        Some((latest, t * t * (3.0 - 2.0 * t)))
+    }
+}
+
 /// Spaces out automatic actions, such as auto-complete, auto-play and computer turns, so a
 /// person can follow them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -225,7 +290,48 @@ pub fn convex_shape(mut points: Vec<Pos2>, fill: Color32, stroke: Stroke) -> Sha
 
 #[cfg(test)]
 mod tests {
+    use egui_kittest::Harness;
+
     use super::*;
+
+    /// A motion, with the moves played and the latest move to tell it each frame.
+    type MotionState = (Motion<u8>, usize, Option<u8>);
+
+    /// A harness drawing a motion, with animations at `animation_time` seconds (the test
+    /// harness turns them off unless told otherwise).
+    fn motion_harness(animation_time: f32) -> Harness<'static, MotionState> {
+        let harness = Harness::new_ui_state(
+            |ui, (motion, played, latest): &mut MotionState| motion.update(ui, *played, *latest),
+            (Motion::default(), 0, None),
+        );
+        harness
+            .ctx
+            .all_styles_mut(|style| style.animation_time = animation_time);
+        harness
+    }
+
+    #[test]
+    fn a_new_move_animates_and_an_undo_stops_it() {
+        let mut harness = motion_harness(0.1);
+
+        *harness.state_mut() = (Motion::default(), 1, Some(7));
+        harness.step();
+        assert_eq!(harness.state().0.current.map(|(latest, _)| latest), Some(7));
+
+        harness.state_mut().1 = 0;
+        harness.step();
+        assert_eq!(harness.state().0.current, None, "an undo animates nothing");
+    }
+
+    #[test]
+    fn with_animations_off_nothing_moves() {
+        let mut harness = motion_harness(0.0);
+
+        *harness.state_mut() = (Motion::default(), 1, Some(7));
+        harness.step();
+
+        assert_eq!(harness.state().0.current, None);
+    }
 
     #[test]
     fn a_saved_pacer_forgets_the_old_sessions_clock() {

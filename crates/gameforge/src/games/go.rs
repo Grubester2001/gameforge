@@ -36,6 +36,12 @@ pub struct GoGame {
     /// Who passed most recently, shown until the next stone.
     passed: Option<usize>,
     layout: Option<GridLayout>,
+    /// The board as last drawn, to tell which stones a new move took. Not saved.
+    #[serde(skip)]
+    drawn: Option<Go>,
+    /// Stones (point, side) the latest move took, fading away while it is animated.
+    #[serde(skip)]
+    captured: Vec<(usize, usize)>,
 }
 
 impl GoGame {
@@ -48,6 +54,8 @@ impl GoGame {
             last_move: None,
             passed: None,
             layout: None,
+            drawn: None,
+            captured: Vec::new(),
         }
     }
 
@@ -79,6 +87,18 @@ impl GoGame {
         self.game.side_name(u8::from(side != BLACK), SIDE_NAMES)
     }
 
+    /// Remember the stones that left the board since it was last drawn, to fade them out.
+    fn note_captures(&mut self) {
+        let board = *self.board();
+        if let Some(before) = self.drawn.filter(|before| *before != board) {
+            self.captured = (0..POINTS)
+                .filter(|&point| board.stone(point).is_none())
+                .filter_map(|point| before.stone(point).map(|side| (point, side)))
+                .collect();
+        }
+        self.drawn = Some(board);
+    }
+
     fn paint(&self, ui: &Ui, layout: &GridLayout) {
         let painter = ui.painter();
         let cell = layout.cell();
@@ -100,6 +120,17 @@ impl GoGame {
             let position = center(point / SIZE, point % SIZE);
             painter.circle_filled(position, cell * 0.46, STONE_COLORS[side]);
             painter.circle_stroke(position, cell * 0.46, Stroke::new(1.0, STONE_COLORS[0]));
+        }
+        if let Some((_, t)) = self.game.motion(ui) {
+            for &(point, side) in &self.captured {
+                let position = center(point / SIZE, point % SIZE);
+                let fade = 1.0 - t;
+                painter.circle_filled(
+                    position,
+                    cell * 0.46,
+                    STONE_COLORS[side].gamma_multiply(fade),
+                );
+            }
         }
         if let Some(point) = self.last_move.map(usize::from) {
             painter.circle_filled(
@@ -199,6 +230,7 @@ impl Game for GoGame {
         {
             self.play(point);
         }
+        self.note_captures();
         self.paint(ui, &layout);
         self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
@@ -256,6 +288,19 @@ mod tests {
         assert_eq!(state.board().stone(40), Some(BLACK));
         assert_eq!(state.last_move, Some(40));
         assert!(state.status().starts_with("White to move"));
+    }
+
+    #[test]
+    fn stones_that_leave_the_board_are_noted_to_fade() {
+        let mut game = GoGame::new(1, Opponent::Human);
+        let mut before = Go::new();
+        before.place(40).expect("the centre is open");
+        game.drawn = Some(before);
+
+        game.note_captures();
+
+        assert_eq!(game.captured, [(40, BLACK)]);
+        assert_eq!(game.drawn, Some(Go::new()));
     }
 
     #[test]

@@ -251,6 +251,15 @@ impl ShogiGame {
             .unwrap_or_default();
         let mover = position.side_to_move();
         let label_font = FontId::proportional(cell * 0.16);
+        let square_rect = |square: u8| {
+            let (column, row) = self.shown(Self::square_cell(square));
+            layout.cell_rect(column, row)
+        };
+        // A piece moved on the board glides there; a dropped piece simply appears.
+        let gliding = self.game.motion(ui).and_then(|(mv, t)| match *mv {
+            Move::Step { from, to, .. } => Some((from, to, t)),
+            Move::Drop { .. } => None,
+        });
         for square in 0..u8::try_from(SIZE * SIZE).unwrap_or(0) {
             let (column, row) = Self::square_cell(square);
             let (shown_column, shown_row) = self.shown((column, row));
@@ -268,7 +277,9 @@ impl ShogiGame {
                 if piece.kind == Kind::King && piece.owner == mover && position.in_check() {
                     painter.circle_filled(rect.center(), cell * 0.46, CHECK_TINT);
                 }
-                paint_piece(painter, rect.shrink(cell * 0.04), piece, self.flipped());
+                if gliding.is_none_or(|(_, to, _)| to != square) {
+                    paint_piece(painter, rect.shrink(cell * 0.04), piece, self.flipped());
+                }
             }
             if targets.contains(&square) {
                 painter.circle_filled(rect.center(), cell * 0.12, TARGET_COLOR);
@@ -294,6 +305,12 @@ impl ShogiGame {
                     LINE,
                 );
             }
+        }
+        if let Some((from, to, t)) = gliding
+            && let Some(piece) = position.piece(to)
+        {
+            let rect = square_rect(from).lerp_towards(&square_rect(to), t);
+            paint_piece(painter, rect.shrink(cell * 0.04), piece, self.flipped());
         }
         self.paint_hands(painter, layout);
     }

@@ -306,6 +306,7 @@ impl ChessGame {
             .board
             .squares((LIGHT_SQUARE, DARK_SQUARE));
         let flipped = self.flipped();
+        let gliding = self.game.motion(ui).map(|(mv, t)| (*mv, t));
         for square in 0..64u8 {
             let (column, row) = cell_of(square, flipped);
             let rect = layout.cell_rect(column, row);
@@ -320,7 +321,9 @@ impl ChessGame {
             if checked_king == Some(square) {
                 painter.circle_filled(rect.center(), cell * 0.48, CHECK_TINT);
             }
-            if let Some(piece) = position.piece(square) {
+            if let Some(piece) = position.piece(square)
+                && gliding.is_none_or(|(mv, _)| mv.to != square)
+            {
                 paint_piece(painter, rect, piece);
             }
             if targets.iter().any(|mv| mv.to == square) {
@@ -334,6 +337,15 @@ impl ChessGame {
                     painter.circle_filled(rect.center(), cell * 0.14, TARGET_COLOR);
                 }
             }
+        }
+        if let Some((mv, t)) = gliding
+            && let Some(piece) = position.piece(mv.to)
+        {
+            let at = |square| {
+                let (column, row) = cell_of(square, flipped);
+                layout.cell_rect(column, row)
+            };
+            paint_piece(painter, at(mv.from).lerp_towards(&at(mv.to), t), piece);
         }
         // File letters along the bottom edge and rank numbers along the left edge.
         let label_font = FontId::proportional(cell * 0.16);

@@ -125,14 +125,22 @@ impl CheckersGame {
                 Stroke::new(cell * 0.08, HIGHLIGHT.gamma_multiply(0.5)),
             );
         }
+        // The latest move's piece glides along its path, hop by hop for a multiple jump.
+        let gliding = self.game.motion(ui).map(|(mv, t)| {
+            let centers: Vec<Pos2> = mv
+                .path()
+                .iter()
+                .map(|&square| self.square_rect(layout, square).center())
+                .collect();
+            (mv.to(), along(&centers, t))
+        });
         for square in 0..64u8 {
             if let Some(piece) = self.board().piece(square) {
-                paint_piece(
-                    painter,
-                    self.square_rect(layout, square).center(),
-                    cell,
-                    piece,
-                );
+                let center = match gliding {
+                    Some((to, at)) if to == square => at,
+                    _ => self.square_rect(layout, square).center(),
+                };
+                paint_piece(painter, center, cell, piece);
             }
         }
         let ring = Stroke::new(cell * 0.06, HIGHLIGHT);
@@ -154,6 +162,27 @@ impl CheckersGame {
             }
         }
     }
+}
+
+/// The point `t` (0.0 to 1.0) of the way along the path through `points`, each hop taking
+/// an equal share of the time.
+fn along(points: &[Pos2], t: f32) -> Pos2 {
+    let hops = points.len().saturating_sub(1);
+    if hops == 0 {
+        return points.first().copied().unwrap_or_default();
+    }
+    // Paths have at most a handful of hops, so these conversions are exact.
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    let (hop, within) = {
+        let scaled = t.clamp(0.0, 1.0) * hops as f32;
+        let hop = (scaled as usize).min(hops - 1);
+        (hop, scaled - hop as f32)
+    };
+    points[hop].lerp(points[hop + 1], within)
 }
 
 /// A piece as a disc with a rim; kings carry a gold crown ring.

@@ -21,6 +21,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Code Breaker pegs and Minesweeper numbers. Word Guess, Hangman and Sea Battle already
   use blue and orange, so they need no change.
 
+- Animations: in Chess, Shogi and Checkers the moved piece glides to its square (hop by
+  hop for a multiple jump in Checkers), and in Go the stones a move captures fade away.
+  They follow the Play animations setting.
+
 ### Changed
 
 - Building on Linux now also needs ALSA's development files (`libasound2-dev`), for sound.

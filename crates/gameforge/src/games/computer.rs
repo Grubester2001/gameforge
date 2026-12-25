@@ -10,7 +10,7 @@ use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 use serde::{Deserialize, Serialize};
 
-use super::{Opponent, opponent_picker};
+use super::{Motion, Opponent, opponent_picker};
 use crate::lan::{self, Lan, Message};
 use crate::sound::{self, Cue};
 use crate::stats::Outcome;
@@ -84,6 +84,11 @@ pub struct Match<G: SearchGame> {
     plies: u32,
     /// Names the game in a network greeting: both computers must name the same one.
     key: String,
+    /// The latest move, while the game animates it. Not saved, like any animation.
+    #[serde(skip)]
+    latest: Option<G::Move>,
+    #[serde(skip)]
+    motion: Motion<G::Move>,
 }
 
 /// Serialize a game's missing network connection as nothing, and refuse to write out a
@@ -127,6 +132,8 @@ where
             plies: 0,
             // `type_name` is the same on both computers when they run the same version.
             key: std::any::type_name::<G>().to_owned(),
+            latest: None,
+            motion: Motion::default(),
         }
     }
 
@@ -244,6 +251,7 @@ where
         }
         self.position = self.position.play(mv);
         self.plies += 1;
+        self.latest = Some(mv);
         sound::cue(Cue::Piece);
         self.start_computer();
         true
@@ -278,6 +286,7 @@ where
             Ok(Some(mv)) => {
                 self.position = self.position.play(mv);
                 self.plies += 1;
+                self.latest = Some(mv);
                 sound::cue(Cue::Piece);
                 // Games with extra turns may hand the computer another move.
                 self.start_computer();
@@ -310,6 +319,7 @@ where
         };
         self.position = self.position.play(mv);
         self.plies += 1;
+        self.latest = Some(mv);
         sound::cue(Cue::Piece);
         Some(mv)
     }
@@ -321,6 +331,9 @@ where
     ///
     /// The newly chosen opponent when the player picks a different one, otherwise `None`.
     pub fn controls(&mut self, ui: &mut Ui) -> Option<Opponent> {
+        // Moves numbered from 0 fit a usize on every platform this builds for.
+        let played = usize::try_from(self.plies).unwrap_or(usize::MAX);
+        self.motion.update(ui, played, self.latest);
         let chosen = opponent_picker(ui, self.opponent, true);
         if let Some(lan) = &mut self.lan {
             lan.ui(ui);
@@ -372,6 +385,14 @@ where
         Some(Outcome::from_balance(for_player))
     }
 
+    /// The latest move while it is being animated, with how far along the animation is
+    /// (0.0 to 1.0, eased); `None` once it has finished. Keeps the screen repainting
+    /// meanwhile.
+    #[must_use]
+    pub fn motion(&self, ui: &Ui) -> Option<(&G::Move, f32)> {
+        self.motion.current(ui)
+    }
+
     /// Whether there is a move to undo. A network game has no undo: both computers would
     /// have to agree.
     #[must_use]
@@ -385,6 +406,8 @@ where
         if let Some(previous) = self.history.pop() {
             self.position = previous;
             self.thinking = None;
+            self.latest = None;
+            self.motion = Motion::default();
         }
     }
 }
