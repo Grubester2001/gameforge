@@ -8,6 +8,14 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- An Arcade category with three real-time games on a shared game loop that turns elapsed
+  time into fixed steps and pauses on P, on losing window focus and when a saved game
+  reopens. Snake: steer a growing snake to 30 apples, speeding up as it eats. Brick
+  Breaker: bounce a ball off a paddle steered by the mouse or keys to clear a wall of 60
+  bricks with three balls, aiming by where the ball lands on the paddle. Block Drop:
+  slide, turn (with wall kicks) and drop shapes of four squares to clear 40 rows, with a
+  landing outline, the next shape shown and faster falls each level. Each counts a win or
+  loss and keeps a best score.
 - Tournaments in every two-player board game: choose Tournament beside the computer levels
   to play Easy, Medium and Hard in a row. A win moves on to the next round, a loss starts
   over from Easy and a draw or unfinished game replays the round, with the round and what

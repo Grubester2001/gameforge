@@ -8,6 +8,8 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use gameforge_core::ai::{Difficulty, SearchGame};
 use gameforge_core::anagram::Anagram;
 use gameforge_core::backgammon::{Backgammon, Board};
+use gameforge_core::block_drop::BlockDrop;
+use gameforge_core::bricks::{Bricks, Steer};
 use gameforge_core::cards::{Card, Deck};
 use gameforge_core::checkers::Checkers;
 use gameforge_core::chess::{Chess, Position, mate};
@@ -36,6 +38,7 @@ use gameforge_core::poker::{Spot, equity, evaluate};
 use gameforge_core::reversi::Reversi;
 use gameforge_core::shogi::Shogi;
 use gameforge_core::sliding::SlidingPuzzle;
+use gameforge_core::snake::{Direction, Snake};
 use gameforge_core::spades::{Phase, Spades};
 use gameforge_core::sudoku::{self, Level};
 use gameforge_core::table::Seated;
@@ -190,6 +193,39 @@ fn puzzles(criterion: &mut Criterion) {
     }
 }
 
+/// One frame's work in each arcade game: far below a 60 Hz frame's 16 ms.
+fn arcade(criterion: &mut Criterion) {
+    criterion.bench_function("snake: start and step to the wall", |bencher| {
+        bencher.iter(|| {
+            let mut snake = Snake::new(black_box(1));
+            snake.turn(Direction::Right);
+            std::iter::from_fn(|| snake.step()).count()
+        });
+    });
+    let mut bricks = Bricks::new(1);
+    bricks.launch();
+    criterion.bench_function("brick breaker: one second of play (120 steps)", |bencher| {
+        bencher.iter(|| {
+            for _ in 0..120 {
+                let target = bricks.ball().0;
+                black_box(bricks.step(Steer::Toward(target)));
+            }
+        });
+    });
+    criterion.bench_function(
+        "block drop: hard-drop shapes until the well fills",
+        |bencher| {
+            bencher.iter(|| {
+                let mut game = BlockDrop::new(black_box(3));
+                while game.finish().is_none() {
+                    game.hard_drop();
+                }
+                game.score()
+            });
+        },
+    );
+}
+
 /// Computer players in the trick-taking games.
 fn trick_games(criterion: &mut Criterion) {
     let hearts = Hearts::new(1);
@@ -341,7 +377,7 @@ fn hard_moves(criterion: &mut Criterion) {
     });
 }
 
-criterion_group!(card_benches, benchmarks, trick_games, puzzles);
+criterion_group!(card_benches, benchmarks, trick_games, puzzles, arcade);
 criterion_group! {
     name = ai_benches;
     // Searches on Hard take up to 1.5 s, so ten samples each keep the run short.

@@ -18,16 +18,19 @@ pub enum Category {
     LogicPuzzles,
     /// Games built on letters and words.
     Word,
+    /// Real-time games of quick reactions.
+    Arcade,
 }
 
 impl Category {
     /// Every category, in home-screen order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Card,
         Self::Board,
         Self::Brain,
         Self::LogicPuzzles,
         Self::Word,
+        Self::Arcade,
     ];
 
     /// Display name, such as "Card Games".
@@ -39,6 +42,7 @@ impl Category {
             Self::Brain => "Brain Games",
             Self::LogicPuzzles => "Logic Puzzles",
             Self::Word => "Word Games",
+            Self::Arcade => "Arcade",
         }
     }
 
@@ -51,6 +55,7 @@ impl Category {
             Self::Brain => "Deduction, memory and number puzzles",
             Self::LogicPuzzles => "Classic puzzles with one perfect solution",
             Self::Word => "Guess and find hidden words",
+            Self::Arcade => "Quick reactions against the clock",
         }
     }
 
@@ -129,6 +134,9 @@ pub enum GameId {
     Go,
     GoLessons,
     TilePairs,
+    Snake,
+    BrickBreaker,
+    BlockDrop,
 }
 
 impl GameId {
@@ -232,8 +240,8 @@ const TABLE_GAMES: [&str; 3] = [
 ];
 
 /// Every game, ordered by [`GameId`] discriminant.
-pub static CATALOG: [GameInfo; 55] = {
-    use Category::{Board, Brain, Card, LogicPuzzles, Word};
+pub static CATALOG: [GameInfo; 58] = {
+    use Category::{Arcade, Board, Brain, Card, LogicPuzzles, Word};
     use GameId as G;
     [
         game(
@@ -676,6 +684,30 @@ pub static CATALOG: [GameInfo; 55] = {
             "Clear the stacked tiles in matching pairs",
             &help::TILE_PAIRS,
         ),
+        game(
+            G::Snake,
+            "Snake",
+            Arcade,
+            SOLO,
+            "Eat 30 apples without hitting a wall or yourself",
+            &help::SNAKE,
+        ),
+        game(
+            G::BrickBreaker,
+            "Brick Breaker",
+            Arcade,
+            SOLO,
+            "Bounce the ball to knock out every brick",
+            &help::BRICK_BREAKER,
+        ),
+        game(
+            G::BlockDrop,
+            "Block Drop",
+            Arcade,
+            SOLO,
+            "Fill rows with falling shapes to clear 40 lines",
+            &help::BLOCK_DROP,
+        ),
     ]
 };
 
@@ -698,7 +730,7 @@ mod tests {
     fn every_category_has_games_and_every_game_has_a_category_in_all() {
         let counts: Vec<usize> = Category::ALL.iter().map(|c| c.games().count()).collect();
 
-        assert_eq!(counts, [16, 18, 9, 7, 5]);
+        assert_eq!(counts, [16, 18, 9, 7, 5, 3]);
         assert_eq!(counts.iter().sum::<usize>(), CATALOG.len());
     }
 

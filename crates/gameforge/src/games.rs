@@ -1,8 +1,11 @@
 //! User interfaces of the playable games, one module per game, plus controls they share.
 
 pub mod anagram;
+pub mod arcade;
 pub mod backgammon;
 pub mod blackjack;
+pub mod block_drop;
+pub mod brick_breaker;
 pub mod checkers;
 pub mod chess;
 pub mod chess_board;
@@ -51,6 +54,7 @@ pub mod sea_battle;
 pub mod shogi;
 pub mod sliding;
 pub mod slitherlink;
+pub mod snake;
 pub mod spades;
 pub mod spider;
 pub mod sudoku;

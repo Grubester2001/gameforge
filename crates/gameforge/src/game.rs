@@ -18,6 +18,8 @@ use crate::games::Opponent;
 use crate::games::anagram::AnagramGame;
 use crate::games::backgammon::BackgammonGame;
 use crate::games::blackjack::BlackjackGame;
+use crate::games::block_drop::BlockDropGame;
+use crate::games::brick_breaker::BrickBreakerGame;
 use crate::games::checkers::CheckersGame;
 use crate::games::chess::ChessGame;
 use crate::games::chess_lessons::ChessLessonsGame;
@@ -61,6 +63,7 @@ use crate::games::sea_battle::SeaBattleGame;
 use crate::games::shogi::ShogiGame;
 use crate::games::sliding::SlidingGame;
 use crate::games::slitherlink::SlitherlinkGame;
+use crate::games::snake::SnakeGame;
 use crate::games::spades::SpadesGame;
 use crate::games::spider::SpiderGame;
 use crate::games::sudoku::SudokuGame;
@@ -216,6 +219,9 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::Go => Box::new(GoGame::new(random_seed(), Opponent::default())),
         GameId::GoLessons => Box::<GoLessonsGame>::default(),
         GameId::TilePairs => Box::new(TilePairsGame::new(random_seed())),
+        GameId::Snake => Box::new(SnakeGame::new(random_seed())),
+        GameId::BrickBreaker => Box::new(BrickBreakerGame::new(random_seed())),
+        GameId::BlockDrop => Box::new(BlockDropGame::new(random_seed())),
     }
 }
 
@@ -294,6 +300,9 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::Go => load::<GoGame>(saved),
         GameId::GoLessons => load::<GoLessonsGame>(saved),
         GameId::TilePairs => load::<TilePairsGame>(saved),
+        GameId::Snake => load::<SnakeGame>(saved),
+        GameId::BrickBreaker => load::<BrickBreakerGame>(saved),
+        GameId::BlockDrop => load::<BlockDropGame>(saved),
     }
 }
 

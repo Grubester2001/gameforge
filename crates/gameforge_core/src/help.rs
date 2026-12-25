@@ -1801,3 +1801,104 @@ pub(crate) const WORD_SEARCH: HelpContent = HelpContent {
         "Find a word's first letter, then check all eight directions around it.",
     ],
 };
+
+/// Controls shared by the arcade games for pausing and starting.
+const ARCADE_PAUSE: &str = "P or the Pause button pauses and resumes. The game also pauses \
+                            when the window loses focus, and a saved game opens paused.";
+
+pub(crate) const SNAKE: HelpContent = HelpContent {
+    goal: "Steer the snake to eat 30 apples without running into a wall or into its own body.",
+    setup: &[
+        "The snake starts three squares long in a walled field of 20 by 15 squares, with one \
+         apple somewhere on it.",
+    ],
+    how_to_play: &[
+        "The snake keeps moving the way its head points. Press an arrow key to turn it.",
+        "Each apple eaten makes the snake one square longer, and a new apple appears.",
+        "The snake cannot turn straight back on itself.",
+        "Running into a wall or any part of the body ends the game. The square the tail is \
+         leaving is safe.",
+        "The snake speeds up as it eats.",
+    ],
+    controls: &[
+        "Arrow keys or W A S D turn the snake. The first press starts it moving.",
+        "Two quick presses between steps both count, for tight turns.",
+        ARCADE_PAUSE,
+    ],
+    scoring: &[
+        "Eating the 30th apple wins. Crashing first is a loss.",
+        "The most apples eaten in one game is kept as your best.",
+    ],
+    tips: &[
+        "Keep to the edges and leave the middle open while the snake is long.",
+        "Plan a way out before reaching for an apple in a corner.",
+    ],
+};
+
+pub(crate) const BRICK_BREAKER: HelpContent = HelpContent {
+    goal: "Knock out every brick in the wall by bouncing the ball off your paddle.",
+    setup: &[
+        "A wall of 60 bricks stands at the top: six rows of ten. The top row takes two hits.",
+        "You have three balls.",
+    ],
+    how_to_play: &[
+        "The ball waits on the paddle until you launch it.",
+        "It bounces off the walls, the ceiling, the paddle and the bricks. Each brick it hits \
+         loses a hit, and breaks when none are left.",
+        "Where the ball lands on the paddle aims it: near the middle sends it up steeply, near \
+         the ends sends it off to that side.",
+        "The ball speeds up a little with every brick it hits.",
+        "If the ball drops past the paddle you lose it, and the next waits on the paddle.",
+    ],
+    controls: &[
+        "Move the mouse over the field to steer the paddle, or hold the Left and Right arrow \
+         keys (or A and D).",
+        "Click, or press Space, Enter or the Up arrow, to launch the ball.",
+        ARCADE_PAUSE,
+    ],
+    scoring: &[
+        "Bricks score 10 points in the bottom row, rising by 10 per row to 60 at the top.",
+        "Clearing the wall wins. Losing all three balls is a loss.",
+        "Your highest score is kept as your best.",
+    ],
+    tips: &[
+        "Land the ball near an end of the paddle to steer it toward the bricks that are left.",
+        "Break a gap through to the top: a ball above the wall clears bricks on its own.",
+    ],
+};
+
+pub(crate) const BLOCK_DROP: HelpContent = HelpContent {
+    goal: "Clear 40 rows by fitting the falling shapes together, before the stack reaches \
+           the top.",
+    setup: &[
+        "The well is 10 squares wide and 20 deep. Shapes made of four squares fall from the \
+         top one at a time; the next one shows beside the well.",
+        "The seven shapes come in shuffled sets of seven, so each appears once in every set.",
+    ],
+    how_to_play: &[
+        "Slide and turn the falling shape to fit it into the stack. It stops when it lands \
+         on the floor or another shape, and the next one appears.",
+        "A row filled from wall to wall disappears, and everything above it drops down.",
+        "An outline at the bottom shows where the shape will land.",
+        "Every 10 rows cleared raises the level, and shapes fall faster.",
+        "The game ends when a new shape has no room at the top.",
+    ],
+    controls: &[
+        "Left and Right arrows (or A and D) slide the shape; hold to keep sliding.",
+        "Up arrow, W or X turns it clockwise; Z turns it counterclockwise. Against a wall it \
+         steps aside to turn.",
+        "Down arrow or S drops it one row; Space or Enter drops it all the way.",
+        ARCADE_PAUSE,
+    ],
+    scoring: &[
+        "Clearing 1, 2, 3 or 4 rows at once scores 100, 300, 500 or 800 points, times the \
+         level.",
+        "Dropping a shape scores 1 point per row with Down and 2 per row with Space.",
+        "Clearing 40 rows wins. Topping out first is a loss. Your highest score is kept.",
+    ],
+    tips: &[
+        "Keep the stack flat and leave one column open at a side for the long bar: four rows \
+         at once score the most.",
+        "Glance at the next shape to plan where the falling one should go.",
+    ],
+};

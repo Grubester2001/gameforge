@@ -180,6 +180,20 @@ fn paint_category_icon(
                 ink,
             );
         }
+        Category::Arcade => {
+            // A row of bricks, a ball and a paddle.
+            for x in [0.0, 0.35, 0.7] {
+                painter.rect(
+                    part(x, 0.08, x + 0.3, 0.26),
+                    round,
+                    accent,
+                    outline,
+                    StrokeKind::Inside,
+                );
+            }
+            painter.circle_filled(at(0.6, 0.58), rect.width() * 0.08, ink);
+            painter.rect_filled(part(0.25, 0.84, 0.75, 0.94), round, ink);
+        }
     }
 }
 

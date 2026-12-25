@@ -1,10 +1,10 @@
 # GameForge
 
-GameForge is a desktop command center for classic games. The home screen groups games
-into categories (Card, Board, Brain, Logic Puzzles and Word Games). Each game has a Help menu
-for new players.
+GameForge is a desktop command center for classic games. The home screen groups games into
+categories (Card, Board, Brain, Logic Puzzles, Word Games and Arcade). Each game has a
+Help menu for new players.
 
-Status: 1.2.0 plus unreleased additions. All 55 games in the catalog are playable:
+Status: 1.2.0 plus unreleased additions. All 58 games in the catalog are playable:
 Solitaire, FreeCell, Spider Solitaire, Pyramid, Three Peaks, War, Go Fish, Crazy Eights,
 Blackjack, Hearts, Spades, Euchre, Gin Rummy, Cribbage, Poker (Five-Card Draw), Texas Hold
 'em, Hangman, Word Search, Word Guess, Anagram, Letter Grid, Minesweeper, Sudoku, Math
@@ -12,8 +12,9 @@ Sudoku, Killer Sudoku, Kakuro, Memory Match, Code Breaker, Chess Puzzles, Go Pro
 Nonograms, Slitherlink, Tic-Tac-Toe, Connect Four, Chess, Chess Lessons, Shogi, Reversi,
 Checkers, Mancala, Nine Men's Morris, Gomoku, Hex, Dominoes, Dots and Boxes, Backgammon,
 Five Dice, Sea Battle, Go (9 x 9), Go Lessons, Lights Out, the 15 Puzzle, Number Merge,
-Tower of Hanoi and Tile Pairs. Downloads for Windows and Linux are on the GitHub Releases
-page. The roadmap lives in the "GameForge roadmap" Claude document.
+Tower of Hanoi, Tile Pairs, Snake, Brick Breaker and Block Drop. Downloads for Windows and
+Linux are on the GitHub Releases page. The roadmap lives in the "GameForge roadmap" Claude
+document.
 
 ## Using the launcher
 
@@ -46,11 +47,15 @@ page. The roadmap lives in the "GameForge roadmap" Claude document.
 - Chess, Shogi and Go list the moves played beside the board. Click a move to look at
   the position after it, then Back to the game to carry on. Copy PGN (Chess) and Copy SGF
   (Go) put the game on the clipboard in the format other chess and Go programs read.
-- Hints in every game but War (which has no choices to make) and Memory Match (where
-  remembering is the game): the two-player board games frame the move the computer would
-  play (not in network games), the puzzles and solitaires show a next step, and the card
-  games, Backgammon, Five Dice and Sea Battle suggest what the computer would do in your
-  place, judged only from what you can see.
+- Hints in every game but War (which has no choices to make), Memory Match (where
+  remembering is the game) and the arcade games: the two-player board games frame the move
+  the computer would play (not in network games), the puzzles and solitaires show a next
+  step, and the card games, Backgammon, Five Dice and Sea Battle suggest what the computer
+  would do in your place, judged only from what you can see.
+- Arcade games run in real time: Snake (eat 30 apples), Brick Breaker (clear the wall with
+  three balls, steering by mouse or keys) and Block Drop (clear 40 rows of falling
+  shapes). Each keeps your best score; P pauses, and they pause by themselves when the
+  window loses focus or a saved game reopens.
 - Daily offers the same Sudoku, Minesweeper board and Solitaire deal to everyone each day
   (new ones at midnight UTC), with a streak for each.
 - LAN plays the two-player board games between two computers on the same network: one
