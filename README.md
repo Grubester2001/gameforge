@@ -88,7 +88,30 @@ document.
   oldest first: wins rise in blue, losses drop in red and draws are gray marks on the
   line.
 
+## Install
+
+Each [release](https://github.com/Grubester2001/gameforge/releases) has ready-made
+downloads; `VERSION` below stands for the release number.
+
+| System | Download | How to install |
+| --- | --- | --- |
+| Windows x86-64 | `gameforge-VERSION-windows-x86_64-setup.exe` | Run it. It installs for your user only, adds GameForge to the Start menu and can be removed from Settings > Apps. |
+| Windows x86-64 | `gameforge-VERSION-windows-x86_64.zip` | Unzip anywhere and run `gameforge.exe`; nothing is installed. |
+| Debian, Ubuntu | `gameforge-VERSION-linux-ARCH.deb` | `sudo apt install ./gameforge-VERSION-linux-ARCH.deb` |
+| Any Linux | `gameforge-VERSION-linux-ARCH.flatpak` | `flatpak install --user gameforge-VERSION-linux-ARCH.flatpak`, then `flatpak run io.github.Grubester2001.GameForge` |
+| Any Linux | `gameforge-VERSION-linux-ARCH.AppImage` | `chmod +x` it and run it. |
+| Any Linux | `gameforge-VERSION-linux-ARCH.tar.gz` | Unpack and run `gameforge`. |
+| macOS (Apple silicon, unsupported) | `gameforge-VERSION-macos-arm64.zip` | Unzip and open `GameForge.app`; it is unsigned, so right-click it and choose Open the first time. |
+
+`ARCH` is `x86_64` or `arm64`. The Flatpak needs the Flathub remote for its runtime
+(`flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`).
+The packaging files (Flatpak manifest, AppStream metadata, Inno Setup script and macOS
+`Info.plist`) live in `packaging/`, and the `.deb` is described under
+`[package.metadata.deb]` in `crates/gameforge/Cargo.toml`.
+
 ## Requirements
+
+To build from source:
 
 - Rust 1.95 or newer (`rustup update stable`)
 - Windows x86-64, Linux x86-64 or Linux ARM64
@@ -133,6 +156,7 @@ CI runs these checks on Windows x86-64, Linux x86-64 and Linux ARM64 for every p
 | `crates/gameforge_core/data/chess` | Mate-in-two puzzle positions, one FEN per line |
 | `crates/gameforge_core/examples` | `mate_in_two`, which generates the chess puzzles |
 | `assets/` | Application icon (`icon.png` for the window, `icon.ico` embedded in the Windows `.exe`) |
+| `packaging/` | Desktop entry, Flatpak manifest, AppStream metadata, Inno Setup script, macOS `Info.plist` |
 
 ## License
 

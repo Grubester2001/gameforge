@@ -109,15 +109,17 @@ jobs:
           cargo install cargo-deb --locked
           cargo deb -p gameforge --no-build --output "dist/$STEM.deb"
 
-      # The manifest only copies the binary built above into the bundle.
+      # The manifest only copies the binary built above into the bundle. Ubuntu's own
+      # flatpak-builder is too old for the 24.08 runtime, so the one from Flathub runs instead.
       - name: Package Linux Flatpak
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get install -y flatpak flatpak-builder
+          sudo apt-get install -y flatpak
           flatpak remote-add --user --if-not-exists flathub \
             https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive flathub org.flatpak.Builder
           manifest=packaging/linux/io.github.Grubester2001.GameForge.yml
-          flatpak-builder --user --install-deps-from=flathub --force-clean \
+          flatpak run org.flatpak.Builder --user --install-deps-from=flathub --force-clean \
             --repo=flatpak-repo flatpak-build "$manifest"
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
             flatpak-repo "dist/$STEM.flatpak" io.github.Grubester2001.GameForge

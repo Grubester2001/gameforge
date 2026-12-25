@@ -8,6 +8,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Installers alongside the archives: a Windows setup program that installs for the
+  current user with Start-menu shortcuts and an uninstaller, a .deb package and a Flatpak
+  bundle for Linux x86-64 and ARM64, and an unsupported macOS app for Apple silicon.
 - A search box on Home (Ctrl+F jumps to it) that lists matching games as you type, by
   name, kind of game or category, best matches first; Enter opens the top one.
 - Favorites: a Favorite toggle at the top of every game and on each game tile's
