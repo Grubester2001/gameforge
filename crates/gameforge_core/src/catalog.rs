@@ -98,6 +98,7 @@ pub enum GameId {
     NineMensMorris,
     Gomoku,
     Hex,
+    Dominoes,
     TicTacToe,
     DotsAndBoxes,
     Minesweeper,
@@ -207,7 +208,7 @@ const SOLO: &str = "1 player";
 const NETWORK: &str = "1 vs computer, 2 players or LAN";
 
 /// Every game, ordered by [`GameId`] discriminant.
-pub static CATALOG: [GameInfo; 42] = {
+pub static CATALOG: [GameInfo; 43] = {
     use Category::{Board, Brain, Card, LogicPuzzles, Word};
     use GameId as G;
     [
@@ -404,6 +405,14 @@ pub static CATALOG: [GameInfo; 42] = {
             &help::HEX,
         ),
         game(
+            G::Dominoes,
+            "Dominoes",
+            Board,
+            "1 vs computer",
+            "Match the ends of the line; first out scores",
+            &help::DOMINOES,
+        ),
+        game(
             G::TicTacToe,
             "Tic-Tac-Toe",
             Board,
@@ -569,7 +578,7 @@ mod tests {
     fn every_category_has_games_and_every_game_has_a_category_in_all() {
         let counts: Vec<usize> = Category::ALL.iter().map(|c| c.games().count()).collect();
 
-        assert_eq!(counts, [14, 15, 5, 5, 3]);
+        assert_eq!(counts, [14, 16, 5, 5, 3]);
         assert_eq!(counts.iter().sum::<usize>(), CATALOG.len());
     }
 

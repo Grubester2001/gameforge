@@ -43,6 +43,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   is ringed. The computer takes or blocks a winning cell at once, and otherwise plays the
   cell that most often belongs to the winner of random games played out to a full board,
   on every core at once: 300,000 such games on Hard.
+- Dominoes against the computer, the Draw game with a double-six set: match the ends of
+  the line, draw from the boneyard when nothing fits, and pass once it is empty. Going
+  out scores the other hand's pips; a blocked hand scores them for the lighter hand; the
+  game runs to 100. Doubles lie crosswise and long lines wrap to fit. The computer sheds
+  heavy tiles, keeps numbers it can follow and leaves ends it has seen you unable to
+  match; Hint shows its choice for your hand.
 - Scoring for Solitaire, chosen beside Draw 1 and Draw 3. Standard awards points for
   cards sent to foundations, waste cards played and cards turned up, and charges for
   turning the waste over (100 in Draw 1, 20 in Draw 3). Vegas costs $52 a deal and pays

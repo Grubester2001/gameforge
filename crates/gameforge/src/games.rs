@@ -9,6 +9,7 @@ pub mod computer;
 pub mod connect_four;
 pub mod crazy_eights;
 pub mod cribbage;
+pub mod dominoes;
 pub mod dots_and_boxes;
 pub mod entry_board;
 pub mod five_dice;

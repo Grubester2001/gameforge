@@ -821,6 +821,41 @@ pub(crate) const HEX: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const DOMINOES: HelpContent = HelpContent {
+    goal: "Be first to 100 points by playing out your tiles before the computer does.",
+    setup: &[
+        "A double-six set has 28 tiles, each showing two numbers from 0 to 6. Each player \
+         draws 7; the other 14 stay face down in the boneyard.",
+        "You lead the first hand; after that the lead alternates.",
+    ],
+    how_to_play: &[
+        "The leader lays any tile to start the line.",
+        "Take turns adding one tile to either end of the line. The touching halves must \
+         show the same number.",
+        "If no tile matches, draw from the boneyard until one does. With the boneyard empty, \
+         pass instead.",
+        "The hand ends when a player plays their last tile, or when both players pass in a \
+         row and the line is blocked.",
+    ],
+    controls: &[
+        "Your tiles that match stand raised: click one to play it. If it fits both ends, \
+         click the end tile of the line to lay it there.",
+        "Press Draw or Pass when nothing matches, and Next hand once a hand is over.",
+        "Hint frames the tile the computer would play in your place.",
+    ],
+    scoring: &[
+        "Going out scores the pips left in the other player's hand.",
+        "A blocked hand scores the heavier hand's pips for the player with fewer pips; equal \
+         hands score nothing.",
+    ],
+    tips: &[
+        "Play heavy tiles early: they cost the most if you are caught holding them.",
+        "Keep a variety of numbers so you can follow whatever end appears.",
+        "When the computer draws or passes, it lacks both numbers showing: try to leave \
+         those numbers at the ends.",
+    ],
+};
+
 pub(crate) const BACKGAMMON: HelpContent = HelpContent {
     goal: "Be first to move all 15 of your checkers home and bear them off the board.",
     setup: &[
