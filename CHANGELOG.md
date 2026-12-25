@@ -8,6 +8,13 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Chess Lessons and Go Lessons (Board): interactive first-game tutorials. Each is a
+  short course of one-move lessons on a real board, with the rule explained above it and
+  the task in the status bar: fourteen for chess (how each piece moves, pawn captures,
+  promotion, castling, en passant, check, getting out of check and checkmate) and ten for
+  Go (liberties, capturing groups, atari, running away, edges, the suicide and ko rules,
+  two eyes and territory). A move that misses the point is taken back; Hint frames a
+  right move and Show solution plays one. Both courses share one lesson engine.
 - Go Problems (Brain): eight life-and-death problems on the basic eye shapes (three in
   a row, the bent three, the pyramid four and the bulky five), to kill and to live, each
   set in a different corner. Black plays inside a shaded area and White answers with its

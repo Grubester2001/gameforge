@@ -91,6 +91,7 @@ pub enum GameId {
     Blackjack,
     War,
     Chess,
+    ChessLessons,
     Shogi,
     Checkers,
     Reversi,
@@ -126,6 +127,7 @@ pub enum GameId {
     FiveDice,
     SeaBattle,
     Go,
+    GoLessons,
     TilePairs,
 }
 
@@ -218,7 +220,7 @@ const SOLO: &str = "1 player";
 const NETWORK: &str = "1 vs computer, 2 players or LAN";
 
 /// Every game, ordered by [`GameId`] discriminant.
-pub static CATALOG: [GameInfo; 53] = {
+pub static CATALOG: [GameInfo; 55] = {
     use Category::{Board, Brain, Card, LogicPuzzles, Word};
     use GameId as G;
     [
@@ -357,6 +359,14 @@ pub static CATALOG: [GameInfo; 53] = {
             NETWORK,
             "Checkmate the opposing king",
             &help::CHESS,
+        ),
+        game(
+            G::ChessLessons,
+            "Chess Lessons",
+            Board,
+            SOLO,
+            "Learn to play chess one move at a time",
+            &help::CHESS_LESSONS,
         ),
         game(
             G::Shogi,
@@ -639,6 +649,14 @@ pub static CATALOG: [GameInfo; 53] = {
             &help::GO,
         ),
         game(
+            G::GoLessons,
+            "Go Lessons",
+            Board,
+            SOLO,
+            "Learn to play Go one stone at a time",
+            &help::GO_LESSONS,
+        ),
+        game(
             G::TilePairs,
             "Tile Pairs",
             LogicPuzzles,
@@ -668,7 +686,7 @@ mod tests {
     fn every_category_has_games_and_every_game_has_a_category_in_all() {
         let counts: Vec<usize> = Category::ALL.iter().map(|c| c.games().count()).collect();
 
-        assert_eq!(counts, [16, 16, 9, 7, 5]);
+        assert_eq!(counts, [16, 18, 9, 7, 5]);
         assert_eq!(counts.iter().sum::<usize>(), CATALOG.len());
     }
 

@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::go::{BLACK, FULL, Go, MoveError, PASS, POINTS, SIZE, WHITE, expand, flood};
+use crate::go::{BLACK, FULL, Go, MoveError, PASS, POINTS, SIZE, WHITE, components, expand};
 
 /// What Black must do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,18 +135,6 @@ pub fn unconditionally_alive(own: u128, other: u128) -> u128 {
             return living;
         }
     }
-}
-
-/// The connected groups of points in `set`.
-fn components(mut set: u128) -> Vec<u128> {
-    let mut groups = Vec::new();
-    while set != 0 {
-        // `set & set.wrapping_neg()` keeps only the lowest set bit: one seed point.
-        let group = flood(set & set.wrapping_neg(), set);
-        set &= !group;
-        groups.push(group);
-    }
-    groups
 }
 
 /// The point at `row`, `column` of a diagram after `rotation` quarter turns clockwise.

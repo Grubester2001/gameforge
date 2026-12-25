@@ -82,7 +82,13 @@ impl GoProblemsGame {
 
     fn controls(&mut self, ui: &mut Ui) {
         let numbers = (self.problem.number(), GoProblem::count());
-        match puzzle_bar(ui, numbers, !self.problem.is_over(), !self.hinting) {
+        match puzzle_bar(
+            ui,
+            "Problem",
+            numbers,
+            !self.problem.is_over(),
+            !self.hinting,
+        ) {
             Some(PuzzleAction::Step(step)) => self.step(step),
             Some(PuzzleAction::Hint) => {
                 self.hinting = true;

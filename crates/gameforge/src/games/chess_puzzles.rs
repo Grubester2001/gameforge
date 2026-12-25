@@ -101,7 +101,7 @@ impl ChessPuzzlesGame {
 
     fn controls(&mut self, ui: &mut Ui) {
         let numbers = (self.puzzle.number(), MatePuzzle::count());
-        match puzzle_bar(ui, numbers, !self.puzzle.is_over(), !self.hinting) {
+        match puzzle_bar(ui, "Puzzle", numbers, !self.puzzle.is_over(), !self.hinting) {
             Some(PuzzleAction::Step(step)) => self.step(step),
             Some(PuzzleAction::Hint) => {
                 self.hinting = true;

@@ -22,6 +22,7 @@ use gameforge_core::go_problems::GoProblem;
 use gameforge_core::gomoku::Gomoku;
 use gameforge_core::hanoi::Hanoi;
 use gameforge_core::hex::Hex;
+use gameforge_core::lessons::Lesson;
 use gameforge_core::letter_grid::LetterGrid;
 use gameforge_core::lights_out::LightsOut;
 use gameforge_core::mancala::Mancala;
@@ -177,6 +178,11 @@ fn puzzles(criterion: &mut Criterion) {
     if let Ok(problem) = GoProblem::new(7) {
         criterion.bench_function("go problem (bulky five) solution move", |bencher| {
             bencher.iter(|| black_box(black_box(&problem).solution_move()));
+        });
+    }
+    if let Ok(lesson) = Lesson::<Go>::new(9) {
+        criterion.bench_function("go lesson (two eyes) solution move", |bencher| {
+            bencher.iter(|| black_box(black_box(&lesson).solution_move()));
         });
     }
 }

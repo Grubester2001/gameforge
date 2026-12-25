@@ -176,6 +176,18 @@ pub(crate) fn flood(seed: u128, within: u128) -> u128 {
     }
 }
 
+/// The connected groups of points in `set`.
+pub(crate) fn components(mut set: u128) -> Vec<u128> {
+    let mut groups = Vec::new();
+    while set != 0 {
+        // `set & set.wrapping_neg()` keeps only the lowest set bit: one seed point.
+        let group = flood(set & set.wrapping_neg(), set);
+        set &= !group;
+        groups.push(group);
+    }
+    groups
+}
+
 /// Why a move was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum MoveError {

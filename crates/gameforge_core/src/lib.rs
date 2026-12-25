@@ -42,6 +42,7 @@ pub mod holdem;
 pub mod kakuro;
 pub mod killer;
 pub mod klondike;
+pub mod lessons;
 pub mod letter_grid;
 pub mod lights_out;
 pub mod mancala;

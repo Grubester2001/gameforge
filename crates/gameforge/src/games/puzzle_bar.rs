@@ -1,5 +1,5 @@
-//! The bar above the numbered puzzles (Chess Puzzles and Go Problems): Previous, the
-//! puzzle number, Next, Hint and Show solution.
+//! The bar above the numbered puzzles and lessons: Previous, the number, Next, Hint and
+//! Show solution.
 
 use eframe::egui::{Button, Ui};
 
@@ -21,8 +21,9 @@ pub enum PuzzleAction {
 /// # Arguments
 ///
 /// * `ui` - Where the buttons go.
+/// * `noun` - What is numbered, such as "Puzzle".
 /// * `(number, count)` - The puzzle's number, from 1, and how many there are.
-/// * `open` - Whether the puzzle is still being solved, which enables Show solution.
+/// * `open` - Whether it is still being solved, which enables Show solution.
 /// * `hint_ready` - Whether Hint may be pressed now.
 ///
 /// # Returns
@@ -30,6 +31,7 @@ pub enum PuzzleAction {
 /// The button pressed this frame, if any.
 pub fn puzzle_bar(
     ui: &mut Ui,
+    noun: &str,
     (number, count): (usize, usize),
     open: bool,
     hint_ready: bool,
@@ -39,7 +41,7 @@ pub fn puzzle_bar(
         if ui.button("Previous").clicked() {
             action = Some(PuzzleAction::Step(-1));
         }
-        ui.label(format!("Puzzle {number} of {count}"));
+        ui.label(format!("{noun} {number} of {count}"));
         if ui.button("Next").clicked() {
             action = Some(PuzzleAction::Step(1));
         }
@@ -53,7 +55,7 @@ pub fn puzzle_bar(
         }
         if ui
             .add_enabled(open, Button::new("Show solution"))
-            .on_hover_text("Play out the solution and give up this puzzle")
+            .on_hover_text("Play out the solution")
             .clicked()
         {
             action = Some(PuzzleAction::Reveal);

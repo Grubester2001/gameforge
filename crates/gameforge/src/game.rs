@@ -20,6 +20,7 @@ use crate::games::backgammon::BackgammonGame;
 use crate::games::blackjack::BlackjackGame;
 use crate::games::checkers::CheckersGame;
 use crate::games::chess::ChessGame;
+use crate::games::chess_lessons::ChessLessonsGame;
 use crate::games::chess_puzzles::ChessPuzzlesGame;
 use crate::games::code_breaker::CodeBreakerGame;
 use crate::games::connect_four::ConnectFourGame;
@@ -33,6 +34,7 @@ use crate::games::freecell::FreeCellGame;
 use crate::games::gin::GinGame;
 use crate::games::go::GoGame;
 use crate::games::go_fish::GoFishGame;
+use crate::games::go_lessons::GoLessonsGame;
 use crate::games::go_problems::GoProblemsGame;
 use crate::games::gomoku::GomokuGame;
 use crate::games::hangman::HangmanGame;
@@ -178,6 +180,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::Reversi => Box::new(ReversiGame::new(random_seed(), Opponent::default())),
         GameId::Shogi => Box::new(ShogiGame::new(random_seed(), Opponent::default())),
         GameId::Chess => Box::new(ChessGame::new(random_seed(), Opponent::default())),
+        GameId::ChessLessons => Box::<ChessLessonsGame>::default(),
         GameId::Checkers => Box::new(CheckersGame::new(random_seed(), Opponent::default())),
         GameId::Backgammon => Box::new(BackgammonGame::new(
             random_seed(),
@@ -205,6 +208,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::FiveDice => Box::new(FiveDiceGame::new(random_seed())),
         GameId::SeaBattle => Box::new(SeaBattleGame::new(random_seed())),
         GameId::Go => Box::new(GoGame::new(random_seed(), Opponent::default())),
+        GameId::GoLessons => Box::<GoLessonsGame>::default(),
         GameId::TilePairs => Box::new(TilePairsGame::new(random_seed())),
     }
 }
@@ -262,6 +266,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::Reversi => load::<ReversiGame>(saved),
         GameId::Shogi => load::<ShogiGame>(saved),
         GameId::Chess => load::<ChessGame>(saved),
+        GameId::ChessLessons => load::<ChessLessonsGame>(saved),
         GameId::Checkers => load::<CheckersGame>(saved),
         GameId::Backgammon => load::<BackgammonGame>(saved),
         GameId::Mancala => load::<MancalaGame>(saved),
@@ -281,6 +286,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::FiveDice => load::<FiveDiceGame>(saved),
         GameId::SeaBattle => load::<SeaBattleGame>(saved),
         GameId::Go => load::<GoGame>(saved),
+        GameId::GoLessons => load::<GoLessonsGame>(saved),
         GameId::TilePairs => load::<TilePairsGame>(saved),
     }
 }

@@ -1307,6 +1307,59 @@ pub(crate) const CHESS_PUZZLES: HelpContent = HelpContent {
     ],
 };
 
+/// What both lesson courses share: how the steps, buttons and stats work.
+const LESSON_CONTROLS: &[&str] = &[
+    "Click a piece and then a square (chess), or click a point (Go), to make your move.",
+    "A move that does not do what the lesson asks is taken back; the status bar repeats \
+     the task.",
+    "Hint frames a right move. Show solution plays one for you.",
+    "Previous and Next move through the lessons, and New game starts again from the first.",
+];
+
+pub(crate) const CHESS_LESSONS: HelpContent = HelpContent {
+    goal: "Learn the rules of chess by playing them, one short lesson at a time.",
+    setup: &[
+        "Fourteen lessons, each a position with one rule to try: how every piece moves, \
+         pawn captures, promotion, castling, en passant, check and checkmate.",
+        "You play White. The text above the board explains the rule; the status bar says \
+         what to do.",
+    ],
+    how_to_play: &[
+        "Read the lesson, then make a move that does what it asks.",
+        "When the move is right, the board shows it and the status bar says why it works. \
+         Press Next for the following lesson.",
+    ],
+    controls: LESSON_CONTROLS,
+    scoring: &["Finishing the last lesson counts as a win in the stats."],
+    tips: &[
+        "When you are ready, play a real game of Chess against the computer on its easiest \
+         level.",
+        "Chess Puzzles are a good next step once checkmate feels familiar.",
+    ],
+};
+
+pub(crate) const GO_LESSONS: HelpContent = HelpContent {
+    goal: "Learn the rules of Go by playing them, one short lesson at a time.",
+    setup: &[
+        "Ten lessons, each a position with one idea to try: liberties and capture, atari, \
+         the edge, the suicide and ko rules, two eyes and territory.",
+        "You play Black. The text above the board explains the rule; the status bar says \
+         what to do.",
+    ],
+    how_to_play: &[
+        "Read the lesson, then place a stone that does what it asks.",
+        "When the move is right, the board shows it and the status bar says why it works. \
+         Press Next for the following lesson.",
+    ],
+    controls: LESSON_CONTROLS,
+    scoring: &["Finishing the last lesson counts as a win in the stats."],
+    tips: &[
+        "When you are ready, play a real game of Go against the computer on its easiest \
+         level.",
+        "Go Problems are a good next step once two eyes make sense.",
+    ],
+};
+
 pub(crate) const GO_PROBLEMS: HelpContent = HelpContent {
     goal: "Play Black to kill the White group, or to make the Black group live, as the \
            status bar says.",
