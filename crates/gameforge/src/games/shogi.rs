@@ -1,6 +1,7 @@
 //! Shogi board: pieces on the board and in hand, drops, the promotion choice, the move
 //! list and the computer.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::f32::consts::PI;
 
@@ -41,7 +42,7 @@ const CHECK_TINT: Color32 = Color32::from_rgba_premultiplied(110, 16, 16, 140);
 const PLAYER_NAMES: [&str; 2] = ["Sente", "Gote"];
 
 /// What the player has picked up: a piece on the board or a piece in hand.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Selection {
     Board(u8),
     Hand(Kind),
@@ -89,7 +90,7 @@ fn paint_piece(painter: &Painter, rect: Rect, piece: Piece, flipped: bool) {
 }
 
 /// The Shogi game as hosted by the launcher. The player is Sente, at the bottom.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ShogiGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,
@@ -106,7 +107,7 @@ impl ShogiGame {
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
             cursor: KeyCursor::default(),
-            game: Match::new(Shogi::new(), opponent, seed, Shogi::ai_settings),
+            game: Match::new(Shogi::new(), opponent, seed),
             selected: None,
             promotion: None,
             layout: None,

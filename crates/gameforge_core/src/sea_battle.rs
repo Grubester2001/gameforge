@@ -5,6 +5,8 @@
 use rand::rngs::StdRng;
 use rand::seq::IndexedRandom;
 use rand::{RngExt, SeedableRng};
+use serde::{Deserialize, Serialize};
+use serde_big_array::BigArray;
 use thiserror::Error;
 
 /// Squares along each side of a sea.
@@ -29,7 +31,7 @@ pub const YOU: usize = 0;
 pub const COMPUTER: usize = 1;
 
 /// What is known about a square of a sea from the shots fired at it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Shot {
     /// Not fired at yet.
     Open,
@@ -40,7 +42,7 @@ pub enum Shot {
 }
 
 /// What a shot did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Fired {
     /// Open water.
     Miss,
@@ -68,10 +70,12 @@ pub enum FireError {
 }
 
 /// One side's sea: where its ships lie and where it has been fired at.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sea {
     /// For each square, the index in [`FLEET`] of the ship on it.
+    #[serde(with = "BigArray")]
     ships: [Option<usize>; SQUARES],
+    #[serde(with = "BigArray")]
     shots: [Shot; SQUARES],
 }
 
@@ -167,11 +171,12 @@ fn neighbors(square: usize) -> impl Iterator<Item = usize> {
 }
 
 /// A game of Sea Battle: you against the computer, you firing first.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct SeaBattle {
     /// Each side's own sea: yours (fired at by the computer) and the computer's.
     seas: [Sea; 2],
     to_move: usize,
+    #[serde(skip, default = "crate::fresh_rng")]
     rng: StdRng,
 }
 

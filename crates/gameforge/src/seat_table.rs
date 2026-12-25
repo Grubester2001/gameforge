@@ -1,6 +1,7 @@
 //! Shared pieces of the card tables where you play against computer seats (Go Fish, Crazy
 //! Eights and the like): the layout, the seat panels, the stock, the commentary and your hand.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
@@ -91,7 +92,7 @@ pub fn player_count_picker(
 ///
 /// Computer seats sit in a row across the top; the stock, a pile beside it and the
 /// commentary fill the middle; your hand runs along the bottom.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SeatLayout {
     /// Size of one full card.
     pub card: Vec2,

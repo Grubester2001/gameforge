@@ -1,6 +1,7 @@
 //! Hangman board: the gallows drawing, the word as blanks, the hint and an on-screen
 //! keyboard. Letters can also be typed on the real keyboard.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -25,7 +26,7 @@ const MISS: Color32 = Color32::from_rgb(213, 94, 0);
 const MAX_LETTER: f32 = 44.0;
 
 /// Who chooses the word.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Mode {
     /// A random word from the built-in lists.
     Computer,
@@ -34,7 +35,7 @@ enum Mode {
 }
 
 /// The Hangman game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct HangmanGame {
     mode: Mode,
     /// The chosen word list, or `None` for any.
@@ -44,8 +45,10 @@ pub struct HangmanGame {
     /// The secret word as it is being typed.
     secret: String,
     /// Why the typed word was refused.
+    #[serde(skip)]
     word_error: Option<WordError>,
     /// Why the last guess was refused, until the next guess.
+    #[serde(skip)]
     refusal: Option<GuessError>,
 }
 

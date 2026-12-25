@@ -8,6 +8,8 @@
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 use rand::{Rng, RngExt, SeedableRng};
+use serde::{Deserialize, Serialize};
+use serde_big_array::BigArray;
 use thiserror::Error;
 
 /// Tiles in the layout.
@@ -28,7 +30,7 @@ const SHUFFLE_ATTEMPTS: u32 = 500;
 
 /// Where a tile sits. `x` and `y` count half tile widths and heights from the top left, so
 /// a tile covers `x..x + 2` and `y..y + 2`; `layer` 0 is the table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Slot {
     /// Height in the stack, from 0 on the table.
     pub layer: u8,
@@ -55,7 +57,7 @@ pub const SLOTS: [Slot; TILES] = layout();
 /// and right in the same layer.
 const BLOCKERS: [Blockers; TILES] = blockers();
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 struct Blockers {
     above: u128,
     left: u128,
@@ -143,7 +145,7 @@ fn free_slots(present: u128) -> impl Iterator<Item = usize> {
 }
 
 /// A tile face: one of [`SUITS`] suits with 1 to [`VALUES`] pips.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub struct Face(u8);
 
 impl Face {
@@ -178,8 +180,9 @@ pub enum PairError {
 }
 
 /// A game of Tile Pairs.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TilePairs {
+    #[serde(with = "BigArray")]
     faces: [Face; TILES],
     /// Bit `slot` is set while its tile is on the table.
     present: u128,

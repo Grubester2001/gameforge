@@ -4,6 +4,7 @@
 //! first); bit `7c + 6` stays empty as a guard, so shifting a board never carries a disc
 //! from the top of one column into the next. Four in a row is then four shifts and ANDs.
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::ai::{Difficulty, SearchGame, WIN_SCORE};
@@ -96,7 +97,7 @@ pub enum DropError {
 }
 
 /// A Connect Four position. Player 0 moves first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ConnectFour {
     discs: [u64; 2],
     heights: [u8; COLUMNS],
@@ -108,17 +109,6 @@ impl ConnectFour {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Search depth and random-move chance for a computer at `difficulty`.
-    #[must_use]
-    pub const fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
-        match difficulty {
-            Difficulty::Easy => (2, 0.25),
-            Difficulty::Medium => (6, 0.05),
-            // Depth 12 took up to 1.4 s on a fast desktop; 11 stays near 0.5 s.
-            Difficulty::Hard => (11, 0.0),
-        }
     }
 
     /// The player (0 or 1) whose turn it is.
@@ -196,6 +186,16 @@ impl ConnectFour {
 
 impl SearchGame for ConnectFour {
     type Move = usize;
+
+    /// Search depth and random-move chance for a computer at `difficulty`.
+    fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
+        match difficulty {
+            Difficulty::Easy => (2, 0.25),
+            Difficulty::Medium => (6, 0.05),
+            // Depth 12 took up to 1.4 s on a fast desktop; 11 stays near 0.5 s.
+            Difficulty::Hard => (11, 0.0),
+        }
+    }
 
     fn legal_moves(&self) -> Vec<usize> {
         if self.is_over() {

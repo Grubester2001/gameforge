@@ -6,6 +6,13 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Save and resume: leaving an unfinished game, or closing the app, saves it, and opening
+  that game again picks up where it was left, timer and undo history included. Each game
+  keeps one saved game; daily challenges and network games are not saved, and a resumed
+  game deals and rolls from fresh random numbers.
+
 ## [1.1.0] - 2026-12-24
 
 New: LAN play for nine two-player board games, a daily challenge, achievements, card backs

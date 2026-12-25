@@ -4,6 +4,7 @@
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::IndexedRandom;
+use serde::{Deserialize, Serialize};
 
 /// Letters in every word.
 pub const WORD_LENGTH: usize = 5;
@@ -70,7 +71,7 @@ pub const ANSWERS: &[&str] = &[
 ];
 
 /// What a guessed letter tells about the hidden word.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Mark {
     /// The letter is not in the word (or not as many times as guessed).
     Absent,
@@ -81,7 +82,7 @@ pub enum Mark {
 }
 
 /// Whether the word has been found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Status {
     /// Guesses remain.
     Playing,
@@ -147,7 +148,7 @@ pub fn score(guess: Word, answer: Word) -> [Mark; WORD_LENGTH] {
 }
 
 /// A game of Word Guess.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WordGuess {
     answer: Word,
     guesses: Vec<(Word, [Mark; WORD_LENGTH])>,

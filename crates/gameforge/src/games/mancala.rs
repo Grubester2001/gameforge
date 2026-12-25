@@ -1,5 +1,6 @@
 //! Mancala board: two rows of pits between the stores, with the computer or a second player.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::f32::consts::PI;
 
@@ -44,7 +45,7 @@ fn pit_at(column: usize, row: usize) -> Option<(u8, usize)> {
 }
 
 /// The Mancala game as hosted by the launcher. The player sits South and moves first.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct MancalaGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,
@@ -60,7 +61,7 @@ impl MancalaGame {
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
             cursor: KeyCursor::default(),
-            game: Match::new(Mancala::new(), opponent, seed, Mancala::ai_settings),
+            game: Match::new(Mancala::new(), opponent, seed),
             last: None,
             layout: None,
         }

@@ -1,6 +1,7 @@
 //! Sea Battle table: your fleet on the left, the enemy sea on the right to fire at. The
 //! computer's reply follows after a short pause.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -33,7 +34,7 @@ const MISS: Color32 = Color32::from_rgb(220, 228, 240);
 const LAST_SHOT: Color32 = Color32::from_rgb(250, 220, 90);
 
 /// The two seas, as last laid out.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct Layout {
     seas: [GridLayout; 2],
 }
@@ -77,7 +78,7 @@ fn describe(fired: Fired) -> Cow<'static, str> {
 }
 
 /// The Sea Battle game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct SeaBattleGame {
     game: SeaBattle,
     /// The keyboard highlight on the enemy sea.

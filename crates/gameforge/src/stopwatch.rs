@@ -1,27 +1,31 @@
 //! Game timer shared by timed games (Minesweeper, Memory Match, ...).
 
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 use eframe::egui::Ui;
 
 /// Elapsed play time, measured with egui's frame clock.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct Stopwatch {
-    /// `ui.input().time` on the first running frame.
+    /// The frame-clock time play would have started at, counting `elapsed` already played.
+    /// Not saved: the frame clock starts again from zero each time the app opens, so a
+    /// resumed game picks a new start from the time it already has.
+    #[serde(skip)]
     started_at: Option<f64>,
     elapsed: f64,
 }
 
 impl Stopwatch {
-    /// Call once per frame. While `running`, time counts from the first running frame
-    /// and the screen keeps repainting so the shown seconds stay current; otherwise the
-    /// time holds still.
+    /// Call once per frame. While `running`, time counts on from the first running frame
+    /// (on top of any time from a saved game) and the screen keeps repainting so the shown
+    /// seconds stay current; otherwise the time holds still.
     pub fn update(&mut self, ui: &Ui, running: bool) {
         if !running {
             return;
         }
         let now = ui.input(|input| input.time);
-        let started = *self.started_at.get_or_insert(now);
+        let started = *self.started_at.get_or_insert(now - self.elapsed);
         self.elapsed = now - started;
         ui.ctx().request_repaint_after(Duration::from_millis(250));
     }
@@ -69,6 +73,19 @@ mod tests {
         let running = run_frames(true, 5);
         assert!(running.started_at.is_some());
         assert!(running.elapsed > 0.0);
+    }
+
+    #[test]
+    fn a_resumed_stopwatch_counts_on_from_its_saved_time() {
+        let saved = ron::to_string(&Stopwatch::stopped_at(30.0)).expect("a stopwatch saves");
+        let resumed: Stopwatch = ron::from_str(&saved).expect("and loads back");
+        assert_eq!(resumed.started_at, None);
+
+        let mut harness = Harness::builder()
+            .build_ui_state(|ui, watch: &mut Stopwatch| watch.update(ui, true), resumed);
+        harness.run_steps(3);
+
+        assert!(harness.state().elapsed > 30.0);
     }
 
     #[test]

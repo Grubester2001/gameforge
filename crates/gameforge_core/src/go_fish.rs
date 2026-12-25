@@ -7,6 +7,7 @@
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::IndexedRandom;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cards::{Card, Deck, Rank};
@@ -24,7 +25,7 @@ pub const BOOKS: usize = 13;
 const BOOK_SIZE: usize = 4;
 
 /// Something that happened, in the order it happened.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Event {
     /// `asker` asked `target` for `rank` and received `received` cards (0 means "Go fish").
     Asked {
@@ -84,7 +85,7 @@ pub enum AskError {
 }
 
 /// A game of Go Fish.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GoFish {
     /// Each seat's hand, kept sorted by rank so it reads well.
     hands: Vec<Vec<Card>>,
@@ -94,6 +95,7 @@ pub struct GoFish {
     /// `known[seat][rank]`: everyone saw `seat` ask for `rank`, so it holds at least one.
     known: Vec<[bool; BOOKS]>,
     events: Vec<Event>,
+    #[serde(skip, default = "crate::fresh_rng")]
     rng: StdRng,
 }
 

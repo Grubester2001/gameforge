@@ -1,5 +1,6 @@
 //! Backgammon board: dice, click-to-move checkers, the doubling cube and a running score.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -103,12 +104,13 @@ struct Marks {
 }
 
 /// The Backgammon game as hosted by the launcher. The player is White.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct BackgammonGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,
     game: Backgammon,
     opponent: Opponent,
+    #[serde(skip, default = "gameforge_core::fresh_rng")]
     rng: StdRng,
     selected: Option<Spot>,
     /// The computer's last turn: its dice and play, for the status line.

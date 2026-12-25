@@ -6,6 +6,7 @@ use eframe::egui::{
     pos2, vec2,
 };
 use gameforge_core::entry::EntryGrid;
+use serde::{Deserialize, Serialize};
 
 use crate::grid::GridLayout;
 
@@ -25,7 +26,7 @@ const DIGIT_KEYS: [Key; 9] = [
 ];
 
 /// One change the player asked for, from the keyboard or the digit pad.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Action {
     /// Enter a digit; `mark` makes it a pencil mark instead of an answer.
     Digit {
@@ -36,7 +37,7 @@ enum Action {
 }
 
 /// Selection and input mode for a number-entry grid. The grid itself lives in the game.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct EntryBoard {
     selected: Option<usize>,
     /// Digits go in as pencil marks instead of answers.

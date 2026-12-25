@@ -5,6 +5,7 @@
 
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::betting::{Action, BetError, Betting, Event, Options, decide};
@@ -32,7 +33,7 @@ pub enum PlayError {
 }
 
 /// Chips, the button and the record of a hand, shared by every poker variant.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct PokerTable {
     betting: Betting,
     dealer: usize,
@@ -41,6 +42,7 @@ pub struct PokerTable {
     events: Vec<Event>,
     hand_number: u64,
     hand_over: bool,
+    #[serde(skip, default = "crate::fresh_rng")]
     pub(crate) rng: StdRng,
 }
 

@@ -6,6 +6,7 @@
 
 use rand::SeedableRng;
 use rand::rngs::StdRng;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cards::{Card, Deck, Rank, Suit};
@@ -26,7 +27,7 @@ const TWO_OF_CLUBS: Card = Card::new(Rank::Two, Suit::Clubs);
 const QUEEN_OF_SPADES: Card = Card::new(Rank::Queen, Suit::Spades);
 
 /// Where the cards go before a hand, in a cycle of four.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Pass {
     /// To the player on your left (seat + 1).
     Left,
@@ -63,7 +64,7 @@ impl Pass {
 }
 
 /// Where the game is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Phase {
     /// Waiting for you to choose three cards to pass.
     Passing,
@@ -76,7 +77,7 @@ pub enum Phase {
 }
 
 /// A finished trick, kept so the table can show it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trick {
     /// Each card with the seat that played it, in playing order.
     pub cards: [(usize, Card); PLAYERS],
@@ -104,7 +105,7 @@ pub enum PlayError {
 }
 
 /// A game of Hearts: hands are played until someone reaches 100 points.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Hearts {
     hands: [Vec<Card>; PLAYERS],
     /// Cards in the trick so far, with the seats that played them.
@@ -123,6 +124,7 @@ pub struct Hearts {
     played: Vec<Card>,
     /// Whether the last hand was a moon, and by whom.
     moon: Option<usize>,
+    #[serde(skip, default = "crate::fresh_rng")]
     rng: StdRng,
 }
 

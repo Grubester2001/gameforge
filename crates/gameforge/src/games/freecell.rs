@@ -1,5 +1,6 @@
 //! FreeCell table: numbered deals, painting, clicking and dragging cards.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{self, DragValue, Pos2, Rect, Sense, Ui, Vec2};
@@ -18,7 +19,7 @@ use crate::keyboard::{KeyCursor, Press};
 use crate::stats::Outcome;
 
 /// Screen positions of every pile, computed fresh each frame from the available area.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct TableLayout {
     card: Vec2,
     cells: [Rect; CELLS],
@@ -91,7 +92,7 @@ impl TableLayout {
 }
 
 /// The FreeCell game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct FreeCellGame {
     /// The keyboard highlight on the table.
     cursor: KeyCursor,
@@ -99,6 +100,7 @@ pub struct FreeCellGame {
     /// The deal number typed into the toolbar, played when the player asks for it.
     chosen_deal: u32,
     /// Why the last move was refused, shown in the status bar until the next move.
+    #[serde(skip)]
     refusal: Option<MoveError>,
     drag: Option<Drag<Source>>,
     auto_complete: Pacer,

@@ -6,6 +6,7 @@
 
 use rand::SeedableRng;
 use rand::rngs::StdRng;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cards::{Card, Deck, Rank, Suit};
@@ -17,7 +18,7 @@ pub const MIN_PLAYERS: usize = 2;
 pub const MAX_PLAYERS: usize = 4;
 
 /// Something that happened, in the order it happened.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Event {
     /// `player` played `card`, naming `named` as the suit to follow when it was an eight.
     Played {
@@ -52,7 +53,7 @@ pub enum Event {
 }
 
 /// What a player does on a turn.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Action {
     /// Play the card at `index` in the hand, naming `named` if it is an eight.
     Play {
@@ -102,7 +103,7 @@ pub enum PlayError {
 }
 
 /// A game of Crazy Eights: a series of hands with running scores.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct CrazyEights {
     hands: Vec<Vec<Card>>,
     stock: Vec<Card>,
@@ -117,6 +118,7 @@ pub struct CrazyEights {
     hand_number: usize,
     hand_over: bool,
     events: Vec<Event>,
+    #[serde(skip, default = "crate::fresh_rng")]
     rng: StdRng,
 }
 

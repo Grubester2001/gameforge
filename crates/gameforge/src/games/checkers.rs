@@ -1,5 +1,6 @@
 //! Checkers board: select a piece, then its destination; forced captures are highlighted.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Color32, Painter, Pos2, Rect, Sense, Stroke, Ui};
@@ -26,7 +27,7 @@ const HIGHLIGHT: Color32 = Color32::from_rgb(66, 135, 245);
 const CROWN: Color32 = Color32::from_rgb(240, 196, 64);
 
 /// The Checkers game as hosted by the launcher. The player is Dark and moves first.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct CheckersGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,
@@ -42,7 +43,7 @@ impl CheckersGame {
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
             cursor: KeyCursor::default(),
-            game: Match::new(Checkers::new(), opponent, seed, Checkers::ai_settings),
+            game: Match::new(Checkers::new(), opponent, seed),
             selected: None,
             last_move: None,
             layout: None,

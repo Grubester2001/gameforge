@@ -8,12 +8,13 @@
 use eframe::egui::{
     Color32, Key, Modifiers, Pos2, Rect, Response, Stroke, StrokeKind, Ui, Vec2, vec2,
 };
+use serde::{Deserialize, Serialize};
 
 /// Border of the keyboard highlight.
 const CURSOR_COLOR: Color32 = Color32::from_rgb(64, 196, 255);
 
 /// A press on the board from the mouse or the keyboard.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Press {
     /// Where the press landed.
     pub pos: Pos2,
@@ -22,7 +23,7 @@ pub struct Press {
 }
 
 /// The keyboard highlight on one board.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeyCursor {
     /// Index of the highlighted spot, once the keyboard has been used.
     target: Option<usize>,

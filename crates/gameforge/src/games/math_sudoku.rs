@@ -1,6 +1,7 @@
 //! Math Sudoku board: size picker, the shared number-entry board, and cage outlines with
 //! their target labels.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Align2, Color32, FontId, Stroke, Ui, vec2};
@@ -16,7 +17,7 @@ use crate::stats::Outcome;
 const MISSED_COLOR: Color32 = Color32::from_rgb(229, 57, 53);
 
 /// The Math Sudoku game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct MathSudokuGame {
     puzzle: MathSudoku,
     board: EntryBoard,

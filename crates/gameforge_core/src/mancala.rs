@@ -4,6 +4,7 @@
 //! its store 6; player 1's pits are 7 to 12 and its store 13. Seeds are sown toward higher
 //! indices, wrapping from 13 back to 0, which is counterclockwise on the drawn board.
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::ai::{Difficulty, SearchGame, WIN_SCORE};
@@ -37,7 +38,7 @@ pub enum MoveError {
 }
 
 /// What a sowing did, for the board to announce.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sowing {
     /// Ring index (0 to 13) where the last seed landed.
     pub last_hole: usize,
@@ -48,7 +49,7 @@ pub struct Sowing {
 }
 
 /// A Mancala position. Player 0 sits at the bottom and moves first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mancala {
     holes: [u8; HOLES],
     to_move: u8,
@@ -68,16 +69,6 @@ impl Mancala {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Search depth and random-move chance for a computer at `difficulty`.
-    #[must_use]
-    pub const fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
-        match difficulty {
-            Difficulty::Easy => (2, 0.3),
-            Difficulty::Medium => (6, 0.05),
-            Difficulty::Hard => (16, 0.0),
-        }
     }
 
     /// The player (0 or 1) whose turn it is.
@@ -223,6 +214,15 @@ impl Mancala {
 
 impl SearchGame for Mancala {
     type Move = u8;
+
+    /// Search depth and random-move chance for a computer at `difficulty`.
+    fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
+        match difficulty {
+            Difficulty::Easy => (2, 0.3),
+            Difficulty::Medium => (6, 0.05),
+            Difficulty::Hard => (16, 0.0),
+        }
+    }
 
     /// Moves that end in the mover's store come first (an extra turn is usually best),
     /// then the rest from the store outward; good ordering lets alpha-beta prune more.

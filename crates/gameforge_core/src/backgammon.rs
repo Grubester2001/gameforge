@@ -6,6 +6,7 @@
 //! The rules work in each player's own frame ("relative" points, 0 being the player's
 //! 1-point), so every rule is written once for both colors.
 
+use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 use rand::seq::IndexedRandom;
@@ -25,7 +26,9 @@ pub const MAX_CUBE: u32 = 64;
 /// Where a checker is: on the bar, on a point (0 to 23), or borne off.
 ///
 /// The derived ordering (bar, points, off) only serves to sort steps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
 pub enum Spot {
     /// Hit and waiting to re-enter.
     #[default]
@@ -37,7 +40,9 @@ pub enum Spot {
 }
 
 /// One checker moved by one die.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
 pub struct Step {
     /// Where the checker starts.
     pub from: Spot,
@@ -48,7 +53,7 @@ pub struct Step {
 }
 
 /// A whole turn: up to four steps (four only with doubles).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub struct Play {
     steps: [Step; 4],
     len: u8,
@@ -77,7 +82,7 @@ const fn absolute(player: u8, rel: usize) -> usize {
 }
 
 /// The checkers on the board, on the bar and borne off.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Board {
     /// Checkers per point: positive for White, negative for Black.
     points: [i8; POINTS],
@@ -400,7 +405,7 @@ impl Board {
 }
 
 /// How a game was won.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WinKind {
     /// The loser had borne off at least one checker: the cube's value.
     Single,
@@ -412,7 +417,7 @@ pub enum WinKind {
 }
 
 /// The result of a finished game.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Outcome {
     /// The winning player.
     pub winner: u8,
@@ -423,7 +428,7 @@ pub struct Outcome {
 }
 
 /// Where the game stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Phase {
     /// The player to move may double (when allowed) and then rolls.
     Rolling,
@@ -453,7 +458,7 @@ pub enum MoveError {
 }
 
 /// A game of backgammon: the board, the dice, the cube and whose turn it is.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Backgammon {
     board: Board,
     to_move: u8,

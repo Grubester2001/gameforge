@@ -3,10 +3,11 @@
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Board size and mine count.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BoardConfig {
     width: usize,
     height: usize,
@@ -84,7 +85,7 @@ pub enum ConfigError {
 }
 
 /// What the player sees in a cell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Cell {
     /// Not revealed yet.
     Hidden,
@@ -101,7 +102,7 @@ pub enum Cell {
 }
 
 /// Where the game stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Status {
     /// No cell revealed yet; mines are placed on the first reveal.
     Ready,
@@ -114,7 +115,7 @@ pub enum Status {
 }
 
 /// A game of Minesweeper.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Minesweeper {
     config: BoardConfig,
     seed: u64,

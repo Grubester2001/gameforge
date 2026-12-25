@@ -3,6 +3,7 @@
 //!
 //! Seat 0 is the person at the screen; the others are computer players.
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::betting::{Action, Event};
@@ -35,7 +36,7 @@ pub const HAND_SIZE: usize = 5;
 const COMPUTER_SAMPLES: u32 = 2000;
 
 /// Where the hand is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Round {
     /// Betting on the cards as dealt.
     FirstBet,
@@ -56,7 +57,7 @@ pub enum SetupError {
 }
 
 /// A game of Five-Card Draw.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct DrawPoker {
     table: PokerTable,
     hands: Vec<[Card; HAND_SIZE]>,

@@ -7,12 +7,13 @@
 use rand::Rng;
 use rand::seq::IndexedRandom;
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 
 /// Score of a won position. Wins found sooner score higher (see [`best_move`]).
 pub const WIN_SCORE: i32 = 1_000_000;
 
 /// How strongly the computer plays.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash, Serialize, Deserialize)]
 pub enum Difficulty {
     /// Often plays a random move; looks one move ahead otherwise.
     Easy,
@@ -63,6 +64,12 @@ pub trait SearchGame: Clone + Send + Sync {
 
     /// Heuristic value of an unfinished position for the side to move; higher is better.
     fn evaluate(&self) -> i32;
+
+    /// Search depth (or strength level) and random-move chance for the computer at each
+    /// difficulty, the first two arguments of [`Self::choose_move`].
+    fn ai_settings(difficulty: Difficulty) -> (u32, f64)
+    where
+        Self: Sized;
 
     /// Choose a move for the side to move, with the arguments of [`best_move`].
     ///
@@ -201,6 +208,10 @@ mod tests {
 
     impl SearchGame for Nim {
         type Move = u32;
+
+        fn ai_settings(_difficulty: Difficulty) -> (u32, f64) {
+            (12, 0.0)
+        }
 
         fn legal_moves(&self) -> Vec<u32> {
             (1..=3).filter(|&take| take <= self.pile).collect()

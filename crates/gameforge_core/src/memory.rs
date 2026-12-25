@@ -3,9 +3,10 @@
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
+use serde::{Deserialize, Serialize};
 
 /// Board side lengths on offer; every board has an even number of cards.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash, Serialize, Deserialize)]
 pub enum BoardSize {
     /// 4x4: 8 pairs.
     #[default]
@@ -45,7 +46,7 @@ impl BoardSize {
 pub const PICTURES: u8 = 32;
 
 /// What a flip did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Flip {
     /// The card was already face up, or the game is over: nothing happened.
     Ignored,
@@ -59,7 +60,7 @@ pub enum Flip {
 }
 
 /// A game of Memory Match.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryMatch {
     size: BoardSize,
     /// Picture id (0 to `PICTURES - 1`) of each card, row by row.

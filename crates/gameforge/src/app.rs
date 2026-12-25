@@ -7,6 +7,7 @@ use crate::achievements::{self, Achievements, Progress};
 use crate::daily::{self, Daily, Day};
 use crate::game::{Game, create_game};
 use crate::look::{BoardTheme, CardBack};
+use crate::saved_games::SavedGames;
 use crate::settings::{AppTheme, MAX_ZOOM, MIN_ZOOM, Settings, clamp_zoom};
 use crate::stats::{Outcome, Stats};
 use crate::tutorial::{self, Tutorials};
@@ -21,6 +22,8 @@ pub struct GameForgeApp {
     tutorials: Tutorials,
     daily: Daily,
     achievements: Achievements,
+    /// Games left unfinished, to pick up again.
+    saved: SavedGames,
     /// The latest achievement notice, while it shows.
     notice: Option<Notice>,
 }
@@ -131,6 +134,7 @@ impl GameForgeApp {
             tutorials: Tutorials::load(creation_context.storage),
             daily: Daily::load(creation_context.storage),
             achievements: Achievements::load(creation_context.storage),
+            saved: SavedGames::load(creation_context.storage),
             notice: None,
         };
         // Records saved before achievements existed earn theirs quietly.
@@ -174,13 +178,23 @@ impl GameForgeApp {
             ));
     }
 
+    /// Keep the open game, unless it is a daily challenge, to resume when it opens again.
+    fn keep_open_game(&mut self) {
+        if let Screen::Game(active) = &self.screen
+            && active.daily.is_none()
+        {
+            self.saved.keep(active.info.id(), active.game.as_ref());
+        }
+    }
+
     fn navigate(&mut self, to: Navigation) {
+        self.keep_open_game();
         self.screen = match to {
             Navigation::Home => Screen::Home,
             Navigation::Category(category) => Screen::Category(category),
             Navigation::Game(id) => Screen::Game(ActiveGame {
                 info: id.info(),
-                game: create_game(id),
+                game: self.saved.resume(id).unwrap_or_else(|| create_game(id)),
                 help_open: false,
                 tutorial_open: self.tutorials.first_visit(id),
                 recorded: false,
@@ -252,6 +266,8 @@ impl eframe::App for GameForgeApp {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.keep_open_game();
+        self.saved.save(storage);
         self.settings.save(storage);
         self.stats.save(storage);
         self.tutorials.save(storage);
@@ -769,6 +785,29 @@ mod tests {
         }
     }
 
+    /// The open game's saved form, if a game is open.
+    fn open_game_snapshot(harness: &Harness<'_, GameForgeApp>) -> Option<String> {
+        match &harness.state().screen {
+            Screen::Game(active) => active.game.snapshot(),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn leaving_a_game_and_coming_back_resumes_it() {
+        let mut harness = harness();
+        click(&mut harness, "Brain Games");
+        click(&mut harness, "Sudoku");
+        click(&mut harness, "Start playing");
+        let dealt = open_game_snapshot(&harness).expect("Sudoku is open");
+
+        click(&mut harness, "Back");
+        click(&mut harness, "Sudoku");
+
+        // A new game would be a fresh random puzzle; the same one means it resumed.
+        assert_eq!(open_game_snapshot(&harness), Some(dealt));
+    }
+
     #[test]
     fn choosing_light_theme_switches_to_light_mode() {
         let mut harness = harness();
@@ -803,8 +842,9 @@ mod tests {
     }
 
     /// A game whose result and undo history the test sets directly.
-    #[derive(Debug, Default)]
+    #[derive(Debug, Default, serde::Serialize)]
     struct Scripted {
+        #[serde(skip)]
         outcome: Option<Outcome>,
         can_undo: bool,
         seed: Option<u64>,

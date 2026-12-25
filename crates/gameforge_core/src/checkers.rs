@@ -1,6 +1,8 @@
 //! Checkers (American rules): forced captures, multi-jumps, kings and a 40-move draw rule.
 
 use crate::ai::{Difficulty, SearchGame, WIN_SCORE};
+use serde::{Deserialize, Serialize};
+use serde_big_array::BigArray;
 
 /// Squares per side.
 pub const SIZE: usize = 8;
@@ -11,7 +13,7 @@ const MAX_PATH: usize = 12;
 const DRAW_PLIES: u8 = 80;
 
 /// A piece on the board.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Piece {
     /// 0 for Dark, who starts at the bottom and moves up; 1 for Light.
     pub owner: u8,
@@ -21,7 +23,7 @@ pub struct Piece {
 
 /// A move: the squares a piece visits, start first. Each step is a slide (one move only)
 /// or a jump over the square between two path squares.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Move {
     path: [u8; MAX_PATH],
     len: u8,
@@ -96,8 +98,9 @@ fn step(square: u8, (row_step, column_step): (i8, i8), steps: i8) -> Option<u8> 
 }
 
 /// A Checkers position. Dark (player 0) moves first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Checkers {
+    #[serde(with = "BigArray")]
     squares: [Option<Piece>; SIZE * SIZE],
     to_move: u8,
     /// Plies since the last capture or man move, for the draw rule.
@@ -130,16 +133,6 @@ impl Checkers {
             squares,
             to_move: 0,
             quiet_plies: 0,
-        }
-    }
-
-    /// Search depth and random-move chance for a computer at `difficulty`.
-    #[must_use]
-    pub const fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
-        match difficulty {
-            Difficulty::Easy => (2, 0.25),
-            Difficulty::Medium => (6, 0.05),
-            Difficulty::Hard => (10, 0.0),
         }
     }
 
@@ -283,6 +276,15 @@ impl Checkers {
 
 impl SearchGame for Checkers {
     type Move = Move;
+
+    /// Search depth and random-move chance for a computer at `difficulty`.
+    fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
+        match difficulty {
+            Difficulty::Easy => (2, 0.25),
+            Difficulty::Medium => (6, 0.05),
+            Difficulty::Hard => (10, 0.0),
+        }
+    }
 
     fn legal_moves(&self) -> Vec<Move> {
         let mut moves = self.moves();

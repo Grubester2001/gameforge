@@ -10,6 +10,8 @@ mod notation;
 mod search;
 mod tables;
 
+use serde::{Deserialize, Serialize};
+use serde_big_array::BigArray;
 use std::fmt;
 
 use rand::Rng;
@@ -28,7 +30,7 @@ pub const WHITE: u8 = 0;
 pub const BLACK: u8 = 1;
 
 /// The six kinds of piece.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Kind {
     /// Moves one square forward (two from its start), captures diagonally.
     Pawn,
@@ -76,7 +78,7 @@ impl Kind {
 }
 
 /// A piece: its color (0 White, 1 Black) and kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Piece {
     /// 0 for White, 1 for Black.
     pub color: u8,
@@ -85,7 +87,7 @@ pub struct Piece {
 }
 
 /// Moves that need more than lifting a piece and putting it down.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Special {
     /// An ordinary move or capture.
     None,
@@ -98,7 +100,7 @@ pub enum Special {
 }
 
 /// A move from one square to another.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Move {
     /// Square the piece leaves.
     pub from: u8,
@@ -155,10 +157,11 @@ fn squares(mut bits: u64) -> impl Iterator<Item = usize> {
 
 /// A chess position: pieces, side to move, castling rights, en passant square and the
 /// move counters.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Position {
     pieces: [[u64; 6]; 2],
     colors: [u64; 2],
+    #[serde(with = "BigArray")]
     board: [Option<Piece>; 64],
     side: u8,
     castling: u8,
@@ -467,7 +470,7 @@ impl Position {
 }
 
 /// How a game ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Outcome {
     /// The side to move is checkmated; `winner` is the other side.
     Checkmate {
@@ -523,7 +526,7 @@ pub enum MoveError {
 
 /// A game of chess: the current position, every earlier position (for repetition) and
 /// the moves played in standard notation.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Chess {
     position: Position,
     /// Hashes of every position so far, the current one last.
@@ -557,17 +560,6 @@ impl Chess {
     /// [`FenError`] if the FEN is malformed.
     pub fn from_fen(fen: &str) -> Result<Self, FenError> {
         Position::from_fen(fen).map(Self::from_position)
-    }
-
-    /// Search depth and random-move chance for a computer at `difficulty`. Hard deepens
-    /// until its time runs out.
-    #[must_use]
-    pub const fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
-        match difficulty {
-            Difficulty::Easy => (1, 0.2),
-            Difficulty::Medium => (3, 0.0),
-            Difficulty::Hard => (search::MAX_DEPTH, 0.0),
-        }
     }
 
     /// The current position.
@@ -649,6 +641,16 @@ impl Chess {
 
 impl SearchGame for Chess {
     type Move = Move;
+
+    /// Search depth and random-move chance for a computer at `difficulty`. Hard deepens
+    /// until its time runs out.
+    fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
+        match difficulty {
+            Difficulty::Easy => (1, 0.2),
+            Difficulty::Medium => (3, 0.0),
+            Difficulty::Hard => (search::MAX_DEPTH, 0.0),
+        }
+    }
 
     fn legal_moves(&self) -> Vec<Move> {
         if self.outcome().is_some() {

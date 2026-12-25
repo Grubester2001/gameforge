@@ -6,6 +6,8 @@
 //! defined from the mover's side, with "forward" one row up for Sente and one row down
 //! for Gote. Positions are small `Copy` values, like chess positions.
 
+use serde::{Deserialize, Serialize};
+use serde_big_array::BigArray;
 use std::time::Duration;
 
 use rand::Rng;
@@ -29,7 +31,7 @@ const TIME_LIMIT: Duration = Duration::from_millis(1500);
 const MAX_DEPTH: u32 = 32;
 
 /// The kinds of piece, unpromoted then promoted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Kind {
     /// Steps one square forward.
     Pawn,
@@ -201,7 +203,7 @@ const DIRECTIONS: [(i8, i8); 8] = [
 ];
 
 /// A piece: its owner (0 Sente, 1 Gote) and kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Piece {
     /// 0 for Sente, 1 for Gote.
     pub owner: u8,
@@ -210,7 +212,7 @@ pub struct Piece {
 }
 
 /// A move: a piece moving on the board, or a piece from hand dropped onto an empty square.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Move {
     /// A piece moves from one square to another, promoting if `promote` is set.
     Step {
@@ -323,8 +325,9 @@ static KEYS: Keys = {
 };
 
 /// A shogi position: the board, both hands and the side to move.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Position {
+    #[serde(with = "BigArray")]
     board: [Option<Piece>; SQUARES],
     hands: [[u8; 7]; 2],
     kings: [u8; 2],
@@ -807,7 +810,7 @@ impl DeepPosition for Position {
 }
 
 /// How a game ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Outcome {
     /// The side to move has no legal move (in shogi that loses, in check or not).
     Checkmate {
@@ -836,7 +839,7 @@ pub enum MoveError {
 }
 
 /// One position of the game so far.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Visited {
     hash: u64,
     side: u8,
@@ -844,7 +847,7 @@ struct Visited {
 }
 
 /// A game of shogi: the position, the positions so far (for repetition) and the moves.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shogi {
     position: Position,
     history: Vec<Visited>,
@@ -872,17 +875,6 @@ impl Shogi {
             position,
             moves: Vec::new(),
             notation: Vec::new(),
-        }
-    }
-
-    /// Search depth and random-move chance for a computer at `difficulty`. Hard deepens
-    /// until its time runs out.
-    #[must_use]
-    pub const fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
-        match difficulty {
-            Difficulty::Easy => (1, 0.25),
-            Difficulty::Medium => (2, 0.0),
-            Difficulty::Hard => (MAX_DEPTH, 0.0),
         }
     }
 
@@ -966,6 +958,16 @@ impl Shogi {
 
 impl SearchGame for Shogi {
     type Move = Move;
+
+    /// Search depth and random-move chance for a computer at `difficulty`. Hard deepens
+    /// until its time runs out.
+    fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
+        match difficulty {
+            Difficulty::Easy => (1, 0.25),
+            Difficulty::Medium => (2, 0.0),
+            Difficulty::Hard => (MAX_DEPTH, 0.0),
+        }
+    }
 
     fn legal_moves(&self) -> Vec<Move> {
         if self.outcome().is_some() {

@@ -1,5 +1,6 @@
 //! Solitaire (Klondike) table: layout, painting, clicking and dragging cards.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{self, Pos2, Rect, Sense, Ui, Vec2, vec2};
@@ -19,7 +20,7 @@ use crate::stats::Outcome;
 const WASTE_FAN_STEP: f32 = 0.22;
 
 /// Screen positions of every pile, computed fresh each frame from the available area.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct TableLayout {
     card: Vec2,
     stock: Rect,
@@ -115,7 +116,7 @@ impl TableLayout {
 }
 
 /// The Solitaire game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct KlondikeGame {
     /// The keyboard highlight on the table.
     cursor: KeyCursor,

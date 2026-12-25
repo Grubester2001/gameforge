@@ -1,5 +1,6 @@
 //! Reversi board: opponent picker, legal-move hints, automatic passes and the computer.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Color32, CornerRadius, Painter, Rect, Sense, Shape, Stroke, Ui, vec2};
@@ -26,7 +27,7 @@ const LAST_MOVE_COLOR: Color32 = Color32::from_rgb(229, 57, 53);
 const FLIP_SECONDS: f64 = 0.3;
 
 /// The discs the last move captured, turning over.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct Flip {
     /// Bit `square` is set for each captured disc.
     squares: u64,
@@ -41,7 +42,7 @@ fn discs_of(board: &Reversi, player: u8) -> u64 {
 }
 
 /// The Reversi game as hosted by the launcher. The player is Dark and moves first.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ReversiGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,
@@ -62,7 +63,7 @@ impl ReversiGame {
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
             cursor: KeyCursor::default(),
-            game: Match::new(Reversi::new(), opponent, seed, Reversi::ai_settings),
+            game: Match::new(Reversi::new(), opponent, seed),
             last_move: None,
             flip: None,
             flip_seconds: FLIP_SECONDS,

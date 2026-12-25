@@ -1,5 +1,6 @@
 //! 15 Puzzle board: size picker, numbered tiles, clicks and arrow keys.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Align2, CornerRadius, FontId, Key, Sense, Stroke, StrokeKind, Ui};
@@ -13,7 +14,7 @@ use crate::stats::Outcome;
 const MAX_CELL: f32 = 100.0;
 
 /// The sliding-tile puzzle as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct SlidingGame {
     puzzle: SlidingPuzzle,
     layout: Option<GridLayout>,

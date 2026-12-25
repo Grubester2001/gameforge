@@ -2,10 +2,11 @@
 //! a background thread so the window keeps drawing (and animating) while a deep search
 //! runs, and opponents on another computer of the local network.
 
+use serde::{Deserialize, Serialize};
 use std::thread::JoinHandle;
 
 use eframe::egui::Ui;
-use gameforge_core::ai::{Difficulty, SearchGame};
+use gameforge_core::ai::SearchGame;
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 
@@ -57,30 +58,44 @@ impl<M: Send + 'static> Thinking<M> {
     }
 }
 
-/// Search settings (depth, random-move chance) for each difficulty, as a game's
-/// `ai_settings` function provides them.
-pub type AiSettings = fn(Difficulty) -> (u32, f64);
-
 /// A game between the player and the computer, a second player at the same computer, or
 /// a second player on another computer of the network.
 ///
 /// It holds the position, the positions before each human move (for undo), the computer's
 /// search while it runs, and the network connection. The computer, when there is one,
 /// plays side 1; over the network the host plays side 0.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Match<G: SearchGame> {
     position: G,
     history: Vec<G>,
     opponent: Opponent,
+    /// Not saved: a resumed game seeds a new generator.
+    #[serde(skip, default = "gameforge_core::fresh_rng")]
     rng: StdRng,
+    /// Not saved: a resumed game starts the search again (see [`Match::poll_computer`]).
+    #[serde(skip)]
     thinking: Option<Thinking<G::Move>>,
-    ai_settings: AiSettings,
-    /// The network game, when playing over the network.
+    /// The network game, when playing over the network. A network game is never saved:
+    /// writing one out fails, so the launcher keeps no copy of it.
+    #[serde(serialize_with = "refuse_network", skip_deserializing)]
     lan: Option<Lan>,
     /// Moves played since the start, which numbers the moves sent over the network.
     plies: u32,
     /// Names the game in a network greeting: both computers must name the same one.
     key: String,
+}
+
+/// Serialize a game's missing network connection as nothing, and refuse to write out a
+/// game that has one: the other computer could not pick up where it left off.
+#[allow(clippy::ref_option)] // serde's `serialize_with` passes the field by reference
+fn refuse_network<S: serde::Serializer>(
+    lan: &Option<Lan>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match lan {
+        Some(_) => Err(serde::ser::Error::custom("network games are not saved")),
+        None => serializer.serialize_none(),
+    }
 }
 
 /// The side the computer plays; the player always has side 0 and moves first.
@@ -99,16 +114,14 @@ where
     /// * `opponent` - The computer at a difficulty, or a second player here or on the
     ///   network.
     /// * `seed` - Seeds the computer's random choices.
-    /// * `ai_settings` - The game's search settings per difficulty.
     #[must_use]
-    pub fn new(position: G, opponent: Opponent, seed: u64, ai_settings: AiSettings) -> Self {
+    pub fn new(position: G, opponent: Opponent, seed: u64) -> Self {
         Self {
             position,
             history: Vec::new(),
             opponent,
             rng: StdRng::seed_from_u64(seed),
             thinking: None,
-            ai_settings,
             lan: (opponent == Opponent::Lan).then(Lan::default),
             plies: 0,
             // `type_name` is the same on both computers when they run the same version.
@@ -239,7 +252,7 @@ where
             && self.position.side_to_move() == COMPUTER_SIDE
             && !self.position.legal_moves().is_empty()
         {
-            let settings = (self.ai_settings)(difficulty);
+            let settings = G::ai_settings(difficulty);
             let seed = self.rng.random();
             self.thinking = Some(Thinking::start(self.position.clone(), settings, seed));
         }
@@ -254,6 +267,10 @@ where
     pub fn poll_computer(&mut self) -> Option<G::Move> {
         if self.lan.is_some() {
             return self.poll_remote();
+        }
+        if self.thinking.is_none() {
+            // A game resumed on the computer's turn has no search running yet.
+            self.start_computer();
         }
         match self.thinking.take()?.try_finish() {
             Ok(Some(mv)) => {
@@ -370,6 +387,7 @@ where
 
 #[cfg(test)]
 mod tests {
+    use gameforge_core::ai::Difficulty;
     use gameforge_core::tictactoe::TicTacToe;
 
     use super::*;
@@ -412,12 +430,7 @@ mod tests {
 
     #[test]
     fn computer_replies_to_the_player_and_undo_drops_both() {
-        let mut game = Match::new(
-            TicTacToe::new(),
-            Opponent::Computer(Difficulty::Hard),
-            1,
-            TicTacToe::ai_settings,
-        );
+        let mut game = Match::new(TicTacToe::new(), Opponent::Computer(Difficulty::Hard), 1);
 
         assert!(game.play_human(4));
         assert!(!game.awaiting_human());
@@ -432,7 +445,7 @@ mod tests {
 
     #[test]
     fn illegal_moves_and_wrong_turns_are_refused() {
-        let mut game = Match::new(TicTacToe::new(), Opponent::Human, 1, TicTacToe::ai_settings);
+        let mut game = Match::new(TicTacToe::new(), Opponent::Human, 1);
 
         assert!(game.play_human(0));
         assert!(!game.play_human(0), "square taken");
@@ -446,7 +459,7 @@ mod tests {
             let position = moves
                 .iter()
                 .fold(TicTacToe::new(), |game, &square| game.play(square));
-            Match::new(position, opponent, 1, TicTacToe::ai_settings).outcome()
+            Match::new(position, opponent, 1).outcome()
         };
         let computer = Opponent::Computer(Difficulty::Easy);
 
@@ -475,7 +488,7 @@ mod tests {
     /// Two network games of Tic-Tac-Toe connected to each other.
     fn network_pair() -> (Match<TicTacToe>, Match<TicTacToe>) {
         let (host_link, guest_link) = crate::lan::testing::connected_pair();
-        let start = || Match::new(TicTacToe::new(), Opponent::Lan, 1, TicTacToe::ai_settings);
+        let start = || Match::new(TicTacToe::new(), Opponent::Lan, 1);
         let (mut host, mut guest) = (start(), start());
         host.lan = Some(host_link);
         guest.lan = Some(guest_link);
@@ -511,7 +524,7 @@ mod tests {
         wait_for_remote(&mut guest);
 
         let lan = host.take_lan();
-        let mut host = Match::new(TicTacToe::new(), Opponent::Lan, 2, TicTacToe::ai_settings);
+        let mut host = Match::new(TicTacToe::new(), Opponent::Lan, 2);
         host.resume_lan(lan);
         let start = std::time::Instant::now();
         while !guest.restart_requested() {
@@ -521,7 +534,7 @@ mod tests {
         }
 
         let lan = guest.take_lan();
-        let mut guest = Match::new(TicTacToe::new(), Opponent::Lan, 3, TicTacToe::ai_settings);
+        let mut guest = Match::new(TicTacToe::new(), Opponent::Lan, 3);
         guest.resume_lan(lan);
         assert!(!guest.restart_requested());
         assert!(host.play_human(8));

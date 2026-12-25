@@ -5,6 +5,7 @@
 
 use rand::SeedableRng;
 use rand::rngs::StdRng;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cards::{Card, Deck, Rank};
@@ -22,7 +23,7 @@ pub const FOUNDATIONS: usize = 4;
 pub const MAX_DEAL: u32 = 1_000_000;
 
 /// Where a moved card or run comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Source {
     /// The card in a free cell, 0 to 3.
     Cell(usize),
@@ -38,7 +39,7 @@ pub enum Source {
 }
 
 /// Where a moved card or run goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Target {
     /// A free cell, 0 to 3. Only single cards may go there.
     Cell(usize),
@@ -71,7 +72,7 @@ pub enum MoveError {
 }
 
 /// Everything that changes during play, kept separate so undo can snapshot it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Table {
     cells: [Option<Card>; CELLS],
     /// The top card of each foundation; the cards below it are implied by the rules.
@@ -81,7 +82,7 @@ struct Table {
 }
 
 /// A game of FreeCell.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FreeCell {
     table: Table,
     deal: u32,

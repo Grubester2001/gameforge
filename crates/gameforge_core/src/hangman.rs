@@ -4,6 +4,7 @@
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::IndexedRandom;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Wrong guesses that complete the drawing and lose the game.
@@ -22,6 +23,63 @@ pub struct Category {
     pub name: &'static str,
     /// Words in capital letters; a few hold a space between two words.
     pub words: &'static [&'static str],
+}
+
+/// Built-in text, such as a word or category name from [`CATEGORIES`].
+///
+/// The alias is spelled without `&` on purpose: serde's derive treats a field written as
+/// `&str` as borrowed from the saved data, which a `'static` reference can never be. The
+/// fields using it read their text back with `saved_word` or `saved_category_name`.
+pub type BuiltInText = &'static str;
+
+/// Find `text`, read back from a saved game, among the built-in `&'static str`s in `pool`.
+///
+/// Saved games write names and words as text; the games hold them as references into the
+/// built-in lists, so reading one back means finding the same text in its list again.
+fn find_static<E: serde::de::Error>(
+    text: &str,
+    mut pool: impl Iterator<Item = &'static str>,
+) -> Result<&'static str, E> {
+    pool.find(|known| *known == text)
+        .ok_or_else(|| E::custom(format!("{text:?} is not in the built-in word lists")))
+}
+
+/// Read back a built-in category word from a saved game, for `#[serde(deserialize_with)]`.
+///
+/// # Errors
+///
+/// Fails when the saved text is no built-in word.
+pub(crate) fn saved_word<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<&'static str, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    find_static(
+        &text,
+        CATEGORIES
+            .iter()
+            .flat_map(|category| category.words.iter().copied()),
+    )
+}
+
+/// Read back a built-in category name from a saved game, for `#[serde(deserialize_with)]`.
+///
+/// # Errors
+///
+/// Fails when the saved text is no built-in category name.
+pub(crate) fn saved_category_name<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<&'static str, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    find_static(&text, CATEGORIES.iter().map(|category| category.name))
+}
+
+/// [`saved_category_name`] for a name that may be absent.
+fn saved_optional_category<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<&'static str>, D::Error> {
+    Option::<String>::deserialize(deserializer)?
+        .map(|text| find_static(&text, CATEGORIES.iter().map(|category| category.name)))
+        .transpose()
 }
 
 /// The built-in word lists.
@@ -251,7 +309,7 @@ pub const CATEGORIES: [Category; 8] = [
 ];
 
 /// Whether the game is still going.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Status {
     /// Letters are still being guessed.
     Playing,
@@ -262,7 +320,7 @@ pub enum Status {
 }
 
 /// What a guess did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Guess {
     /// The letter is in the word this many times.
     Hit(usize),
@@ -299,11 +357,12 @@ pub enum WordError {
 }
 
 /// One game of Hangman.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hangman {
     word: String,
     /// The category name when the word came from a built-in list.
-    category: Option<&'static str>,
+    #[serde(deserialize_with = "saved_optional_category")]
+    category: Option<BuiltInText>,
     /// Bit `n` is set once letter `'A' + n` has been guessed.
     guessed: u32,
     /// Bit `n` is set when letter `'A' + n` is in the word.

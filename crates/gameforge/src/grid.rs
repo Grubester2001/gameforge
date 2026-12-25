@@ -1,9 +1,10 @@
 //! Square-cell grid layout shared by the grid games (Minesweeper, Sudoku, Lights Out, ...).
 
 use eframe::egui::{Pos2, Rect, Vec2, vec2};
+use serde::{Deserialize, Serialize};
 
 /// A grid of square cells, scaled to fit and centered in an area.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct GridLayout {
     origin: Pos2,
     cell: f32,

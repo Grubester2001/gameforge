@@ -7,12 +7,14 @@
 //! pot (side pots included) to the best eligible hand.
 
 use rand::{Rng, RngExt};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::holdem::Street;
 use crate::poker::{HandCategory, HandValue};
 
 /// Something a player does when it is their turn to bet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Action {
     /// Give up the hand and any chips already in the pot.
     Fold,
@@ -26,7 +28,7 @@ pub enum Action {
 }
 
 /// A forced bet posted before the cards are seen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Forced {
     /// Hold 'em: the seat after the dealer posts half a bet.
     SmallBlind,
@@ -35,7 +37,7 @@ pub enum Forced {
 }
 
 /// Something that happened at a poker table, for the running commentary.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Event {
     /// Every seat put an ante of this many chips into the pot.
     Antes(u32),
@@ -66,8 +68,8 @@ pub enum Event {
         /// Cards swapped.
         count: usize,
     },
-    /// Hold 'em: community cards were dealt; the name is "flop", "turn" or "river".
-    Dealt(&'static str),
+    /// Hold 'em: community cards were dealt, opening this street (the flop, turn or river).
+    Dealt(Street),
     /// A seat won chips, with the hand shown (none when everyone else folded).
     Won {
         /// Who won.
@@ -80,7 +82,7 @@ pub enum Event {
 }
 
 /// What the player to act may do, for the buttons on the table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Options {
     /// Chips needed to call; 0 means checking is possible.
     pub to_call: u32,
@@ -108,7 +110,7 @@ pub enum BetError {
 }
 
 /// One pot: the chips in it and the seats that can win it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pot {
     /// Chips in the pot.
     pub amount: u32,
@@ -117,7 +119,7 @@ pub struct Pot {
 }
 
 /// Chips and bets around a poker table.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Betting {
     stacks: Vec<u32>,
     /// Chips each seat has bet in the current round.

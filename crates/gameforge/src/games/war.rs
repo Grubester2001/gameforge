@@ -1,5 +1,6 @@
 //! War table: both piles, the cards of the last round, and an auto-play switch.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -26,7 +27,7 @@ const DEFAULT_SPEED: f32 = 4.0;
 const WIN_COLOR: Color32 = Color32::from_rgb(240, 196, 64);
 
 /// Screen positions of the table, computed fresh each frame from the available area.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct TableLayout {
     card: Vec2,
     /// The computer's pile, top left.
@@ -71,7 +72,7 @@ impl TableLayout {
 }
 
 /// The War game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct WarGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,

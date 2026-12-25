@@ -1,6 +1,7 @@
 //! Five Dice table: the dice with a Roll button, and both scorecards side by side. The
 //! computer plays its turns step by step so you can follow them.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -32,7 +33,7 @@ const KEPT_FACE: Color32 = Color32::from_rgb(196, 222, 255);
 const PIP: Color32 = Color32::from_rgb(25, 25, 30);
 
 /// The Five Dice game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct FiveDiceGame {
     game: FiveDice,
     /// The keyboard highlight on the dice.

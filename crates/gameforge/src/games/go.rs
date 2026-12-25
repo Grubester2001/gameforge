@@ -1,5 +1,6 @@
 //! Go board: stones on the line crossings, a Pass button, captures and a running count.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Color32, CornerRadius, Pos2, Sense, Stroke, Ui};
@@ -26,7 +27,7 @@ const LAST_MOVE_COLOR: Color32 = Color32::from_rgb(229, 57, 53);
 const STAR_POINTS: [(usize, usize); 5] = [(2, 2), (2, 6), (4, 4), (6, 2), (6, 6)];
 
 /// The Go game as hosted by the launcher. The player is Black and moves first.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GoGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,
@@ -43,7 +44,7 @@ impl GoGame {
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
             cursor: KeyCursor::default(),
-            game: Match::new(Go::new(), opponent, seed, Go::ai_settings),
+            game: Match::new(Go::new(), opponent, seed),
             last_move: None,
             passed: None,
             layout: None,

@@ -1,6 +1,7 @@
 //! Go Fish table: computer seats across the top, the pond and a running commentary in the
 //! middle, and your hand along the bottom.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Pos2, Sense, Ui};
@@ -66,7 +67,7 @@ fn book_labels(books: &[Rank]) -> String {
 }
 
 /// The Go Fish game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GoFishGame {
     /// The keyboard highlight on the table.
     cursor: KeyCursor,

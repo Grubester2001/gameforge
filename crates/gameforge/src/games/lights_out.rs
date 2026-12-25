@@ -1,5 +1,6 @@
 //! Lights Out board: a 5x5 grid of lights toggled by clicking.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Color32, CornerRadius, Sense, Stroke, StrokeKind, Ui};
@@ -15,7 +16,7 @@ const MAX_CELL: f32 = 90.0;
 const LIGHT_ON: Color32 = Color32::from_rgb(240, 196, 64);
 
 /// The Lights Out game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct LightsOutGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,

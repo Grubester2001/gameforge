@@ -2,6 +2,7 @@
 
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Pegs in a code.
@@ -15,7 +16,7 @@ pub const MAX_GUESSES: usize = 10;
 pub type Code = [u8; PEGS];
 
 /// Feedback on a guess.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Feedback {
     /// Pegs of the right color in the right place.
     pub black: u8,
@@ -70,7 +71,7 @@ pub enum GuessError {
 }
 
 /// Where the game stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Status {
     /// Guesses remain.
     Playing,
@@ -81,7 +82,7 @@ pub enum Status {
 }
 
 /// A game of Code Breaker.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CodeBreaker {
     secret: Code,
     guesses: Vec<(Code, Feedback)>,

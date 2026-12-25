@@ -1,5 +1,6 @@
 //! Spider Solitaire table: suit choice, painting, dealing rows, clicking and dragging runs.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{self, Pos2, Rect, Sense, Ui, Vec2, vec2};
@@ -17,7 +18,7 @@ use crate::stats::Outcome;
 const STOCK_FAN_STEP: f32 = 0.12;
 
 /// Screen positions of every pile, computed fresh each frame from the available area.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct TableLayout {
     card: Vec2,
     stock: Rect,
@@ -85,12 +86,13 @@ impl TableLayout {
 }
 
 /// The Spider Solitaire game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct SpiderGame {
     /// The keyboard highlight on the table.
     cursor: KeyCursor,
     game: Spider,
     /// Why the last action was refused, shown in the status bar until the next one.
+    #[serde(skip)]
     refusal: Option<MoveError>,
     drag: Option<Drag<Source>>,
     layout: Option<TableLayout>,

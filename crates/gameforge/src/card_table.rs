@@ -2,6 +2,7 @@
 
 use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Response, Ui, Vec2, pos2, vec2};
 use gameforge_core::cards::{Card, Column};
+use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{card_size, paint_card_back, paint_card_face, paint_empty_slot};
 
@@ -18,7 +19,7 @@ const MIN_FACE_UP_STEP: f32 = 0.1;
 pub const AUTO_COMPLETE_INTERVAL: f64 = 0.06;
 
 /// Equal-width columns across a table, with one card per column and a gap between them.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct TableGrid {
     /// Size of one card.
     pub card: Vec2,
@@ -158,7 +159,7 @@ pub fn paint_solved(painter: &Painter, area: Rect, card: Vec2) {
 /// Cards being dragged: where they came from and where the pointer grabbed them.
 ///
 /// `S` is the game's own description of a pile position, such as a column and an index.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Drag<S> {
     /// Where the dragged cards came from.
     pub source: S,

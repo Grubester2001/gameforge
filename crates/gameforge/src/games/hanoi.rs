@@ -1,5 +1,6 @@
 //! Tower of Hanoi: disk-count picker, pegs and click-to-pick, click-to-drop moves.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Color32, CornerRadius, Pos2, Rect, Sense, Ui, pos2, vec2};
@@ -20,7 +21,7 @@ const DISK_COLORS: [Color32; 4] = [
 ];
 
 /// Where the pegs and disks go, for the current area and disk count.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct PegLayout {
     area: Rect,
     disk_height: f32,
@@ -75,7 +76,7 @@ impl PegLayout {
 }
 
 /// The Tower of Hanoi game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct HanoiGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,

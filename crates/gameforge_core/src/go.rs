@@ -10,6 +10,7 @@
 //! plays many quick random games from the current position and favours the moves that win
 //! most often.
 
+use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 use rand::rngs::StdRng;
@@ -104,7 +105,7 @@ pub enum MoveError {
 }
 
 /// A game of 9 x 9 Go.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Go {
     /// Black's stones and White's stones.
     stones: [u128; 2],
@@ -133,17 +134,6 @@ impl Go {
             ko: None,
             passes: 0,
             captures: [0; 2],
-        }
-    }
-
-    /// Search strength (thousands of random games) and random-move chance at
-    /// `difficulty`. Hard also stops at a time limit.
-    #[must_use]
-    pub const fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
-        match difficulty {
-            Difficulty::Easy => (1, 0.1),
-            Difficulty::Medium => (8, 0.0),
-            Difficulty::Hard => (200, 0.0),
         }
     }
 
@@ -451,7 +441,7 @@ impl Go {
 }
 
 /// One node of the search tree: the position after a move, with its statistics.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 struct Node {
     game: Go,
     /// The move that led here.
@@ -466,7 +456,7 @@ struct Node {
 }
 
 /// A Monte Carlo search tree, stored as a list of nodes that refer to each other by index.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 struct Tree {
     nodes: Vec<Node>,
 }
@@ -560,6 +550,16 @@ impl Tree {
 
 impl SearchGame for Go {
     type Move = u8;
+
+    /// Search strength (thousands of random games) and random-move chance at
+    /// `difficulty`. Hard also stops at a time limit.
+    fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
+        match difficulty {
+            Difficulty::Easy => (1, 0.1),
+            Difficulty::Medium => (8, 0.0),
+            Difficulty::Hard => (200, 0.0),
+        }
+    }
 
     fn legal_moves(&self) -> Vec<u8> {
         if self.is_over() {

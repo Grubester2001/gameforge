@@ -1,6 +1,7 @@
 //! Blackjack table: the dealer's cards on top, your hands below, and the bet and play
 //! buttons above the felt.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -54,7 +55,7 @@ fn outcome_label(outcome: Outcome, bet: u32) -> (String, Color32) {
 }
 
 /// Screen positions of the table, computed fresh each frame from the available area.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct TableLayout {
     card: Vec2,
     /// Where the dealer's first card sits.
@@ -107,7 +108,7 @@ impl TableLayout {
 }
 
 /// The Blackjack game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct BlackjackGame {
     table: Blackjack,
     bet: u32,

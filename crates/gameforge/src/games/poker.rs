@@ -5,6 +5,7 @@
 //! Both variants share one table, [`PokerGame`], which works with any type implementing
 //! [`Variant`].
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Align2, DragValue, Pos2, Rect, Sense, Ui, vec2};
@@ -34,7 +35,7 @@ const ODDS_SAMPLES: u32 = 20_000;
 ///
 /// A trait is Rust's version of an interface (like a Python `Protocol`): [`PokerGame`] works
 /// with any type that provides these items, and the compiler checks it at build time.
-pub trait Variant: std::fmt::Debug {
+pub trait Variant: std::fmt::Debug + Serialize {
     /// Fewest seats.
     const MIN_PLAYERS: usize;
     /// Most seats.
@@ -281,7 +282,7 @@ fn describe(event: &Event) -> String {
                 &format!("draws {count} {cards}"),
             )
         }
-        Event::Dealt(street) => format!("The {street} is dealt"),
+        Event::Dealt(street) => format!("The {} is dealt", street.name()),
         Event::Won { seat, amount, hand } => {
             let how = hand.map_or(Cow::Borrowed(""), |category| {
                 Cow::Owned(format!(" with {}", category.name().to_lowercase()))
@@ -328,7 +329,7 @@ fn seat_title(table: &PokerTable, seat: usize) -> String {
 }
 
 /// Where the board, pot and commentary go, on top of the shared seat layout.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct PokerLayout {
     seats: SeatLayout,
     /// One slot per community card.
@@ -362,7 +363,7 @@ impl PokerLayout {
 }
 
 /// A poker game as hosted by the launcher, for any [`Variant`].
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct PokerGame<V> {
     /// The keyboard highlight on the table.
     cursor: KeyCursor,
@@ -372,6 +373,7 @@ pub struct PokerGame<V> {
     /// Positions in your hand chosen to swap in the draw.
     discards: Vec<usize>,
     /// Why your last action was refused, until the next one.
+    #[serde(skip)]
     refusal: Option<PlayError>,
     /// Your chance of winning, with the hand number and event count it was worked out for.
     odds: Option<((u64, usize), Option<f64>)>,
@@ -839,7 +841,7 @@ mod tests {
                 .events()
                 .contains(&Event::Drew { seat: 0, count: 2 })
         );
-        assert_eq!(state.discards, []);
+        assert_eq!(state.discards, [0_usize; 0]);
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! Tower of Hanoi: move a stack of disks from the left peg to the right peg.
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Number of pegs.
@@ -20,7 +21,7 @@ pub enum MoveError {
 }
 
 /// A Tower of Hanoi puzzle. Disks are numbered by size, 1 being the smallest.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hanoi {
     pegs: [Vec<u8>; PEGS],
     disks: u8,

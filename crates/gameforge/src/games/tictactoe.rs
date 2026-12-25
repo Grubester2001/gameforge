@@ -1,5 +1,6 @@
 //! Tic-Tac-Toe board: opponent picker, painting, clicks and the computer's replies.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Color32, Sense, Stroke, Ui, pos2};
@@ -19,7 +20,7 @@ const O_COLOR: Color32 = Color32::from_rgb(240, 120, 60);
 const WIN_COLOR: Color32 = Color32::from_rgb(240, 196, 64);
 
 /// The Tic-Tac-Toe game as hosted by the launcher. The player is X and moves first.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct TicTacToeGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,
@@ -33,7 +34,7 @@ impl TicTacToeGame {
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
             cursor: KeyCursor::default(),
-            game: Match::new(TicTacToe::new(), opponent, seed, TicTacToe::ai_settings),
+            game: Match::new(TicTacToe::new(), opponent, seed),
             layout: None,
         }
     }

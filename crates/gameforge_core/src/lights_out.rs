@@ -5,6 +5,7 @@
 
 use rand::SeedableRng;
 use rand::rngs::StdRng;
+use serde::{Deserialize, Serialize};
 
 /// Lights per side.
 pub const SIZE: usize = 5;
@@ -13,7 +14,7 @@ pub const SIZE: usize = 5;
 const ALL_ON: u32 = (1 << (SIZE * SIZE)) - 1;
 
 /// A game of Lights Out.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LightsOut {
     lights: u32,
     presses: u32,

@@ -1,12 +1,13 @@
 //! Playing cards: suits, ranks, cards and a 52-card deck with reproducible shuffles.
 
+use serde::{Deserialize, Serialize};
 use std::fmt;
 
 use rand::Rng;
 use rand::seq::SliceRandom;
 
 /// One of the four French suits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Suit {
     /// Black suit, shaped like a clover leaf.
     Clubs,
@@ -19,7 +20,7 @@ pub enum Suit {
 }
 
 /// The color of a suit, used by solitaire games that alternate colors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SuitColor {
     /// Hearts and diamonds.
     Red,
@@ -56,7 +57,7 @@ impl Suit {
 ///
 /// The discriminants run Ace = 1 to King = 13. Games that treat the Ace as high use
 /// [`Rank::high_value`]; sequence-building games such as solitaire use [`Rank::value`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[allow(missing_docs)] // Variant names are the rank names.
 pub enum Rank {
     Ace = 1,
@@ -159,7 +160,7 @@ impl Rank {
 }
 
 /// A playing card. It is two bytes and `Copy`, so it is passed by value like an integer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Card {
     rank: Rank,
     suit: Suit,
@@ -193,7 +194,7 @@ impl fmt::Display for Card {
 }
 
 /// A solitaire tableau column: cards bottom first, of which the first `face_down` are hidden.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Column {
     pub(crate) cards: Vec<Card>,
     pub(crate) face_down: usize,
@@ -225,7 +226,7 @@ impl Column {
 }
 
 /// An ordered pile of cards; the top of the deck is the end of the vector.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Deck {
     cards: Vec<Card>,
 }

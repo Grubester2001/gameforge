@@ -1,6 +1,7 @@
 //! Crazy Eights table: computer seats across the top, the stock, the discard pile and a
 //! running commentary in the middle, and your hand along the bottom.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Align2, Button, Pos2, Sense, Ui, vec2};
@@ -52,7 +53,7 @@ fn describe(event: &Event) -> String {
 }
 
 /// The Crazy Eights game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct CrazyEightsGame {
     /// The keyboard highlight on the table.
     cursor: KeyCursor,

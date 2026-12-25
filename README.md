@@ -18,6 +18,9 @@ roadmap" Claude document.
 - The first time a game opens, a short welcome shows its goal and an Open Help button.
   Settings can show these again.
 - Escape goes back one screen, and closes the Help window first when it is open.
+- Leaving a game unfinished, or closing the app, saves it: opening that game again picks up
+  where you left off, and New game starts afresh. Each game keeps one saved game; daily
+  challenges and network games are not saved.
 - Every game plays from the keyboard: arrow keys move a blue highlight between squares,
   cards or piles, Enter or Space acts on it like a click, and F does a right-click's job
   (flag a mine, mark a square empty). Tab reaches the buttons. Each Help window lists these.

@@ -6,6 +6,7 @@
 
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
+use serde::{Deserialize, Serialize};
 
 /// A built-in puzzle: a named picture drawn with `#` (filled) and `.` (empty).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,7 +143,7 @@ pub const PICTURES: [Picture; 8] = [
 pub const RANDOM_SIDES: [usize; 4] = [5, 10, 15, 20];
 
 /// What the player has put in a square.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash, Serialize, Deserialize)]
 pub enum Mark {
     /// Nothing yet.
     #[default]
@@ -154,7 +155,7 @@ pub enum Mark {
 }
 
 /// What line logic knows about a square while solving.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Known {
     Unknown,
     Filled,
@@ -328,14 +329,14 @@ fn clues(solution: &[bool], width: usize) -> (Vec<Vec<usize>>, Vec<Vec<usize>>) 
 }
 
 /// One square's change, kept for undo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Change {
     index: usize,
     before: Mark,
 }
 
 /// A Nonogram being played.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Nonogram {
     name: String,
     width: usize,

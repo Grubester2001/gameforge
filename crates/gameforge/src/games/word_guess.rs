@@ -1,6 +1,7 @@
 //! Word Guess board: six rows of five letter tiles above an on-screen keyboard. Letters can
 //! also be typed, with Backspace to erase and Enter to guess.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -33,7 +34,7 @@ const fn mark_colors(mark: Mark) -> (Color32, Color32) {
 }
 
 /// A key on the on-screen keyboard.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Press {
     Letter(char),
     Back,
@@ -41,12 +42,13 @@ enum Press {
 }
 
 /// The Word Guess game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct WordGuessGame {
     game: WordGuess,
     /// The letters of the guess being typed.
     input: String,
     /// Why the last guess was refused, until the next key.
+    #[serde(skip)]
     refusal: Option<GuessError>,
 }
 

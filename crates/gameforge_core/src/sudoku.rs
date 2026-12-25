@@ -7,6 +7,8 @@
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
+use serde::{Deserialize, Serialize};
+use serde_big_array::BigArray;
 
 use crate::entry::EntryGrid;
 
@@ -20,7 +22,7 @@ const BOX: usize = 3;
 const ALL_DIGITS: u16 = 0b11_1111_1110;
 
 /// How hard a puzzle is, set by how many digits are given.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash, Serialize, Deserialize)]
 pub enum Level {
     /// About 40 givens.
     #[default]
@@ -55,8 +57,9 @@ const fn box_of(index: usize) -> usize {
 }
 
 /// Backtracking search state: one bitmask of used digits per row, column and box.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Solver {
+    #[serde(with = "BigArray")]
     squares: [u8; SQUARES],
     rows: [u16; SIZE],
     columns: [u16; SIZE],
@@ -228,7 +231,7 @@ pub fn generate(level: Level, seed: u64) -> ([u8; SQUARES], [u8; SQUARES]) {
 }
 
 /// A Sudoku game: a generated puzzle and the player's entries.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sudoku {
     level: Level,
     grid: EntryGrid,

@@ -1,5 +1,6 @@
 //! Chess board: click to move, promotion choice, move list, PGN copy and the computer.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::epaint::CircleShape;
@@ -182,7 +183,7 @@ fn square_at(column: usize, row: usize, flipped: bool) -> Option<u8> {
 }
 
 /// The Chess game as hosted by the launcher. The player has White.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ChessGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,
@@ -199,7 +200,7 @@ impl ChessGame {
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
             cursor: KeyCursor::default(),
-            game: Match::new(Chess::new(), opponent, seed, Chess::ai_settings),
+            game: Match::new(Chess::new(), opponent, seed),
             selected: None,
             promotion: None,
             layout: None,
@@ -543,7 +544,7 @@ mod tests {
     fn promotion_asks_for_the_piece() {
         let chess = Chess::from_fen("8/4P3/8/8/8/8/k7/4K3 w - - 0 1").expect("valid");
         let mut game = ChessGame::new(1, Opponent::Human);
-        game.game = Match::new(chess, Opponent::Human, 1, Chess::ai_settings);
+        game.game = Match::new(chess, Opponent::Human, 1);
         let mut harness = harness(game);
 
         click_square(&mut harness, "e7");

@@ -4,8 +4,9 @@
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 use rand::{RngExt, SeedableRng};
+use serde::{Deserialize, Serialize};
 
-use crate::hangman::CATEGORIES;
+use crate::hangman::{BuiltInText, CATEGORIES};
 
 /// A grid cell as (row, column).
 pub type Cell = (usize, usize);
@@ -26,7 +27,7 @@ const DIRECTIONS: [(isize, isize); 8] = [
 const PLACEMENT_TRIES: usize = 400;
 
 /// Puzzle size.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Size {
     /// 10 by 10 with 8 words.
     #[default]
@@ -73,10 +74,11 @@ impl Size {
 }
 
 /// A hidden word and where it lies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Placement {
     /// The word, in capital letters.
-    pub word: &'static str,
+    #[serde(deserialize_with = "crate::hangman::saved_word")]
+    pub word: BuiltInText,
     /// Its first letter.
     pub start: Cell,
     /// Its last letter.
@@ -84,12 +86,13 @@ pub struct Placement {
 }
 
 /// A Word Search puzzle in progress.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WordSearch {
     side: usize,
     /// Letters row by row.
     letters: Vec<u8>,
-    theme: &'static str,
+    #[serde(deserialize_with = "crate::hangman::saved_category_name")]
+    theme: BuiltInText,
     words: Vec<Placement>,
     /// Where each word was found, from the player's selection.
     found: Vec<Option<(Cell, Cell)>>,

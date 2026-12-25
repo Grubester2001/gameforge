@@ -1,6 +1,7 @@
 //! Hearts table: the three computers to your left, across and right, the trick in the
 //! middle, and your hand along the bottom.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Align2, Button, FontId, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
@@ -26,7 +27,7 @@ const COMPUTER_DELAY: f64 = 0.7;
 const TRICK_PAUSE: f64 = 1.4;
 
 /// Screen positions of the table, computed fresh each frame from the available area.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct TableLayout {
     card: Vec2,
     /// Panels for seats 1 (left), 2 (across) and 3 (right).
@@ -81,7 +82,7 @@ impl TableLayout {
 }
 
 /// The Hearts game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct HeartsGame {
     /// The keyboard highlight on the table.
     cursor: KeyCursor,
@@ -89,6 +90,7 @@ pub struct HeartsGame {
     /// Cards chosen to pass, at most three.
     chosen: Vec<Card>,
     /// Why your last click was refused, until you play.
+    #[serde(skip)]
     refusal: Option<PlayError>,
     pacer: Pacer,
     layout: Option<TableLayout>,

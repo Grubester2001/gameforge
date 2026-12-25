@@ -4,6 +4,7 @@
 //! squares at once come from shifting the player's discs across runs of opposing discs in
 //! each of the 8 directions, a few bit operations per direction.
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::ai::{Difficulty, SearchGame, WIN_SCORE};
@@ -90,7 +91,7 @@ pub enum MoveError {
 }
 
 /// A Reversi position. Player 0 is Dark and moves first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reversi {
     discs: [u64; 2],
     to_move: u8,
@@ -112,16 +113,6 @@ impl Reversi {
         Self {
             discs: [dark, light],
             to_move: 0,
-        }
-    }
-
-    /// Search depth and random-move chance for a computer at `difficulty`.
-    #[must_use]
-    pub const fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
-        match difficulty {
-            Difficulty::Easy => (2, 0.3),
-            Difficulty::Medium => (5, 0.05),
-            Difficulty::Hard => (8, 0.0),
         }
     }
 
@@ -218,6 +209,15 @@ impl Reversi {
 
 impl SearchGame for Reversi {
     type Move = u8;
+
+    /// Search depth and random-move chance for a computer at `difficulty`.
+    fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
+        match difficulty {
+            Difficulty::Easy => (2, 0.3),
+            Difficulty::Medium => (5, 0.05),
+            Difficulty::Hard => (8, 0.0),
+        }
+    }
 
     /// Corners first and the squares next to corners last, so alpha-beta prunes early.
     fn legal_moves(&self) -> Vec<u8> {

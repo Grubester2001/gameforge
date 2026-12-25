@@ -1,5 +1,6 @@
 //! Minesweeper board: difficulty picker, timer, painting and mouse input.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -40,7 +41,7 @@ const DIFFICULTIES: [(BoardConfig, &str); 3] = [
 ];
 
 /// Sizes the player is editing for a custom board.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct CustomBoard {
     width: usize,
     height: usize,
@@ -61,7 +62,7 @@ impl Default for CustomBoard {
 }
 
 /// The Minesweeper game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct MinesweeperGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,

@@ -1,5 +1,6 @@
 //! Nonogram board: puzzle picker, clues, and click-or-drag filling and marking.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -17,7 +18,7 @@ use crate::stats::Outcome;
 const MAX_CELL: f32 = 36.0;
 
 /// Which puzzle is being played, so New game can start the same kind again.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Choice {
     /// Index into [`PICTURES`].
     Picture(usize),
@@ -46,7 +47,7 @@ impl Choice {
 }
 
 /// The Nonograms game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct NonogramGame {
     choice: Choice,
     puzzle: Nonogram,

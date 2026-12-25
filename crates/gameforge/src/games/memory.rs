@@ -1,5 +1,6 @@
 //! Memory Match board: size and player pickers, face-down cards and painted pictures.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -35,7 +36,7 @@ const PLAYER_COLORS: [Color32; 2] = [
 ];
 
 /// The Memory Match game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct MemoryGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,

@@ -9,12 +9,13 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cards::{Card, Deck};
 
 /// The kind of poker hand, weakest first, so `<` compares strength.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[allow(missing_docs)] // Variant names are the standard hand names.
 pub enum HandCategory {
     HighCard,
@@ -62,7 +63,7 @@ impl HandCategory {
 ///
 /// Internally the category sits in bits 20 and up, followed by up to five 4-bit ranks in
 /// tie-break order, so one integer comparison ranks any two hands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct HandValue(u32);
 
 impl HandValue {

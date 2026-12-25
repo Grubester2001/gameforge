@@ -1,6 +1,7 @@
 //! Number-entry grids shared by Sudoku and Math Sudoku: values, givens, pencil marks,
 //! conflict checks and undo.
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Why an edit was refused.
@@ -15,7 +16,7 @@ pub enum EntryError {
 }
 
 /// The state of one square before an edit, kept for undo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Edit {
     index: usize,
     value: u8,
@@ -26,7 +27,7 @@ struct Edit {
 /// optionally, in a rectangular box.
 ///
 /// Squares are indexed row by row: `index = row * size + column`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EntryGrid {
     size: usize,
     /// Box width and height, for Sudoku; `None` when only rows and columns matter.

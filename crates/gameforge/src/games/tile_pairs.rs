@@ -1,5 +1,6 @@
 //! Tile Pairs table: stacked tiles drawn with depth, a selection, Hint and Shuffle.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -72,7 +73,7 @@ const PIP_SPOTS: [&[(f32, f32)]; 7] = [
 ];
 
 /// Where the tiles are drawn this frame.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct TableLayout {
     /// The top left of the table layer.
     origin: Pos2,
@@ -106,7 +107,7 @@ impl TableLayout {
 }
 
 /// The Tile Pairs game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct TilePairsGame {
     /// The keyboard highlight, which moves between free tiles.
     cursor: KeyCursor,
@@ -116,6 +117,7 @@ pub struct TilePairsGame {
     /// The pair Hint is showing.
     hint: Option<(usize, usize)>,
     /// Why the last pick was refused, until the next one.
+    #[serde(skip)]
     refusal: Option<PairError>,
     layout: Option<TableLayout>,
 }

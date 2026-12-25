@@ -9,6 +9,7 @@
 //! gives boxes away, the board falls apart into chains and loops, and the hard level solves
 //! that endgame exactly, including declining the last boxes of a chain to keep control.
 
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use rand::seq::IndexedRandom;
@@ -47,7 +48,7 @@ pub enum MoveError {
 }
 
 /// A connected group of unclaimed boxes in the endgame, where every line gives boxes away.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Part {
     boxes: u8,
     /// A loop has no open end: whoever takes it can decline its last four boxes.
@@ -57,7 +58,7 @@ struct Part {
 }
 
 /// A Dots and Boxes position. Player 0 moves first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DotsAndBoxes {
     width: u8,
     height: u8,
@@ -106,16 +107,6 @@ impl DotsAndBoxes {
             lines: [0; 3],
             owners: [0; 2],
             to_move: 0,
-        }
-    }
-
-    /// Strength level (read as `depth`) and random-move chance for `difficulty`.
-    #[must_use]
-    pub const fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
-        match difficulty {
-            Difficulty::Easy => (1, 0.25),
-            Difficulty::Medium => (MEDIUM, 0.0),
-            Difficulty::Hard => (HARD, 0.0),
         }
     }
 
@@ -584,6 +575,15 @@ impl DotsAndBoxes {
 
 impl SearchGame for DotsAndBoxes {
     type Move = usize;
+
+    /// Strength level (read as `depth`) and random-move chance for `difficulty`.
+    fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
+        match difficulty {
+            Difficulty::Easy => (1, 0.25),
+            Difficulty::Medium => (MEDIUM, 0.0),
+            Difficulty::Hard => (HARD, 0.0),
+        }
+    }
 
     fn legal_moves(&self) -> Vec<usize> {
         if self.is_over() {

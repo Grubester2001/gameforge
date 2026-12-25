@@ -4,6 +4,7 @@
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cards::{Card, Deck, Rank, Suit};
@@ -58,7 +59,7 @@ const fn card_value(card: Card) -> u8 {
 }
 
 /// One of your hands and the chips riding on it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hand {
     cards: Vec<Card>,
     bet: u32,
@@ -104,7 +105,7 @@ fn is_natural(cards: &[Card]) -> bool {
 }
 
 /// What you can do with the active hand.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Move {
     /// Take another card.
     Hit,
@@ -117,7 +118,7 @@ pub enum Move {
 }
 
 /// Where the round is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Phase {
     /// Waiting for a bet; no cards are out.
     Betting,
@@ -128,7 +129,7 @@ pub enum Phase {
 }
 
 /// How one of your hands ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Outcome {
     /// A natural, paid 3 to 2.
     Blackjack,
@@ -176,9 +177,10 @@ pub enum PlayError {
 }
 
 /// A table of Blackjack: you against the dealer, round after round.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Blackjack {
     shoe: Vec<Card>,
+    #[serde(skip, default = "crate::fresh_rng")]
     rng: StdRng,
     bank: u32,
     hands: Vec<Hand>,

@@ -4,6 +4,7 @@
 //! Seat 0 is the person at the screen; the others are computer players. The game goes on
 //! hand after hand until you run out of chips or win them all.
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::betting::{Action, Event, Forced};
@@ -33,7 +34,7 @@ const BOARD_SIZE: usize = 5;
 const COMPUTER_SAMPLES: u32 = 3000;
 
 /// Where the hand is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Street {
     /// Two cards each, before any community cards.
     PreFlop,
@@ -47,6 +48,20 @@ pub enum Street {
     HandOver,
 }
 
+impl Street {
+    /// The street's name in lower case, as in "the flop is dealt".
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::PreFlop => "pre-flop",
+            Self::Flop => "flop",
+            Self::Turn => "turn",
+            Self::River => "river",
+            Self::HandOver => "showdown",
+        }
+    }
+}
+
 /// The table could not be set up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum SetupError {
@@ -56,7 +71,7 @@ pub enum SetupError {
 }
 
 /// A game of Texas Hold 'em.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct HoldEm {
     table: PokerTable,
     hole: Vec<[Card; 2]>,
@@ -149,16 +164,16 @@ impl HoldEm {
                 self.street = Street::HandOver;
                 continue;
             }
-            let (street, cards, name) = match self.street {
-                Street::PreFlop => (Street::Flop, 3, "flop"),
-                Street::Flop => (Street::Turn, 1, "turn"),
-                Street::Turn | Street::River | Street::HandOver => (Street::River, 1, "river"),
+            let (street, cards) = match self.street {
+                Street::PreFlop => (Street::Flop, 3),
+                Street::Flop => (Street::Turn, 1),
+                Street::Turn | Street::River | Street::HandOver => (Street::River, 1),
             };
             // Burn one card, as at a real table, then deal.
             self.deck.draw();
             self.board.extend(self.deck.deal(cards));
             self.street = street;
-            self.table.log(Event::Dealt(name));
+            self.table.log(Event::Dealt(street));
             let first = self.table.first_after_button();
             self.table.betting_mut().start_round(first, false);
         }

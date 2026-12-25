@@ -4,6 +4,7 @@
 
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Dice rolled each turn.
@@ -25,7 +26,7 @@ pub const PLAYERS: usize = 2;
 pub type Dice = [u8; DICE];
 
 /// A row of the scorecard.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[allow(missing_docs)] // Each variant is named after its row; `Category::name` has the title.
 pub enum Category {
     Ones,
@@ -146,7 +147,7 @@ fn counts(dice: Dice) -> [u8; 7] {
 }
 
 /// One player's scorecard.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Scorecard {
     scores: [Option<u32>; 13],
 }
@@ -206,13 +207,14 @@ pub enum PlayError {
 }
 
 /// A game of Five Dice.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct FiveDice {
     cards: [Scorecard; PLAYERS],
     to_move: usize,
     dice: Dice,
     held: [bool; DICE],
     rolls_left: u8,
+    #[serde(skip, default = "crate::fresh_rng")]
     rng: StdRng,
 }
 

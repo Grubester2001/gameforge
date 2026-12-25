@@ -3,6 +3,7 @@
 //! Won cards go to the bottom of the winner's pile in a random order. A fixed order can
 //! make some deals repeat forever; shuffling the winnings ends every game.
 
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
 use rand::SeedableRng;
@@ -16,7 +17,7 @@ use crate::cards::{Card, Deck};
 pub const WAR_FACE_DOWN: usize = 3;
 
 /// The two players. In Python terms the discriminant doubles as the index into the piles.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Player {
     /// The person at the screen.
     You,
@@ -34,7 +35,7 @@ impl Player {
 }
 
 /// How a finished game ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Outcome {
     /// One player holds all the cards.
     Won(Player),
@@ -43,7 +44,7 @@ pub enum Outcome {
 }
 
 /// What happened in one round, for the table to show.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Battle {
     /// Each face-up pair in order: `[yours, opponent's]`. More than one pair means a war.
     pub flips: Vec<[Card; 2]>,
@@ -77,10 +78,11 @@ pub enum WarError {
 }
 
 /// A game of War between you and the computer.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct War {
     /// Each player's face-down pile; the front is the top card.
     piles: [VecDeque<Card>; 2],
+    #[serde(skip, default = "crate::fresh_rng")]
     rng: StdRng,
     rounds: u32,
     wars: u32,

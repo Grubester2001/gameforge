@@ -1,11 +1,12 @@
 //! Tic-Tac-Toe rules and the computer opponent's search settings.
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::ai::{Difficulty, SearchGame, WIN_SCORE};
 
 /// A player's mark. X always moves first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Mark {
     /// First player.
     X,
@@ -61,7 +62,7 @@ pub const LINES: [[usize; 3]; 8] = [
 ];
 
 /// A Tic-Tac-Toe position.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub struct TicTacToe {
     squares: [Option<Mark>; 9],
 }
@@ -133,22 +134,21 @@ impl TicTacToe {
         *slot = Some(mark);
         Ok(())
     }
+}
+
+impl SearchGame for TicTacToe {
+    type Move = usize;
 
     /// Search depth and random-move chance for each difficulty.
     ///
     /// Hard searches all nine plies, so it never loses.
-    #[must_use]
-    pub const fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
+    fn ai_settings(difficulty: Difficulty) -> (u32, f64) {
         match difficulty {
             Difficulty::Easy => (2, 0.4),
             Difficulty::Medium => (3, 0.1),
             Difficulty::Hard => (9, 0.0),
         }
     }
-}
-
-impl SearchGame for TicTacToe {
-    type Move = usize;
 
     fn legal_moves(&self) -> Vec<usize> {
         if self.is_over() {

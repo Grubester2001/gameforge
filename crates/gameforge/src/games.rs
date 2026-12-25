@@ -37,6 +37,7 @@ pub mod war;
 pub mod word_guess;
 pub mod word_search;
 
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 use eframe::egui::{Color32, Event, Pos2, ScrollArea, Shape, Stroke, Ui};
@@ -85,7 +86,7 @@ pub fn animation_seconds(ui: &Ui, seconds: f64) -> f64 {
 }
 
 /// A short animation that started at a moment of UI time (`ui.input(|i| i.time)`).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Tween {
     started: f64,
     seconds: f64,
@@ -117,7 +118,7 @@ impl Tween {
 
 /// Spaces out automatic actions, such as auto-complete, auto-play and computer turns, so a
 /// person can follow them.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct Pacer {
     /// When the last action ran, in seconds of UI time.
     last: f64,
@@ -151,7 +152,7 @@ impl Pacer {
 }
 
 /// Who the player faces in a two-player game.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Opponent {
     /// The computer, at a difficulty level.
     Computer(Difficulty),

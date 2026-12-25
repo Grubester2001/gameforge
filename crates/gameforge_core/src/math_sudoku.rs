@@ -13,11 +13,12 @@
 use rand::rngs::StdRng;
 use rand::seq::{IndexedRandom, SliceRandom};
 use rand::{RngExt, SeedableRng};
+use serde::{Deserialize, Serialize};
 
 use crate::entry::EntryGrid;
 
 /// How a cage's digits combine to reach its target.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Operation {
     /// A single square whose digit is the target.
     Given,
@@ -46,7 +47,7 @@ impl Operation {
 }
 
 /// A group of squares whose digits must combine to a target.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cage {
     squares: Vec<usize>,
     operation: Operation,
@@ -465,7 +466,7 @@ fn generate(size: usize, seed: u64) -> (Vec<Cage>, Vec<u8>) {
 }
 
 /// A Math Sudoku game: cages, the player's entries and the solution.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MathSudoku {
     cages: Vec<Cage>,
     cage_of: Vec<usize>,

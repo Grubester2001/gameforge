@@ -1,5 +1,6 @@
 //! Code Breaker board: guess rows with feedback pegs, a color palette and keyboard entry.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -37,7 +38,7 @@ const PEG_INK: Color32 = Color32::from_rgb(20, 20, 24);
 const MAX_ROW: f32 = 44.0;
 
 /// The Code Breaker game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct CodeBreakerGame {
     game: CodeBreaker,
     /// Pegs placed so far in the guess being built.
@@ -283,7 +284,7 @@ mod tests {
 
         let state = harness.state();
         assert_eq!(state.game.guesses().len(), 1);
-        assert_eq!(state.current, []);
+        assert_eq!(state.current, [0_u8; 0]);
         assert_eq!(state.status(), "Guess 2 of 10");
     }
 

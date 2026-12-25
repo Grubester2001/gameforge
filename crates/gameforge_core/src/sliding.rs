@@ -3,9 +3,10 @@
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::IndexedRandom;
+use serde::{Deserialize, Serialize};
 
 /// A direction a tile can slide, as seen on screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Direction {
     /// Toward the top.
     Up,
@@ -18,7 +19,7 @@ pub enum Direction {
 }
 
 /// A sliding-tile puzzle. Tile 0 is the gap.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SlidingPuzzle {
     size: usize,
     tiles: Vec<u8>,

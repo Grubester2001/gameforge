@@ -11,6 +11,8 @@ use gameforge_core::spider::SuitCount;
 use gameforge_core::sudoku::Level;
 use gameforge_core::word_search::Size;
 use gameforge_core::{GameId, random_seed};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 use crate::games::Opponent;
 use crate::games::backgammon::BackgammonGame;
@@ -49,12 +51,29 @@ use crate::games::word_guess::WordGuessGame;
 use crate::games::word_search::WordSearchGame;
 use crate::stats::Outcome;
 
+/// Writing a game out, so it can be resumed after the app closes.
+///
+/// Every `Serialize` type gets this for free through the blanket `impl` below, so each game
+/// only derives `Serialize` (in Python terms, a mixin added to every serializable class).
+pub trait Snapshot {
+    /// The game's state as text, or `None` when this game cannot be saved right now (a
+    /// network game, whose other half lives on another computer).
+    fn snapshot(&self) -> Option<String>;
+}
+
+impl<T: Serialize> Snapshot for T {
+    fn snapshot(&self) -> Option<String> {
+        ron::to_string(self).ok()
+    }
+}
+
 /// A game the launcher can host inside its game screen.
 ///
 /// The launcher draws the toolbar (Back, New game, Undo, Help) and the status bar; the game
 /// draws only its own board or table. In Python terms this is an abstract base class: the
-/// methods with bodies are defaults that a game may override.
-pub trait Game: std::fmt::Debug {
+/// methods with bodies are defaults that a game may override. `Snapshot` is a supertrait:
+/// every game must also be able to save itself.
+pub trait Game: std::fmt::Debug + Snapshot {
     /// Throw away the current game and start a fresh one.
     fn new_game(&mut self);
 
@@ -154,6 +173,64 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
     }
 }
 
+/// Bring back a game saved with [`Snapshot::snapshot`].
+///
+/// # Arguments
+///
+/// * `id` - Which game the text holds.
+/// * `saved` - The text the game was saved as.
+///
+/// # Returns
+///
+/// The game as it was saved, or `None` when the text does not hold a game of this kind (a
+/// save from an older version, for one).
+#[must_use]
+pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
+    /// `T` read back from `saved`, boxed as a game. `'static` means the game owns its data.
+    fn load<T: Game + DeserializeOwned + 'static>(saved: &str) -> Option<Box<dyn Game>> {
+        ron::from_str::<T>(saved)
+            .ok()
+            .map(|game| Box::new(game) as Box<dyn Game>)
+    }
+    match id {
+        GameId::Klondike => load::<KlondikeGame>(saved),
+        GameId::FreeCell => load::<FreeCellGame>(saved),
+        GameId::Spider => load::<SpiderGame>(saved),
+        GameId::War => load::<WarGame>(saved),
+        GameId::GoFish => load::<GoFishGame>(saved),
+        GameId::CrazyEights => load::<CrazyEightsGame>(saved),
+        GameId::Blackjack => load::<BlackjackGame>(saved),
+        GameId::Hearts => load::<HeartsGame>(saved),
+        GameId::Hangman => load::<HangmanGame>(saved),
+        GameId::FiveCardDraw => load::<DrawPokerGame>(saved),
+        GameId::TexasHoldem => load::<HoldEmGame>(saved),
+        GameId::Minesweeper => load::<MinesweeperGame>(saved),
+        GameId::TicTacToe => load::<TicTacToeGame>(saved),
+        GameId::Sudoku => load::<SudokuGame>(saved),
+        GameId::MathSudoku => load::<MathSudokuGame>(saved),
+        GameId::MemoryMatch => load::<MemoryGame>(saved),
+        GameId::CodeBreaker => load::<CodeBreakerGame>(saved),
+        GameId::Nonograms => load::<NonogramGame>(saved),
+        GameId::ConnectFour => load::<ConnectFourGame>(saved),
+        GameId::Reversi => load::<ReversiGame>(saved),
+        GameId::Shogi => load::<ShogiGame>(saved),
+        GameId::Chess => load::<ChessGame>(saved),
+        GameId::Checkers => load::<CheckersGame>(saved),
+        GameId::Backgammon => load::<BackgammonGame>(saved),
+        GameId::Mancala => load::<MancalaGame>(saved),
+        GameId::DotsAndBoxes => load::<DotsAndBoxesGame>(saved),
+        GameId::LightsOut => load::<LightsOutGame>(saved),
+        GameId::FifteenPuzzle => load::<SlidingGame>(saved),
+        GameId::TowerOfHanoi => load::<HanoiGame>(saved),
+        GameId::WordSearch => load::<WordSearchGame>(saved),
+        GameId::WordGuess => load::<WordGuessGame>(saved),
+        GameId::FiveDice => load::<FiveDiceGame>(saved),
+        GameId::SeaBattle => load::<SeaBattleGame>(saved),
+        GameId::Go => load::<GoGame>(saved),
+        GameId::TilePairs => load::<TilePairsGame>(saved),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use gameforge_core::CATALOG;
@@ -175,5 +252,29 @@ mod tests {
             );
             assert!(!game.status().is_empty());
         }
+    }
+
+    #[test]
+    fn every_catalog_game_saves_and_resumes() {
+        for info in &CATALOG {
+            let game = create_game(info.id());
+            let saved = game.snapshot().expect("a new game can be saved");
+
+            let resumed = restore_game(info.id(), &saved)
+                .unwrap_or_else(|| panic!("{} loads back from its save", info.name()));
+
+            assert_eq!(resumed.status(), game.status(), "{}", info.name());
+            assert_eq!(resumed.snapshot().as_deref(), Some(saved.as_str()));
+        }
+    }
+
+    #[test]
+    fn a_save_of_another_game_is_refused() {
+        let saved = create_game(GameId::Sudoku)
+            .snapshot()
+            .expect("Sudoku saves");
+
+        assert!(restore_game(GameId::Chess, &saved).is_none());
+        assert!(restore_game(GameId::Chess, "not a game").is_none());
     }
 }

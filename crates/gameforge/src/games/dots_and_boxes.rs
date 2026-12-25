@@ -1,6 +1,7 @@
 //! Dots and Boxes board: click between two dots to draw a line, against the computer or a
 //! second player, on boards of 3x3 to 8x8 boxes.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Align2, Color32, FontId, Pos2, Sense, Stroke, Ui};
@@ -41,7 +42,7 @@ fn whole(value: f32, limit: usize) -> Option<usize> {
 }
 
 /// The Dots and Boxes game as hosted by the launcher. The player is Blue and moves first.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct DotsAndBoxesGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,
@@ -61,8 +62,7 @@ impl DotsAndBoxesGame {
             cursor: KeyCursor::default(),
             size: u8::try_from(board.width()).unwrap_or(MIN_SIZE),
             // Both computers of a network game must have the same board size.
-            game: Match::new(board, opponent, seed, DotsAndBoxes::ai_settings)
-                .with_variant(&format!("{size}x{size}")),
+            game: Match::new(board, opponent, seed).with_variant(&format!("{size}x{size}")),
             last_line: None,
             layout: None,
         }

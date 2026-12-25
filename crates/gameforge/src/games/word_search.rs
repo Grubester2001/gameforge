@@ -1,6 +1,7 @@
 //! Word Search board: the letter grid on the left, the word list on the right. Drag from a
 //! word's first letter to its last, or click the two ends one after the other.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{
@@ -30,7 +31,7 @@ const SELECTING: Color32 = Color32::from_rgba_unmultiplied_const(150, 150, 150, 
 const CAP_POINTS: usize = 10;
 
 /// Screen positions of the board, computed fresh each frame.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct BoardLayout {
     grid: Rect,
     cell: f32,
@@ -89,7 +90,7 @@ fn paint_band(painter: &Painter, layout: &BoardLayout, (from, to): (Cell, Cell),
 }
 
 /// The Word Search game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct WordSearchGame {
     puzzle: WordSearch,
     size: Size,
@@ -97,7 +98,9 @@ pub struct WordSearchGame {
     anchor: Option<Cell>,
     /// The cell under the pointer while selecting.
     hover: Option<Cell>,
-    /// What the last selection did, for the status bar.
+    /// What the last selection did, for the status bar. Not saved: it describes a
+    /// moment, not the game.
+    #[serde(skip)]
     last: Option<Result<&'static str, ()>>,
     /// The keyboard highlight on the grid.
     cursor: KeyCursor,

@@ -1,5 +1,6 @@
 //! Sudoku board: level picker on top of the shared number-entry board.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::Ui;
@@ -11,7 +12,7 @@ use crate::games::entry_board::EntryBoard;
 use crate::stats::Outcome;
 
 /// The Sudoku game as hosted by the launcher.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct SudokuGame {
     puzzle: Sudoku,
     /// The seed that chose this puzzle.

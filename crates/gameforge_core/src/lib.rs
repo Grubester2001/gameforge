@@ -71,3 +71,12 @@ pub fn random_seed() -> u64 {
     // `RngExt` adds `.random()` to any generator, like `random.getrandbits(64)` in Python.
     rand::RngExt::random(&mut rand::rng())
 }
+
+/// A freshly seeded random generator.
+///
+/// Saved games leave their generator out (its state cannot be written down), so a resumed
+/// game deals and rolls from a new one: serde calls this through `#[serde(default = ...)]`.
+#[must_use]
+pub fn fresh_rng() -> rand::rngs::StdRng {
+    rand::SeedableRng::seed_from_u64(random_seed())
+}

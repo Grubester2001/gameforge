@@ -14,6 +14,7 @@ mod grid;
 mod keyboard;
 mod lan;
 mod look;
+mod saved_games;
 mod seat_table;
 mod settings;
 mod stats;

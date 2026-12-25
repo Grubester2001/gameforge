@@ -5,6 +5,7 @@
 
 use rand::SeedableRng;
 use rand::rngs::StdRng;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub use crate::cards::Column;
@@ -17,7 +18,7 @@ pub const COLUMNS: usize = 7;
 pub const FOUNDATIONS: usize = 4;
 
 /// How many cards one click on the stock turns over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum DrawMode {
     /// Turn one card at a time (easier).
     #[default]
@@ -36,7 +37,7 @@ impl DrawMode {
 }
 
 /// Where a moved card or run comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Source {
     /// The top card of the waste pile.
     Waste,
@@ -52,7 +53,7 @@ pub enum Source {
 }
 
 /// Where a moved card or run goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Target {
     /// A foundation, 0 to 3. Only single cards may go there.
     Foundation(usize),
@@ -78,7 +79,7 @@ pub enum MoveError {
 }
 
 /// Everything that changes during play, kept separate so undo can snapshot it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Table {
     stock: Vec<Card>,
     waste: Vec<Card>,
@@ -88,7 +89,7 @@ struct Table {
 }
 
 /// A game of Klondike solitaire.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Klondike {
     table: Table,
     draw_mode: DrawMode,

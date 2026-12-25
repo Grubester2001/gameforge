@@ -5,6 +5,7 @@
 
 use rand::SeedableRng;
 use rand::rngs::StdRng;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cards::{Card, Column, Deck, Rank, Suit};
@@ -21,7 +22,7 @@ pub const STARTING_SCORE: i32 = 500;
 const RUN_BONUS: i32 = 100;
 
 /// How many suits the two decks use: fewer suits make longer same-suit runs and easier games.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum SuitCount {
     /// Eight sets of spades (easiest).
     #[default]
@@ -57,7 +58,7 @@ impl SuitCount {
 }
 
 /// A card or run to move: the card at `index` in `column` and every card above it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Source {
     /// Column number, 0 to 9.
     pub column: usize,
@@ -86,7 +87,7 @@ pub enum MoveError {
 }
 
 /// Everything that changes during play, kept separate so undo can snapshot it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Table {
     columns: [Column; COLUMNS],
     stock: Vec<Card>,
@@ -97,7 +98,7 @@ struct Table {
 }
 
 /// A game of Spider Solitaire.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Spider {
     table: Table,
     suit_count: SuitCount,

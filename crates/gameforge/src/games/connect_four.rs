@@ -1,6 +1,7 @@
 //! Connect Four board: opponent picker, falling discs, and a computer that thinks on a
 //! background thread.
 
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 use eframe::egui::{Color32, CornerRadius, Painter, Pos2, Sense, Stroke, Ui, pos2};
@@ -40,7 +41,7 @@ fn paint_disc(painter: &Painter, center: Pos2, radius: f32, player: u8, opacity:
 }
 
 /// The most recent disc, drawn falling into place.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct Falling {
     column: usize,
     row: usize,
@@ -48,7 +49,7 @@ struct Falling {
 }
 
 /// The Connect Four game as hosted by the launcher. The player is Red and moves first.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ConnectFourGame {
     /// The keyboard highlight on the board.
     cursor: KeyCursor,
@@ -65,7 +66,7 @@ impl ConnectFourGame {
     pub fn new(seed: u64, opponent: Opponent) -> Self {
         Self {
             cursor: KeyCursor::default(),
-            game: Match::new(ConnectFour::new(), opponent, seed, ConnectFour::ai_settings),
+            game: Match::new(ConnectFour::new(), opponent, seed),
             falling: None,
             fall_seconds: FALL_SECONDS,
             layout: None,
