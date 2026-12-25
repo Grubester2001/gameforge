@@ -11,7 +11,7 @@ use gameforge_core::random_seed;
 use gameforge_core::sea_battle::{COMPUTER, FLEET, Fired, SIZE, SQUARES, SeaBattle, Shot, YOU};
 use serde::{Deserialize, Serialize};
 
-use super::Pacer;
+use super::{Pacer, hint_button, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -90,6 +90,9 @@ pub struct SeaBattleGame {
     /// The computer's last shot and its result.
     their_shot: Option<(usize, Fired)>,
     layout: Option<Layout>,
+    /// Whether Hint was pressed this turn. Not saved.
+    #[serde(skip)]
+    hinting: bool,
 }
 
 impl SeaBattleGame {
@@ -103,13 +106,20 @@ impl SeaBattleGame {
             your_shot: None,
             their_shot: None,
             layout: None,
+            hinting: false,
         }
+    }
+
+    /// The square Hint suggests once pressed on your turn.
+    fn hint(&self) -> Option<usize> {
+        self.hinting.then(|| self.game.hint()).flatten()
     }
 
     /// Fire at enemy square `square` if it is your turn and the square is open.
     fn fire(&mut self, square: usize) {
         if let Ok(fired) = self.game.fire(square) {
             self.your_shot = Some((square, fired));
+            self.hinting = false;
         }
     }
 
@@ -148,6 +158,12 @@ impl SeaBattleGame {
         if let Some((square, _)) = self.their_shot {
             let cell = layout.sea(YOU).cell_rect(square % SIZE, square / SIZE);
             painter.rect_stroke(cell, 2.0, Stroke::new(2.5, LAST_SHOT), StrokeKind::Inside);
+        }
+        if let Some(square) = self.hint() {
+            paint_hint(
+                painter,
+                layout.sea(COMPUTER).cell_rect(square % SIZE, square / SIZE),
+            );
         }
     }
 
@@ -258,6 +274,15 @@ impl Game for SeaBattleGame {
         } else {
             self.pace.hold(ui);
         }
+        ui.horizontal(|ui| {
+            let tip = "Show where the computer would fire, judged from your shots so far";
+            let your_turn = self.game.to_move() == YOU && self.game.winner().is_none();
+            let enabled = your_turn && !self.hinting;
+            if hint_button(ui, enabled, tip) {
+                self.hinting = true;
+            }
+        });
+        ui.separator();
         let area = ui.available_rect_before_wrap();
         let layout = Layout::new(area);
         let response = ui.allocate_rect(layout.sea(COMPUTER).rect(), Sense::click());
@@ -275,6 +300,7 @@ mod tests {
 
     use eframe::egui::{Key, Pos2};
     use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
 
     use super::*;
 
@@ -307,6 +333,24 @@ mod tests {
         assert!(area.contains_rect(yours) && area.contains_rect(theirs));
         assert!(yours.right() < theirs.left());
         assert!(yours.top() >= area.top() + TITLE_HEIGHT);
+    }
+
+    #[test]
+    fn hint_marks_an_open_square_until_you_fire() {
+        let mut harness = harness(6);
+
+        harness.get_by_label("Hint").click();
+        harness.run_steps(2);
+        let square = harness.state().hint().expect("your turn");
+        assert_eq!(harness.state().game.sea(COMPUTER).shot(square), Shot::Open);
+        let pos = enemy_square(&harness, square);
+        harness.hover_at(pos);
+        harness.drag_at(pos);
+        harness.drop_at(pos);
+        harness.run_steps(2);
+
+        assert_ne!(harness.state().game.sea(COMPUTER).shot(square), Shot::Open);
+        assert_eq!(harness.state().hint(), None);
     }
 
     #[test]

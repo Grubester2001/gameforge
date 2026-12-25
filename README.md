@@ -35,9 +35,11 @@ roadmap" Claude document.
   so there are no sound files.
 - Chess, Shogi and Go list the moves played beside the board. Click a move to look at
   the position after it, then Back to the game to carry on.
-- Hint buttons: the two-player board games frame the move the computer would play (not
-  in network games); the three solitaires, the word games and every Brain and Logic
-  Puzzles game but Memory Match show a next step too, as do Backgammon and Five Dice.
+- Hints in every game but War (which has no choices to make) and Memory Match (where
+  remembering is the game): the two-player board games frame the move the computer would
+  play (not in network games), the puzzles and solitaires show a next step, and the card
+  games, Backgammon, Five Dice and Sea Battle suggest what the computer would do in your
+  place, judged only from what you can see.
 - Daily offers the same Sudoku, Minesweeper board and Solitaire deal to everyone each day
   (new ones at midnight UTC), with a streak for each.
 - LAN plays the two-player board games (all but Backgammon) between two computers on the

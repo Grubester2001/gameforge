@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::card_painter::paint_card_face;
 use crate::game::Game;
-use crate::games::Pacer;
+use crate::games::{Pacer, hint_button, paint_hint};
 use crate::keyboard::KeyCursor;
 use crate::seat_table::{SeatLayout, hand_spots, player_count_picker, seat_name};
 use crate::sound::{Cue, on_ok};
@@ -63,6 +63,9 @@ pub struct CrazyEightsGame {
     pending_eight: Option<usize>,
     pacer: Pacer,
     layout: Option<SeatLayout>,
+    /// Whether Hint was pressed this turn. Not saved.
+    #[serde(skip)]
+    hinting: bool,
 }
 
 impl CrazyEightsGame {
@@ -77,7 +80,14 @@ impl CrazyEightsGame {
             pending_eight: None,
             pacer: Pacer::default(),
             layout: None,
+            hinting: false,
         }
+    }
+
+    /// What the computer would do in your place, once Hint is pressed on your turn. It
+    /// looks only at your hand and the pile.
+    fn hint(&self) -> Option<Action> {
+        (self.hinting && self.your_turn()).then(|| self.game.computer_action())
     }
 
     fn your_turn(&self) -> bool {
@@ -90,6 +100,7 @@ impl CrazyEightsGame {
         if self.your_turn() {
             let _ = on_ok(self.game.act(action), Cue::Card);
             self.pending_eight = None;
+            self.hinting = false;
         }
     }
 
@@ -103,17 +114,23 @@ impl CrazyEightsGame {
             ui.separator();
             let stuck = self.your_turn() && !self.game.has_play();
             let stock_empty = self.game.stock_len() == 0;
-            if ui
-                .add_enabled(stuck && !stock_empty, Button::new("Draw"))
-                .clicked()
-            {
+            let hint = self.hint();
+            let draw = ui.add_enabled(stuck && !stock_empty, Button::new("Draw"));
+            let pass = ui.add_enabled(stuck && stock_empty, Button::new("Pass"));
+            match hint {
+                Some(Action::Draw) => paint_hint(ui.painter(), draw.rect.expand(3.0)),
+                Some(Action::Pass) => paint_hint(ui.painter(), pass.rect.expand(3.0)),
+                Some(Action::Play { .. }) | None => {}
+            }
+            if draw.clicked() {
                 self.act(Action::Draw);
             }
-            if ui
-                .add_enabled(stuck && stock_empty, Button::new("Pass"))
-                .clicked()
-            {
+            if pass.clicked() {
                 self.act(Action::Pass);
+            }
+            let tip = "Show what the computer would do with your hand";
+            if hint_button(ui, self.your_turn() && hint.is_none(), tip) {
+                self.hinting = true;
             }
             if self.game.is_hand_over() && ui.button("Next hand").clicked() {
                 self.game.next_hand();
@@ -122,7 +139,16 @@ impl CrazyEightsGame {
                 ui.separator();
                 ui.label("Name a suit:");
                 for suit in Suit::ALL {
-                    if ui.button(suit_title(suit)).clicked() {
+                    let button = ui.button(suit_title(suit));
+                    if hint
+                        == Some(Action::Play {
+                            index,
+                            named: Some(suit),
+                        })
+                    {
+                        paint_hint(ui.painter(), button.rect.expand(3.0));
+                    }
+                    if button.clicked() {
                         self.act(Action::Play {
                             index,
                             named: Some(suit),
@@ -188,19 +214,21 @@ impl CrazyEightsGame {
         }
         layout.paint_log(ui, self.game.events().iter().rev().map(describe));
         let your_turn = self.your_turn();
+        let hand = self.game.hand(0);
         let pending = self
             .pending_eight
-            .and_then(|index| self.game.hand(0).get(index).copied());
-        layout.paint_hand(
-            ui,
-            self.game.hand(0),
-            // Raise the cards you can play, or just the eight waiting for a suit.
-            |card| match pending {
-                Some(eight) => card == eight,
-                None => your_turn && self.game.can_play(card),
-            },
-            &format!("Your score: {}", scores[0]),
-        );
+            .and_then(|index| hand.get(index).copied());
+        // Raise the cards you can play, or just the eight waiting for a suit.
+        let raised = |card| match pending {
+            Some(eight) => card == eight,
+            None => your_turn && self.game.can_play(card),
+        };
+        layout.paint_hand(ui, hand, raised, &format!("Your score: {}", scores[0]));
+        if let Some(Action::Play { index, .. }) = self.hint()
+            && let Some(rect) = layout.hand_card_rect(hand.len(), index, raised(hand[index]))
+        {
+            paint_hint(ui.painter(), rect);
+        }
     }
 }
 
@@ -325,6 +353,29 @@ mod tests {
 
         assert_eq!(harness.state().game.top(), Some(card));
         assert_eq!(harness.state().game.hand(0).len(), 6);
+    }
+
+    #[test]
+    fn hint_suggests_the_computers_choice_until_you_act() {
+        let (seed, _) = seed_with_a_plain_play();
+        let mut harness = harness(CrazyEightsGame::new(seed, 2));
+        harness.step();
+
+        harness.get_by_label("Hint").click();
+        harness.step();
+        let hint = harness.state().hint();
+        assert_eq!(hint, Some(harness.state().game.computer_action()));
+        let Some(Action::Play { index, .. }) = hint else {
+            panic!("a hand with a plain play should play a card, not {hint:?}");
+        };
+        let layout = harness.state().layout.clone().expect("laid out");
+        click(
+            &mut harness,
+            hand_cards(layout.hand, layout.card, 7)[index].center(),
+        );
+
+        assert_eq!(harness.state().game.hand(0).len(), 6);
+        assert_eq!(harness.state().hint(), None);
     }
 
     #[test]

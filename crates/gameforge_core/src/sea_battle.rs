@@ -234,8 +234,33 @@ impl SeaBattle {
     /// [`FireError::GameOver`] or [`FireError::NotYourTurn`] when it is not the computer's
     /// turn to fire.
     pub fn computer_fire(&mut self) -> Result<(usize, Fired), FireError> {
-        let square = self.computer_target();
+        let square = self
+            .targets(YOU)
+            .choose(&mut self.rng)
+            .copied()
+            .unwrap_or(0);
         self.fire_as(COMPUTER, square).map(|fired| (square, fired))
+    }
+
+    /// A good square for you to fire at next, chosen as the computer chooses (see
+    /// [`Self::targets`]) from what you can see of the enemy sea, preferring squares near
+    /// the middle, where more ships fit.
+    ///
+    /// # Returns
+    ///
+    /// `None` when it is not your turn or the game is over.
+    #[must_use]
+    pub fn hint(&self) -> Option<usize> {
+        if self.winner().is_some() || self.to_move != YOU {
+            return None;
+        }
+        let from_middle = |square: usize| {
+            let off = |line: usize| (2 * line).abs_diff(SIZE - 1);
+            off(square / SIZE).pow(2) + off(square % SIZE).pow(2)
+        };
+        self.targets(COMPUTER)
+            .into_iter()
+            .min_by_key(|&square| from_middle(square))
     }
 
     fn fire_as(&mut self, side: usize, square: usize) -> Result<Fired, FireError> {
@@ -250,13 +275,14 @@ impl SeaBattle {
         Ok(fired)
     }
 
-    /// The computer's next target in your sea.
+    /// The best squares to fire at in side `side`'s sea, judged only from the shots so far
+    /// and the ships sunk.
     ///
-    /// It finishes off ships it has hit: along the line of two or more hits when it has
-    /// them, else beside a single hit. Otherwise it hunts on a checkerboard pattern, which
+    /// They finish off ships already hit: along the line of two or more hits when there is
+    /// one, else beside a single hit. Otherwise they hunt on a checkerboard pattern, which
     /// every ship (at least two squares long) must cross.
-    fn computer_target(&mut self) -> usize {
-        let sea = &self.seas[YOU];
+    fn targets(&self, side: usize) -> Vec<usize> {
+        let sea = &self.seas[side];
         let open = |square: usize| sea.shot(square) == Shot::Open;
         // Hits on ships still afloat.
         let wounded: Vec<usize> = (0..SQUARES)
@@ -291,8 +317,7 @@ impl SeaBattle {
         [in_line, beside, hunt, anywhere]
             .into_iter()
             .find(|choices| !choices.is_empty())
-            .and_then(|choices| choices.choose(&mut self.rng).copied())
-            .unwrap_or(0)
+            .unwrap_or_default()
     }
 }
 
@@ -370,9 +395,10 @@ mod tests {
                 let (_, fired) = game.computer_fire().expect("its shot");
                 shots += 1;
                 if fired == Fired::Hit {
-                    let next = game.computer_target();
                     let sea = game.sea(YOU);
-                    assert!(neighbors(next).any(|square| sea.shot(square) == Shot::Hit));
+                    assert!(game.targets(YOU).into_iter().all(|next| {
+                        neighbors(next).any(|square| sea.shot(square) == Shot::Hit)
+                    }));
                 }
             }
             total += shots;
@@ -382,5 +408,21 @@ mod tests {
         // better.
         let average = total / 20;
         assert!(average < 70, "averaged {average} shots");
+    }
+
+    #[test]
+    fn following_hints_sinks_the_enemy_fleet_without_repeating_a_shot() {
+        let mut game = SeaBattle::new(11);
+        let mut shots = 0;
+
+        while let Some(square) = game.hint() {
+            game.fire(square)
+                .expect("a hint is an open square on your turn");
+            shots += 1;
+            game.to_move = YOU;
+        }
+
+        assert!(game.sea(COMPUTER).all_sunk());
+        assert!(shots < 80, "took {shots} shots");
     }
 }

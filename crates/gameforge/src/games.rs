@@ -323,6 +323,23 @@ pub fn paint_hint(painter: &Painter, rect: Rect) {
     );
 }
 
+/// Draw a Hint button.
+///
+/// # Arguments
+///
+/// * `ui` - Where to draw.
+/// * `enabled` - Whether a hint can be asked for now.
+/// * `tip` - What the hint shows, for the hover text.
+///
+/// # Returns
+///
+/// Whether it was pressed this frame.
+pub fn hint_button(ui: &mut Ui, enabled: bool, tip: &str) -> bool {
+    ui.add_enabled(enabled, Button::new("Hint"))
+        .on_hover_text(tip)
+        .clicked()
+}
+
 /// How many hints were used, for a status line: nothing for none, else ", 1 hint" or
 /// ", 3 hints".
 #[must_use]
@@ -355,10 +372,7 @@ impl HintRequest {
     ///
     /// Whether it was pressed this frame.
     pub fn button(&mut self, ui: &mut Ui, enabled: bool, moves: u32) -> bool {
-        let pressed = ui
-            .add_enabled(enabled, Button::new("Hint"))
-            .on_hover_text("Show the next move of a short way to finish")
-            .clicked();
+        let pressed = hint_button(ui, enabled, "Show the next move of a short way to finish");
         if pressed {
             self.at = Some(moves);
         }

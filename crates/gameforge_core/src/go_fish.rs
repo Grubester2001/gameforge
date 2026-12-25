@@ -294,34 +294,60 @@ impl GoFish {
         if self.is_over() {
             return None;
         }
-        let seat = self.current;
-        let held: Vec<Rank> = dedup_ranks(&self.hands[seat]);
+        if let Some(ask) = self.remembered_ask() {
+            return Some(ask);
+        }
+        let rank = *self.most_held().choose(&mut self.rng)?;
         let targets: Vec<usize> = (0..self.players())
             .filter(|&other| self.can_ask(other))
             .collect();
-        let remembered = held.iter().find_map(|&rank| {
-            targets
-                .iter()
-                .find(|&&other| self.known[other][rank_index(rank)])
-                .map(|&other| (other, rank))
-        });
-        if remembered.is_some() {
-            return remembered;
-        }
-        let count = |rank: Rank| {
-            self.hands[seat]
-                .iter()
-                .filter(|card| card.rank() == rank)
-                .count()
-        };
-        let most = held.iter().map(|&rank| count(rank)).max()?;
-        let best: Vec<Rank> = held
-            .into_iter()
-            .filter(|&rank| count(rank) == most)
-            .collect();
-        let rank = *best.choose(&mut self.rng)?;
         let target = *targets.choose(&mut self.rng)?;
         Some((target, rank))
+    }
+
+    /// A good ask for the current seat, judged as the computer judges it and only from what
+    /// every player has heard: a player known to hold a rank the seat also holds, or else
+    /// the rank the seat holds most of, from anyone.
+    ///
+    /// # Returns
+    ///
+    /// The player to ask (`None` when any player will do) and the rank, or `None` when the
+    /// game is over.
+    #[must_use]
+    pub fn hint(&self) -> Option<(Option<usize>, Rank)> {
+        if self.is_over() {
+            return None;
+        }
+        self.remembered_ask()
+            .map(|(target, rank)| (Some(target), rank))
+            .or_else(|| self.most_held().first().map(|&rank| (None, rank)))
+    }
+
+    /// A player the current seat may ask who is known, from earlier asks, to hold a rank
+    /// the seat holds too.
+    fn remembered_ask(&self) -> Option<(usize, Rank)> {
+        dedup_ranks(&self.hands[self.current])
+            .into_iter()
+            .find_map(|rank| {
+                (0..self.players())
+                    .find(|&other| self.can_ask(other) && self.known[other][rank_index(rank)])
+                    .map(|other| (other, rank))
+            })
+    }
+
+    /// The ranks the current seat holds the most cards of, in hand order.
+    fn most_held(&self) -> Vec<Rank> {
+        let hand = &self.hands[self.current];
+        let count = |rank: Rank| hand.iter().filter(|card| card.rank() == rank).count();
+        let held = dedup_ranks(hand);
+        let most = held
+            .iter()
+            .map(|&rank| count(rank))
+            .max()
+            .unwrap_or_default();
+        held.into_iter()
+            .filter(|&rank| count(rank) == most)
+            .collect()
     }
 
     /// Move `seat`'s four cards of `rank` to its books, if it holds all four.
@@ -454,6 +480,27 @@ mod tests {
         assert_eq!(game.hand(0).len(), 3);
         assert_eq!(game.hand(1), [card(Rank::Two, Suit::Clubs)]);
         assert_eq!(game.current(), 0);
+    }
+
+    #[test]
+    fn hint_asks_a_player_heard_asking_for_a_rank_you_hold() {
+        let mut game = with_hands(
+            vec![
+                vec![
+                    card(Rank::Five, Suit::Clubs),
+                    card(Rank::Nine, Suit::Clubs),
+                    card(Rank::Nine, Suit::Hearts),
+                ],
+                vec![card(Rank::Two, Suit::Clubs)],
+                vec![card(Rank::Three, Suit::Clubs)],
+            ],
+            vec![card(Rank::Ace, Suit::Clubs)],
+        );
+        assert_eq!(game.hint(), Some((None, Rank::Nine)), "the rank held most");
+
+        game.known[2][rank_index(Rank::Five)] = true;
+
+        assert_eq!(game.hint(), Some((Some(2), Rank::Five)));
     }
 
     #[test]

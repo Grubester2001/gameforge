@@ -54,6 +54,16 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Hint for Backgammon (frames the step that leads to the best-scoring play for the dice,
   judged as the computer judges it) and Five Dice (frames the Roll button, the dice the
   computer would keep, or the row it would score).
+- Hint for Crazy Eights (the card to play, the suit to name, or Draw), Hearts (the three
+  cards to pass, then the card to play), Go Fish (the rank to ask for, and whom, from the
+  asks everyone has heard), Sea Battle (a square to fire at, following up hits) and both
+  poker games (a steady bet from your chance of winning, with no bluffing, filled into the
+  raise box; in Five-Card Draw it also picks the cards to swap). Each judges only from
+  what you can see. War has no choices to make and Memory Match is about remembering, so
+  neither has a hint. Undo stays out of games where taking a move back would show what
+  should stay unknown (the card games against the computer, Blackjack, Five Dice, Sea
+  Battle, Minesweeper, Memory Match, Word Guess and Hangman); Backgammon undoes steps only
+  within the current roll.
 
 ### Changed
 

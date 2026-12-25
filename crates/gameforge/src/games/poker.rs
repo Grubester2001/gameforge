@@ -7,8 +7,8 @@
 
 use std::borrow::Cow;
 
-use eframe::egui::{Align2, DragValue, Pos2, Rect, Sense, Ui, vec2};
-use gameforge_core::betting::{Action, Event, Forced, Options};
+use eframe::egui::{Align2, DragValue, Pos2, Rect, Response, Sense, Ui, vec2};
+use gameforge_core::betting::{Action, Event, Forced, Options, advice};
 use gameforge_core::cards::Card;
 use gameforge_core::draw_poker::{self, DrawPoker, MAX_DISCARDS, Round};
 use gameforge_core::holdem::{self, HoldEm, Street};
@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{paint_card_face, paint_empty_slot};
 use crate::game::Game;
-use crate::games::Pacer;
+use crate::games::{Pacer, hint_button, paint_hint};
 use crate::keyboard::KeyCursor;
 use crate::seat_table::{
     HIGHLIGHT, Holding, SeatLayout, hand_card_at, hand_spots, player_count_picker, seat_name,
@@ -72,6 +72,9 @@ pub trait Variant: std::fmt::Debug + Serialize {
     ///
     /// Returns why the draw was refused.
     fn draw(&mut self, discards: &[usize]) -> Result<(), PlayError>;
+    /// The cards the computer would swap for the seat due to draw, or `None` when nobody
+    /// is drawing.
+    fn suggested_discards(&self) -> Option<Vec<usize>>;
     /// Let the computer due to bet or draw take its turn.
     fn computer_step(&mut self);
     /// Name of the current part of the hand, such as "Flop".
@@ -118,6 +121,10 @@ impl Variant for HoldEm {
 
     fn draw(&mut self, _discards: &[usize]) -> Result<(), PlayError> {
         Err(PlayError::WrongPhase)
+    }
+
+    fn suggested_discards(&self) -> Option<Vec<usize>> {
+        None
     }
 
     fn computer_step(&mut self) {
@@ -194,6 +201,10 @@ impl Variant for DrawPoker {
 
     fn draw(&mut self, discards: &[usize]) -> Result<(), PlayError> {
         Self::draw(self, discards)
+    }
+
+    fn suggested_discards(&self) -> Option<Vec<usize>> {
+        self.computer_discards()
     }
 
     fn computer_step(&mut self) {
@@ -380,6 +391,9 @@ pub struct PokerGame<V> {
     odds: Option<((u64, usize), Option<f64>)>,
     pacer: Pacer,
     layout: Option<PokerLayout>,
+    /// The bet Hint suggested, until you act. Not saved.
+    #[serde(skip)]
+    hint: Option<Action>,
 }
 
 /// Texas Hold 'em at the poker table.
@@ -401,7 +415,28 @@ impl<V: Variant> PokerGame<V> {
             odds: None,
             pacer: Pacer::default(),
             layout: None,
+            hint: None,
         }
+    }
+
+    /// Give a hint on your turn: the computer's swap in the draw, chosen for you, or a
+    /// steady bet from your chance of winning, framed (and filled into the raise box).
+    fn give_hint(&mut self) {
+        if self.game.drawer() == Some(0) {
+            self.discards = self.game.suggested_discards().unwrap_or_default();
+            return;
+        }
+        let Some(options) = self.your_options() else {
+            return;
+        };
+        self.refresh_odds();
+        let equity = self.odds.and_then(|(_, odds)| odds).unwrap_or(0.5);
+        let betting = self.game.table().betting();
+        let action = advice(equity, options, betting.pot(), betting.big_blind());
+        if let Action::RaiseTo(amount) = action {
+            self.raise_to = amount;
+        }
+        self.hint = Some(action);
     }
 
     /// The seat due to bet or draw, or `None` between hands.
@@ -419,6 +454,7 @@ impl<V: Variant> PokerGame<V> {
 
     fn act(&mut self, action: Action) {
         self.refusal = on_ok(self.game.act(action), Cue::Card).err();
+        self.hint = None;
     }
 
     fn draw(&mut self) {
@@ -435,6 +471,10 @@ impl<V: Variant> PokerGame<V> {
             }
         });
         ui.horizontal(|ui| {
+            let tip = "Suggest a steady bet from your chance of winning, or the cards to swap";
+            if hint_button(ui, self.due() == Some(0) && self.hint.is_none(), tip) {
+                self.give_hint();
+            }
             let table = self.game.table();
             if table.is_hand_over() && !table.is_game_over() && ui.button("Next hand").clicked() {
                 self.refusal = self.game.next_hand().err();
@@ -456,14 +496,28 @@ impl<V: Variant> PokerGame<V> {
     }
 
     fn bet_buttons(&mut self, ui: &mut Ui, options: Options) {
-        if ui.button("Fold").clicked() {
+        let hint = self.hint;
+        let frame_if = |ui: &Ui, button: &Response, hinted: bool| {
+            if hinted {
+                paint_hint(ui.painter(), button.rect.expand(3.0));
+            }
+        };
+        let fold = ui.button("Fold");
+        frame_if(ui, &fold, hint == Some(Action::Fold));
+        if fold.clicked() {
             self.act(Action::Fold);
         }
         let call = match options.to_call {
             0 => Cow::Borrowed("Check"),
             chips => Cow::Owned(format!("Call {chips}")),
         };
-        if ui.button(call).clicked() {
+        let call = ui.button(call);
+        frame_if(
+            ui,
+            &call,
+            matches!(hint, Some(Action::Check | Action::Call)),
+        );
+        if call.clicked() {
             self.act(if options.to_call == 0 {
                 Action::Check
             } else {
@@ -489,10 +543,18 @@ impl<V: Variant> PokerGame<V> {
                 .speed(f64::from(self.game.table().betting().big_blind())),
         )
         .labelled_by(label);
-        if ui.button(word).clicked() {
+        let raise = ui.button(word);
+        frame_if(
+            ui,
+            &raise,
+            matches!(hint, Some(Action::RaiseTo(amount)) if amount < max),
+        );
+        if raise.clicked() {
             self.act(Action::RaiseTo(self.raise_to));
         }
-        if ui.button(format!("All in ({max})")).clicked() {
+        let all_in = ui.button(format!("All in ({max})"));
+        frame_if(ui, &all_in, hint == Some(Action::RaiseTo(max)));
+        if all_in.clicked() {
             self.act(Action::RaiseTo(max));
         }
     }
@@ -763,6 +825,45 @@ mod tests {
 
         assert_eq!(harness.state().game.table().betting().bet(0), 10);
         assert_eq!(harness.state().due(), Some(1));
+    }
+
+    #[test]
+    fn hint_frames_a_steady_bet_until_you_act() {
+        let mut harness = harness(HoldEmGame::new(4, 3));
+        harness.step();
+
+        harness.get_by_label("Hint").click();
+        harness.step();
+        let hint = harness.state().hint.expect("your turn to bet");
+        if let Action::RaiseTo(amount) = hint {
+            assert_eq!(harness.state().raise_to, amount, "the box holds the raise");
+        }
+        harness.get_by_label("Fold").click();
+        harness.step();
+
+        assert_eq!(harness.state().hint, None);
+    }
+
+    #[test]
+    fn hint_in_the_draw_chooses_the_computers_swap() {
+        let mut game = DrawPokerGame::new(2, 2);
+        until_your_turn(&mut game);
+        let check = game
+            .your_options()
+            .map_or(Action::Check, |options| match options.to_call {
+                0 => Action::Check,
+                _ => Action::Call,
+            });
+        game.act(check);
+        until_your_turn(&mut game);
+        let mut harness = harness(game);
+        harness.step();
+
+        harness.get_by_label("Hint").click();
+        harness.step();
+
+        let state = harness.state();
+        assert_eq!(Some(state.discards.clone()), state.game.computer_discards());
     }
 
     #[test]

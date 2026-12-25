@@ -516,29 +516,67 @@ pub fn decide<R: Rng + ?Sized>(
     big_blind: u32,
     rng: &mut R,
 ) -> Action {
+    let strong = equity > 0.65 || (equity > 0.5 && rng.random_bool(0.5));
+    if let Some(raise) = raise(equity, options, pot, big_blind)
+        && (strong && rng.random_bool(0.8) || rng.random_bool(0.04))
+    {
+        return raise;
+    }
+    call_or_fold(
+        equity >= pot_odds(options, pot) || rng.random_bool(0.05),
+        options,
+    )
+}
+
+/// The steady betting choice from a chance of winning, with none of [`decide`]'s bluffs
+/// or slow play: raise with a strong edge, call when the chance beats the pot odds, and
+/// otherwise check if that is free or fold.
+///
+/// # Arguments
+///
+/// * `equity` - Estimated chance of winning the pot, 0 to 1.
+/// * `options` - What the seat may do, from [`Betting::options`].
+/// * `pot` - Chips already in the pot.
+/// * `big_blind` - The base bet size, used to size raises.
+///
+/// # Returns
+///
+/// The action to take.
+#[must_use]
+pub fn advice(equity: f64, options: Options, pot: u32, big_blind: u32) -> Action {
+    if equity > 0.65
+        && let Some(raise) = raise(equity, options, pot, big_blind)
+    {
+        return raise;
+    }
+    call_or_fold(equity >= pot_odds(options, pot), options)
+}
+
+/// The share of the pot, call included, that a call costs: a call pays off when the chance
+/// of winning is at least this.
+fn pot_odds(options: Options, pot: u32) -> f64 {
     let to_call = f64::from(options.to_call);
-    let pot_odds = to_call / (f64::from(pot) + to_call).max(1.0);
-    let raise = options.min_raise_to.map(|min| {
-        // Raise about half the pot (at least the minimum), more with a stronger hand.
+    to_call / (f64::from(pot) + to_call).max(1.0)
+}
+
+/// A raise of about half the pot (at least the minimum), more with a stronger hand, or
+/// `None` when raising is not allowed.
+fn raise(equity: f64, options: Options, pot: u32, big_blind: u32) -> Option<Action> {
+    options.min_raise_to.map(|min| {
         let wanted = f64::from(pot) * (0.4 + equity) + f64::from(big_blind);
         // The product is positive and far below u32::MAX for any real table.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let target = options.to_call + wanted as u32;
         Action::RaiseTo(target.clamp(min, options.max_raise_to))
-    });
-    let strong = equity > 0.65 || (equity > 0.5 && rng.random_bool(0.5));
-    if let Some(raise) = raise
-        && (strong && rng.random_bool(0.8) || rng.random_bool(0.04))
-    {
-        return raise;
-    }
-    if options.to_call == 0 {
-        return Action::Check;
-    }
-    if equity >= pot_odds || rng.random_bool(0.05) {
-        Action::Call
-    } else {
-        Action::Fold
+    })
+}
+
+/// Check when nothing is owed; otherwise call if `call` says so, or fold.
+const fn call_or_fold(call: bool, options: Options) -> Action {
+    match (options.to_call, call) {
+        (0, _) => Action::Check,
+        (_, true) => Action::Call,
+        (_, false) => Action::Fold,
     }
 }
 
@@ -753,5 +791,30 @@ mod tests {
                 eligible: vec![0, 1, 2]
             }]
         );
+    }
+
+    #[test]
+    fn advice_raises_strong_hands_calls_good_odds_and_folds_the_rest() {
+        let facing = Options {
+            to_call: 10,
+            min_raise_to: Some(20),
+            max_raise_to: 100,
+        };
+        let free = Options {
+            to_call: 0,
+            ..facing
+        };
+
+        assert!(matches!(
+            advice(0.9, facing, 30, 10),
+            Action::RaiseTo(20..=100)
+        ));
+        assert_eq!(
+            advice(0.3, facing, 30, 10),
+            Action::Call,
+            "0.3 beats 10 / 40"
+        );
+        assert_eq!(advice(0.2, facing, 30, 10), Action::Fold);
+        assert_eq!(advice(0.2, free, 30, 10), Action::Check);
     }
 }

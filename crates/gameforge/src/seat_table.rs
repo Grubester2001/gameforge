@@ -163,6 +163,12 @@ impl SeatLayout {
         hand_card_at(self.hand, self.card, count, pos)
     }
 
+    /// Where your card at `index` in a hand of `count` is drawn; see [`hand_card_rect`].
+    #[must_use]
+    pub fn hand_card_rect(&self, count: usize, index: usize, raised: bool) -> Option<Rect> {
+        hand_card_rect((self.hand, self.card), count, index, raised)
+    }
+
     /// The computer seat whose panel contains `pos`.
     #[must_use]
     pub fn seat_at(&self, pos: Pos2) -> Option<usize> {
@@ -250,6 +256,30 @@ pub fn hand_cards(area: Rect, card: Vec2, count: usize) -> Vec<Rect> {
             Rect::from_min_size(pos2(left, top), card)
         })
         .collect()
+}
+
+/// Where the card at `index` in a hand of `count` is drawn, lifted when `raised`, as
+/// [`paint_hand`] draws it; `None` past the end of the hand.
+///
+/// # Arguments
+///
+/// * `(area, card)` - The hand's strip and the size of one card.
+/// * `count` - Cards in the hand.
+/// * `index` - Which card, from the left.
+/// * `raised` - Whether the card stands out.
+#[must_use]
+pub fn hand_card_rect(
+    (area, card): (Rect, Vec2),
+    count: usize,
+    index: usize,
+    raised: bool,
+) -> Option<Rect> {
+    let rect = *hand_cards(area, card, count).get(index)?;
+    Some(if raised {
+        rect.translate(vec2(0.0, -card.y * LIFT))
+    } else {
+        rect
+    })
 }
 
 /// Keyboard spots for a hand of `count` fanned across `area`: the middle of the visible strip

@@ -11,11 +11,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::card_painter::{card_size, paint_card_face};
 use crate::game::Game;
-use crate::games::Pacer;
+use crate::games::{Pacer, hint_button, paint_hint};
 use crate::keyboard::KeyCursor;
 use crate::seat_table::{
-    Holding, hand_card_at, hand_height, hand_spots, paint_hand, paint_seat_panel, seat_name,
-    seat_panel_height,
+    Holding, hand_card_at, hand_card_rect, hand_height, hand_spots, paint_hand, paint_seat_panel,
+    seat_name, seat_panel_height,
 };
 use crate::sound::{Cue, on_ok};
 use crate::stats::Outcome;
@@ -95,6 +95,9 @@ pub struct HeartsGame {
     refusal: Option<PlayError>,
     pacer: Pacer,
     layout: Option<TableLayout>,
+    /// Whether Hint was pressed for this pass or turn. Not saved.
+    #[serde(skip)]
+    hinting: bool,
 }
 
 impl HeartsGame {
@@ -108,6 +111,33 @@ impl HeartsGame {
             refusal: None,
             pacer: Pacer::default(),
             layout: None,
+            hinting: false,
+        }
+    }
+
+    /// Whether you choose cards now: to pass, or to play on your turn.
+    fn choosing(&self) -> bool {
+        match self.game.phase() {
+            Phase::Passing => true,
+            Phase::Playing => self.game.current() == 0,
+            Phase::HandOver | Phase::GameOver => false,
+        }
+    }
+
+    /// The cards Hint suggests once pressed: the three the computer would pass, or the one
+    /// it would play in your place. It looks only at your hand and the cards played.
+    fn hint(&self) -> [Option<Card>; PASS_SIZE] {
+        let none = [None; PASS_SIZE];
+        if !self.hinting || !self.choosing() {
+            return none;
+        }
+        match self.game.phase() {
+            Phase::Passing => self
+                .game
+                .suggested_pass()
+                .map_or(none, |cards| cards.map(Some)),
+            Phase::Playing => [self.game.computer_card(), None, None],
+            Phase::HandOver | Phase::GameOver => none,
         }
     }
 
@@ -125,6 +155,7 @@ impl HeartsGame {
                     {
                         self.refusal = self.game.pass(cards).err();
                         self.chosen.clear();
+                        self.hinting = false;
                     }
                 }
                 Phase::HandOver => {
@@ -134,6 +165,10 @@ impl HeartsGame {
                     }
                 }
                 Phase::Playing | Phase::GameOver => {}
+            }
+            let tip = "Show the cards the computer would choose from your hand";
+            if hint_button(ui, self.choosing() && !self.hinting, tip) {
+                self.hinting = true;
             }
             ui.label(format!("Game to {GAME_OVER_AT} points"));
         });
@@ -156,6 +191,7 @@ impl HeartsGame {
             }
             Phase::Playing if self.game.current() == 0 => {
                 self.refusal = on_ok(self.game.play(card), Cue::Card).err();
+                self.hinting &= self.refusal.is_some();
             }
             Phase::Playing | Phase::HandOver | Phase::GameOver => {}
         }
@@ -236,19 +272,29 @@ impl HeartsGame {
 
         let your_turn = playing && self.game.current() == 0;
         let passing = self.game.phase() == Phase::Passing;
+        let hand = self.game.hand(0);
+        let raised = |card| {
+            if passing {
+                self.chosen.contains(&card)
+            } else {
+                your_turn && self.game.is_legal(card)
+            }
+        };
+        let strip = (layout.hand, layout.card);
         paint_hand(
             ui,
-            (layout.hand, layout.card),
-            self.game.hand(0),
-            |card| {
-                if passing {
-                    self.chosen.contains(&card)
-                } else {
-                    your_turn && self.game.is_legal(card)
-                }
-            },
+            strip,
+            hand,
+            raised,
             &format!("Your score: {} (+{})", scores[0], taken[0]),
         );
+        for card in self.hint().into_iter().flatten() {
+            if let Some(index) = hand.iter().position(|&held| held == card)
+                && let Some(rect) = hand_card_rect(strip, hand.len(), index, raised(card))
+            {
+                paint_hint(ui.painter(), rect);
+            }
+        }
     }
 }
 
@@ -347,6 +393,33 @@ mod tests {
         assert!(right.left() > layout.trick_card(3).right());
         assert!(top.bottom() < layout.trick_card(2).top());
         assert!(layout.trick_card(0).bottom() < layout.hand.top());
+    }
+
+    #[test]
+    fn hint_frames_the_computers_pass_until_you_pass() {
+        let mut harness = harness(HeartsGame::new(1));
+        harness.step();
+
+        harness.get_by_label("Hint").click();
+        harness.step();
+        let suggested = harness.state().game.suggested_pass().expect("passing");
+        assert_eq!(harness.state().hint(), suggested.map(Some));
+        let table = layout(&harness);
+        let cards = hand_cards(table.hand, table.card, 13);
+        for card in suggested {
+            let index = harness
+                .state()
+                .game
+                .hand(0)
+                .iter()
+                .position(|&held| held == card);
+            click(&mut harness, cards[index.expect("held")].center());
+        }
+        harness.get_by_label("Pass 3 cards left").click();
+        harness.step();
+
+        assert_eq!(harness.state().game.phase(), Phase::Playing);
+        assert_eq!(harness.state().hint(), [None; PASS_SIZE]);
     }
 
     #[test]

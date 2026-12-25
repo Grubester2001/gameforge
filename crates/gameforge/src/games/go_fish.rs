@@ -4,13 +4,13 @@
 use std::borrow::Cow;
 
 use eframe::egui::{Pos2, Sense, Ui};
-use gameforge_core::cards::Rank;
+use gameforge_core::cards::{Card, Rank};
 use gameforge_core::go_fish::{Event, GoFish, MAX_PLAYERS, MIN_PLAYERS};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
-use crate::games::Pacer;
+use crate::games::{Pacer, hint_button, paint_hint};
 use crate::keyboard::KeyCursor;
 use crate::seat_table::{SeatLayout, hand_spots, player_count_picker, seat_name, seat_object};
 use crate::sound::{Cue, on_ok};
@@ -77,6 +77,9 @@ pub struct GoFishGame {
     selected: Option<Rank>,
     pacer: Pacer,
     layout: Option<SeatLayout>,
+    /// Whether Hint was pressed this turn. Not saved.
+    #[serde(skip)]
+    hinting: bool,
 }
 
 impl GoFishGame {
@@ -91,6 +94,17 @@ impl GoFishGame {
             selected: None,
             pacer: Pacer::default(),
             layout: None,
+            hinting: false,
+        }
+    }
+
+    /// The ask Hint suggests once pressed on your turn: whom to ask (`None` for anyone)
+    /// and for which rank.
+    fn hint(&self) -> Option<(Option<usize>, Rank)> {
+        if self.hinting && self.your_turn() {
+            self.game.hint()
+        } else {
+            None
         }
     }
 
@@ -104,6 +118,7 @@ impl GoFishGame {
             && self.your_turn()
             && on_ok(self.game.ask(target, rank), Cue::Card).is_ok()
         {
+            self.hinting = false;
             // Keep the rank selected if you still hold it and kept the turn.
             let still_held = self.game.hand(0).iter().any(|card| card.rank() == rank);
             self.selected = (still_held && self.your_turn()).then_some(rank);
@@ -158,16 +173,33 @@ impl GoFishGame {
                 active || can_pick,
             );
         }
+        let hint = self.hint();
+        if let Some((Some(seat), _)) = hint
+            && let Some(&panel) = layout.seats.get(seat - 1)
+        {
+            paint_hint(ui.painter(), panel.expand(4.0));
+        }
         let pond = self.game.stock_len();
         layout.paint_stock(ui, pond, &format!("Pond: {pond}"));
         layout.paint_log(ui, self.game.events().iter().rev().map(describe));
         let books = self.game.books(0);
+        let hand = self.game.hand(0);
+        let raised = |card: Card| self.selected == Some(card.rank());
         layout.paint_hand(
             ui,
-            self.game.hand(0),
-            |card| self.selected == Some(card.rank()),
+            hand,
+            raised,
             &format!("Your books: {} {}", books.len(), book_labels(books)),
         );
+        if let Some((_, rank)) = hint {
+            for (index, &card) in hand.iter().enumerate() {
+                if card.rank() == rank
+                    && let Some(rect) = layout.hand_card_rect(hand.len(), index, raised(card))
+                {
+                    paint_hint(ui.painter(), rect);
+                }
+            }
+        }
     }
 }
 
@@ -207,7 +239,14 @@ impl Game for GoFishGame {
     fn ui(&mut self, ui: &mut Ui) {
         let picked = ui
             .horizontal(|ui| {
-                player_count_picker(ui, self.game.players(), MIN_PLAYERS..=MAX_PLAYERS)
+                let picked =
+                    player_count_picker(ui, self.game.players(), MIN_PLAYERS..=MAX_PLAYERS);
+                ui.separator();
+                let tip = "Show the ask the computer would make, from what everyone has heard";
+                if hint_button(ui, self.your_turn() && !self.hinting, tip) {
+                    self.hinting = true;
+                }
+                picked
             })
             .inner;
         if let Some(players) = picked {
@@ -281,6 +320,25 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn hint_shows_on_your_turn_until_you_ask() {
+        let mut harness = harness(GoFishGame::new(1, 2));
+        harness.step();
+
+        harness.get_by_label("Hint").click();
+        harness.step();
+        let (_, rank) = harness.state().hint().expect("your turn");
+        let table = layout(&harness);
+        let hand = harness.state().game.hand(0);
+        let index = hand.iter().position(|card| card.rank() == rank);
+        click(
+            &mut harness,
+            hand_cards(table.hand, table.card, 7)[index.expect("held")].center(),
+        );
+
+        assert!(!harness.state().hinting);
     }
 
     #[test]

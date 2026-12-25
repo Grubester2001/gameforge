@@ -321,6 +321,16 @@ impl Hearts {
         Ok(())
     }
 
+    /// The three cards the computer would pass from your hand.
+    ///
+    /// # Returns
+    ///
+    /// `None` outside the passing phase.
+    #[must_use]
+    pub fn suggested_pass(&self) -> Option<[Card; PASS_SIZE]> {
+        (self.phase == Phase::Passing).then(|| computer_pass(&self.hands[0]))
+    }
+
     /// Whether the current player may play `card` now, and if not, why.
     ///
     /// # Errors
@@ -746,6 +756,17 @@ mod tests {
         assert_eq!(passed[0], QUEEN_OF_SPADES);
         assert!(passed.contains(&card(Rank::Ace, Suit::Spades)));
         assert!(passed.contains(&card(Rank::King, Suit::Hearts)));
+    }
+
+    #[test]
+    fn suggested_pass_is_a_legal_pass_only_while_passing() {
+        let mut game = Hearts::new(5);
+
+        let pass = game.suggested_pass().expect("the first hand passes left");
+        game.pass(pass)
+            .expect("the suggestion is three cards you hold");
+
+        assert_eq!(game.suggested_pass(), None);
     }
 
     #[test]
