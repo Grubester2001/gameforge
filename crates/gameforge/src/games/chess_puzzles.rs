@@ -2,13 +2,14 @@
 
 use std::borrow::Cow;
 
-use eframe::egui::{Button, Sense, Ui};
+use eframe::egui::{Sense, Ui};
 use gameforge_core::chess::{BLACK, Move};
 use gameforge_core::chess_puzzles::{Attempt, MatePuzzle, Stage};
 use serde::{Deserialize, Serialize};
 
 use super::chess_board::{BoardView, MovePicker, describe_cell, paint_board, square_at};
-use super::{hint_button, hints_used};
+use super::hints_used;
+use super::puzzle_bar::{PuzzleAction, puzzle_bar, stepped};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -71,9 +72,7 @@ impl ChessPuzzlesGame {
 
     /// Open the puzzle `step` places along, wrapping around the list.
     fn step(&mut self, step: isize) {
-        let count = MatePuzzle::count();
-        let index = (self.puzzle.number() - 1).cast_signed() + step;
-        *self = Self::numbered(index.rem_euclid(count.cast_signed()).cast_unsigned() + 1);
+        *self = Self::numbered(stepped(self.puzzle.number(), MatePuzzle::count(), step));
     }
 
     /// The moves the solver may try now: none once the puzzle is over.
@@ -101,39 +100,21 @@ impl ChessPuzzlesGame {
     }
 
     fn controls(&mut self, ui: &mut Ui) {
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Previous").clicked() {
-                self.step(-1);
-            }
-            ui.label(format!(
-                "Puzzle {} of {}",
-                self.puzzle.number(),
-                MatePuzzle::count()
-            ));
-            if ui.button("Next").clicked() {
-                self.step(1);
-            }
-            ui.separator();
-            let open = !self.puzzle.is_over();
-            if hint_button(
-                ui,
-                open && !self.hinting,
-                "Frame the next move of the solution",
-            ) {
+        let numbers = (self.puzzle.number(), MatePuzzle::count());
+        match puzzle_bar(ui, numbers, !self.puzzle.is_over(), !self.hinting) {
+            Some(PuzzleAction::Step(step)) => self.step(step),
+            Some(PuzzleAction::Hint) => {
                 self.hinting = true;
                 self.hints += 1;
             }
-            if ui
-                .add_enabled(open, Button::new("Show solution"))
-                .on_hover_text("Play out the solution and give up this puzzle")
-                .clicked()
-            {
+            Some(PuzzleAction::Reveal) => {
                 self.puzzle.reveal();
                 self.picker.clear();
                 self.hinting = false;
                 self.feedback = None;
             }
-        });
+            None => {}
+        }
         let legal = self.legal();
         if let Some(mv) = self.picker.promotion_bar(ui, &legal) {
             self.try_move(mv);

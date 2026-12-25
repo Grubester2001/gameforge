@@ -1307,6 +1307,36 @@ pub(crate) const CHESS_PUZZLES: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const GO_PROBLEMS: HelpContent = HelpContent {
+    goal: "Play Black to kill the White group, or to make the Black group live, as the \
+           status bar says.",
+    setup: &[
+        "Each problem is a corner of a 9 x 9 Go board. Moves are played inside the shaded \
+         area; the stones around it are settled.",
+        "The problems teach the basic eye shapes: three in a row, the bent three, the \
+         pyramid four and the bulky five.",
+    ],
+    how_to_play: &[
+        "A group lives with two separate eyes: empty points it surrounds that the opponent \
+         can never fill. A group with one eye can be captured.",
+        "To kill, play on the vital point that stops two eyes forming, then keep going until \
+         the White group is captured.",
+        "To live, play the point that splits the space into two eyes.",
+        "After each correct move, White answers with its toughest defense, sometimes a pass.",
+    ],
+    controls: &[
+        "Click a point in the shaded area to place a Black stone.",
+        "A wrong move is taken back and explained in the status bar; try again.",
+        "Hint frames the next correct move. Show solution plays it out and gives up.",
+        "Previous and Next move through the problems, and New game opens the next one.",
+    ],
+    scoring: &["A solved problem counts as a win in the stats, and a shown solution as a loss."],
+    tips: &[
+        "Look for the point that touches the most empty points of the eye space: it is \
+         usually the vital point for both sides.",
+    ],
+};
+
 pub(crate) const CODE_BREAKER: HelpContent = HelpContent {
     goal: "Work out the hidden code of four colored pegs in 10 guesses or fewer.",
     setup: &["The code uses 4 pegs chosen from 6 colors. A color may appear more than once."],

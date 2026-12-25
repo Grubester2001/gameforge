@@ -33,6 +33,7 @@ use crate::games::freecell::FreeCellGame;
 use crate::games::gin::GinGame;
 use crate::games::go::GoGame;
 use crate::games::go_fish::GoFishGame;
+use crate::games::go_problems::GoProblemsGame;
 use crate::games::gomoku::GomokuGame;
 use crate::games::hangman::HangmanGame;
 use crate::games::hanoi::HanoiGame;
@@ -170,6 +171,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::MemoryMatch => Box::new(MemoryGame::new(BoardSize::Small, 1, random_seed())),
         GameId::CodeBreaker => Box::new(CodeBreakerGame::new(random_seed())),
         GameId::ChessPuzzles => Box::new(ChessPuzzlesGame::new(random_seed())),
+        GameId::GoProblems => Box::new(GoProblemsGame::new(random_seed())),
         GameId::Nonograms => Box::new(NonogramGame::new(0)),
         GameId::Slitherlink => Box::new(SlitherlinkGame::new(7, random_seed())),
         GameId::ConnectFour => Box::new(ConnectFourGame::new(random_seed(), Opponent::default())),
@@ -253,6 +255,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::MemoryMatch => load::<MemoryGame>(saved),
         GameId::CodeBreaker => load::<CodeBreakerGame>(saved),
         GameId::ChessPuzzles => load::<ChessPuzzlesGame>(saved),
+        GameId::GoProblems => load::<GoProblemsGame>(saved),
         GameId::Nonograms => load::<NonogramGame>(saved),
         GameId::Slitherlink => load::<SlitherlinkGame>(saved),
         GameId::ConnectFour => load::<ConnectFourGame>(saved),

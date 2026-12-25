@@ -2,31 +2,21 @@
 
 use std::borrow::Cow;
 
-use eframe::egui::{Color32, CornerRadius, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, pos2};
+use eframe::egui::{Rect, Sense, Ui, UiBuilder, pos2};
 use gameforge_core::go::{BLACK, Go, KOMI, PASS, POINTS, SIZE, WHITE, move_name, sgf};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
+use super::Opponent;
 use super::computer::Match;
-use super::{Opponent, paint_hint};
+use super::go_board::{GoView, MAX_CELL, SIDE_NAMES, describe_point, paint_board};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 
-const MAX_CELL: f32 = 64.0;
 /// Width kept to the right of the board for the move list.
 const PANEL_WIDTH: f32 = 150.0;
-const BOARD_COLOR: Color32 = Color32::from_rgb(214, 170, 96);
-const LINE_COLOR: Color32 = Color32::from_rgb(60, 40, 20);
-const STONE_COLORS: [Color32; 2] = [
-    Color32::from_rgb(25, 25, 28),
-    Color32::from_rgb(240, 240, 235),
-];
-const SIDE_NAMES: [&str; 2] = ["Black", "White"];
-const LAST_MOVE_COLOR: Color32 = Color32::from_rgb(229, 57, 53);
-/// The marked points of a 9 x 9 board, as (row, column).
-const STAR_POINTS: [(usize, usize); 5] = [(2, 2), (2, 6), (4, 4), (6, 2), (6, 6)];
 
 /// The Go game as hosted by the launcher. The player is Black and moves first.
 #[derive(Debug, Serialize, Deserialize)]
@@ -106,58 +96,15 @@ impl GoGame {
         Cow::Owned(moves.iter().map(|&mv| move_name(mv)).collect())
     }
 
-    fn paint(&self, ui: &Ui, layout: &GridLayout) {
-        let painter = ui.painter();
-        let cell = layout.cell();
-        painter.rect_filled(layout.rect(), CornerRadius::same(4), BOARD_COLOR);
-        let center = |row: usize, column: usize| -> Pos2 { layout.cell_rect(column, row).center() };
-        // Lines run from the first point to the last, so stones sit on the crossings.
-        let line = Stroke::new(1.0, LINE_COLOR);
-        for index in 0..SIZE {
-            painter.line_segment([center(index, 0), center(index, SIZE - 1)], line);
-            painter.line_segment([center(0, index), center(SIZE - 1, index)], line);
-        }
-        for (row, column) in STAR_POINTS {
-            painter.circle_filled(center(row, column), cell * 0.08, LINE_COLOR);
-        }
-        for point in 0..POINTS {
-            let Some(side) = self.game.shown().stone(point) else {
-                continue;
-            };
-            let position = center(point / SIZE, point % SIZE);
-            painter.circle_filled(position, cell * 0.46, STONE_COLORS[side]);
-            painter.circle_stroke(position, cell * 0.46, Stroke::new(1.0, STONE_COLORS[0]));
-        }
-        if let Some((_, t)) = self.game.motion(ui) {
-            for &(point, side) in &self.captured {
-                let position = center(point / SIZE, point % SIZE);
-                let fade = 1.0 - t;
-                painter.circle_filled(
-                    position,
-                    cell * 0.46,
-                    STONE_COLORS[side].gamma_multiply(fade),
-                );
-            }
-        }
-        if let Some(point) = self
-            .game
-            .hint()
-            .map(usize::from)
-            .filter(|&point| point < POINTS)
-        {
-            paint_hint(painter, layout.cell_rect(point % SIZE, point / SIZE));
-        }
-        // The last-move dot belongs to the game as it stands, not to an earlier position.
-        if let Some(point) = self
-            .last_move
-            .filter(|_| !self.game.is_reviewing())
-            .map(usize::from)
-        {
-            painter.circle_filled(
-                center(point / SIZE, point % SIZE),
-                cell * 0.1,
-                LAST_MOVE_COLOR,
-            );
+    /// What the board shows now.
+    fn view(&self, ui: &Ui) -> GoView<'_> {
+        GoView {
+            board: self.game.shown(),
+            // The last-move dot belongs to the game as it stands, not an earlier position.
+            last: self.last_move.filter(|_| !self.game.is_reviewing()),
+            hint: self.game.hint(),
+            fading: (&self.captured, self.game.motion(ui).map(|(_, t)| t)),
+            area: None,
         }
     }
 }
@@ -257,7 +204,7 @@ impl Game for GoGame {
             self.play(point);
         }
         self.note_captures();
-        self.paint(ui, &layout);
+        paint_board(ui, &layout, &self.view(ui));
         let panel = Rect::from_min_max(
             pos2(layout.rect().max.x + 16.0, layout.rect().min.y),
             pos2(area.max.x, layout.rect().max.y),
@@ -276,18 +223,10 @@ impl Game for GoGame {
             ui.separator();
             self.game.move_list(ui, Self::notation);
         });
-        let hint = self.game.hint();
+        let view = self.view(ui);
         self.cursor
             .paint(ui, &layout.centers(), layout.cell(), |point| {
-                let stone = self
-                    .game
-                    .shown()
-                    .stone(point)
-                    .map_or("empty", |side| SIDE_NAMES[side]);
-                // Go has 81 points, so the index fits in a u8.
-                let mv = u8::try_from(point).unwrap_or(u8::MAX);
-                let hinted = if hint == Some(mv) { ", hint" } else { "" };
-                format!("{}: {stone}{hinted}", move_name(mv))
+                describe_point(&view, point)
             });
         self.layout = Some(layout);
     }

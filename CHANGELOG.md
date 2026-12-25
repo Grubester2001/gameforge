@@ -8,6 +8,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Go Problems (Brain): eight life-and-death problems on the basic eye shapes (three in
+  a row, the bent three, the pyramid four and the bulky five), to kill and to live, each
+  set in a different corner. Black plays inside a shaded area and White answers with its
+  toughest defense. A search checks every move: a kill ends with the capture and life
+  with two eyes that can never be filled (Benson's test of unconditional life). Hint and
+  Show solution work as in Chess Puzzles.
 - Chess Puzzles (Brain): 300 mate-in-two positions. Play the one first move that forces
   checkmate, see the computer's toughest defense, then mate. Wrong moves are taken back
   and explained; Hint frames the next solution move and Show solution plays it out.

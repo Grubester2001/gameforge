@@ -18,6 +18,7 @@ use gameforge_core::dots_and_boxes::{DotsAndBoxes, MAX_SIZE};
 use gameforge_core::euchre::{self, Euchre};
 use gameforge_core::freecell::FreeCell;
 use gameforge_core::go::Go;
+use gameforge_core::go_problems::GoProblem;
 use gameforge_core::gomoku::Gomoku;
 use gameforge_core::hanoi::Hanoi;
 use gameforge_core::hex::Hex;
@@ -165,12 +166,17 @@ fn benchmarks(criterion: &mut Criterion) {
 
 /// `game` after `plies` random legal moves: a typical middle game, where searches are
 /// slowest.
-/// The mate-in-two puzzle solver.
-fn chess_puzzles(criterion: &mut Criterion) {
+/// The puzzle solvers: mate in two, and life and death.
+fn puzzles(criterion: &mut Criterion) {
     let puzzle = MatePuzzle::new(1).map(|puzzle| *puzzle.chess().position());
     if let Ok(position) = puzzle {
         criterion.bench_function("chess mate-in-two keys (parallel)", |bencher| {
             bencher.iter(|| black_box(mate::mate_in_two_keys(black_box(&position))));
+        });
+    }
+    if let Ok(problem) = GoProblem::new(7) {
+        criterion.bench_function("go problem (bulky five) solution move", |bencher| {
+            bencher.iter(|| black_box(black_box(&problem).solution_move()));
         });
     }
 }
@@ -317,7 +323,7 @@ fn hard_moves(criterion: &mut Criterion) {
     });
 }
 
-criterion_group!(card_benches, benchmarks, trick_games, chess_puzzles);
+criterion_group!(card_benches, benchmarks, trick_games, puzzles);
 criterion_group! {
     name = ai_benches;
     // Searches on Hard take up to 1.5 s, so ten samples each keep the run short.

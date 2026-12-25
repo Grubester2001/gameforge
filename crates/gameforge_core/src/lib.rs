@@ -30,6 +30,7 @@ pub mod freecell;
 pub mod gin;
 pub mod go;
 pub mod go_fish;
+pub mod go_problems;
 pub mod gomoku;
 mod guessing;
 pub mod hangman;

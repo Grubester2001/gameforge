@@ -49,7 +49,7 @@ const THINK_TIME: Duration = Duration::from_millis(1500);
 const PLAYOUTS_PER_LEVEL: u32 = 1000;
 
 /// Every point of the board.
-const FULL: u128 = (1 << POINTS) - 1;
+pub(crate) const FULL: u128 = (1 << POINTS) - 1;
 
 /// The points of the first and last columns.
 const LEFT_EDGE: u128 = column_mask(0);
@@ -160,12 +160,12 @@ const fn bit(point: usize) -> u128 {
 }
 
 /// Every point beside a point of `set` (up, down, left or right), on the board.
-const fn expand(set: u128) -> u128 {
+pub(crate) const fn expand(set: u128) -> u128 {
     ((set << SIZE) | (set >> SIZE) | ((set & !RIGHT_EDGE) << 1) | ((set & !LEFT_EDGE) >> 1)) & FULL
 }
 
 /// The connected part of `within` that contains the points of `seed`.
-fn flood(seed: u128, within: u128) -> u128 {
+pub(crate) fn flood(seed: u128, within: u128) -> u128 {
     let mut region = seed & within;
     loop {
         let grown = (region | expand(region)) & within;
@@ -197,7 +197,7 @@ pub enum MoveError {
 }
 
 /// A game of 9 x 9 Go.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Go {
     /// Black's stones and White's stones.
     stones: [u128; 2],
@@ -227,6 +227,22 @@ impl Go {
             passes: 0,
             captures: [0; 2],
         }
+    }
+
+    /// A board with these stones (one bit per point, row by row) and Black to move.
+    pub(crate) const fn from_stones(black: u128, white: u128) -> Self {
+        Self {
+            stones: [black, white],
+            to_move: BLACK,
+            ko: None,
+            passes: 0,
+            captures: [0; 2],
+        }
+    }
+
+    /// The points holding `side`'s stones, one bit per point.
+    pub(crate) const fn stones_of(&self, side: usize) -> u128 {
+        self.stones[side]
     }
 
     /// The stone on `point`: `Some(BLACK)`, `Some(WHITE)` or `None` for empty.
