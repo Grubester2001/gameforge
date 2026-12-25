@@ -323,6 +323,17 @@ pub fn paint_hint(painter: &Painter, rect: Rect) {
     );
 }
 
+/// How many hints were used, for a status line: nothing for none, else ", 1 hint" or
+/// ", 3 hints".
+#[must_use]
+pub fn hints_used(count: u32) -> String {
+    match count {
+        0 => String::new(),
+        1 => ", 1 hint".to_owned(),
+        count => format!(", {count} hints"),
+    }
+}
+
 /// The Hint button of a one-player game, and whether its hint is showing: from the press
 /// until the next move. Not saved, like anything on screen only for a moment.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

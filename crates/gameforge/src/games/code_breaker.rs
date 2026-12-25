@@ -106,6 +106,14 @@ impl CodeBreakerGame {
             {
                 self.submit();
             }
+            if ui
+                .add_enabled(playing, Button::new("Hint"))
+                .on_hover_text("Fill in a guess that fits every answer so far")
+                .clicked()
+                && let Some(code) = self.game.hint()
+            {
+                self.current = code.to_vec();
+            }
         });
         ui.separator();
         if !playing {
@@ -289,6 +297,20 @@ mod tests {
         );
         harness.run();
         harness
+    }
+
+    #[test]
+    fn hint_fills_the_guess_row_for_the_player_to_submit() {
+        let mut harness = harness();
+
+        harness.get_by_label("Hint").click();
+        harness.run();
+
+        assert_eq!(harness.state().current, [0, 0, 1, 1]);
+        assert!(
+            harness.state().game.guesses().is_empty(),
+            "not yet submitted"
+        );
     }
 
     #[test]

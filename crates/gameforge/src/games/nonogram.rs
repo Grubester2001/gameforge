@@ -3,12 +3,13 @@
 use std::borrow::Cow;
 
 use eframe::egui::{
-    Align2, ComboBox, FontId, PointerButton, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2,
+    Align2, Button, ComboBox, FontId, PointerButton, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2,
 };
 use gameforge_core::nonogram::{Mark, Nonogram, PICTURES, RANDOM_SIDES};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
+use super::hints_used;
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
@@ -58,6 +59,9 @@ pub struct NonogramGame {
     /// The keyboard highlight on the grid.
     cursor: KeyCursor,
     layout: Option<GridLayout>,
+    /// Hints used on this puzzle. `default` lets games saved before hints existed load.
+    #[serde(default)]
+    hints: u32,
 }
 
 impl NonogramGame {
@@ -72,7 +76,15 @@ impl NonogramGame {
             stroke: None,
             cursor: KeyCursor::default(),
             layout: None,
+            hints: 0,
         }
+    }
+
+    /// Start the chosen puzzle afresh.
+    fn restart(&mut self) {
+        self.puzzle = self.choice.start();
+        self.stroke = None;
+        self.hints = 0;
     }
 
     fn controls(&mut self, ui: &mut Ui) {
@@ -90,12 +102,20 @@ impl NonogramGame {
                 });
             if choice != self.choice {
                 self.choice = choice;
-                self.puzzle = choice.start();
-                self.stroke = None;
+                self.restart();
             }
             ui.separator();
             ui.selectable_value(&mut self.mark_mode, false, "Fill");
             ui.selectable_value(&mut self.mark_mode, true, "Mark empty");
+            ui.separator();
+            let hint = ui
+                .add_enabled(!self.puzzle.is_solved(), Button::new("Hint"))
+                .on_hover_text("Put a wrong square right, or fill in one more")
+                .clicked();
+            if hint && let Some((index, mark)) = self.puzzle.hint() {
+                self.puzzle.set(index, mark, false);
+                self.hints += 1;
+            }
         });
         ui.separator();
     }
@@ -273,8 +293,7 @@ impl Game for NonogramGame {
     }
 
     fn new_game(&mut self) {
-        self.puzzle = self.choice.start();
-        self.stroke = None;
+        self.restart();
     }
 
     fn can_undo(&self) -> bool {
@@ -287,10 +306,11 @@ impl Game for NonogramGame {
 
     fn status(&self) -> Cow<'_, str> {
         let name = self.choice.label();
+        let hints = hints_used(self.hints);
         Cow::Owned(if self.puzzle.is_solved() {
-            format!("{name}: solved!")
+            format!("{name}: solved{hints}!")
         } else {
-            name
+            format!("{name}{hints}")
         })
     }
 
@@ -405,6 +425,22 @@ mod tests {
 
         let index = harness.state().puzzle.width() + 1;
         assert_eq!(harness.state().puzzle.mark(index), Mark::Crossed);
+    }
+
+    #[test]
+    fn hint_fills_a_square_and_counts_until_a_new_game() {
+        let mut harness = harness();
+
+        harness.get_by_label("Hint").click();
+        harness.run();
+        harness.get_by_label("Hint").click();
+        harness.run();
+
+        assert_eq!(harness.state().hints, 2);
+        assert!(harness.state().status().ends_with(", 2 hints"));
+        assert!(harness.state().puzzle.can_undo());
+        harness.state_mut().new_game();
+        assert_eq!(harness.state().hints, 0);
     }
 
     #[test]

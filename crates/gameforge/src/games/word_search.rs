@@ -12,7 +12,7 @@ use gameforge_core::word_search::{Cell, Size, WordSearch};
 use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
-use crate::games::convex_shape;
+use crate::games::{HintRequest, convex_shape, paint_hint};
 use crate::keyboard::KeyCursor;
 use crate::stats::Outcome;
 
@@ -105,6 +105,9 @@ pub struct WordSearchGame {
     /// The keyboard highlight on the grid.
     cursor: KeyCursor,
     layout: Option<BoardLayout>,
+    /// Shows the hint until the next word is found.
+    #[serde(skip)]
+    hint: HintRequest,
 }
 
 impl WordSearchGame {
@@ -119,7 +122,13 @@ impl WordSearchGame {
             last: None,
             cursor: KeyCursor::default(),
             layout: None,
+            hint: HintRequest::default(),
         }
+    }
+
+    /// Words found so far, as a count for [`HintRequest`]; there are at most 16.
+    fn found(&self) -> u32 {
+        u32::try_from(self.puzzle.found_count()).unwrap_or(u32::MAX)
     }
 
     fn controls(&mut self, ui: &mut Ui) {
@@ -130,6 +139,9 @@ impl WordSearchGame {
                     *self = Self::new(size, random_seed());
                 }
             }
+            ui.separator();
+            let found = self.found();
+            self.hint.button(ui, !self.puzzle.is_solved(), found);
         });
         ui.separator();
     }
@@ -296,6 +308,14 @@ impl Game for WordSearchGame {
         let response = ui.allocate_rect(layout.grid, Sense::click_and_drag());
         self.handle_input(ui, &response, &layout);
         self.paint(ui, &layout);
+        if let Some(start) = self
+            .puzzle
+            .hint()
+            .filter(|_| self.hint.showing(self.found()))
+        {
+            let rect = Rect::from_center_size(layout.center(start), Vec2::splat(layout.cell));
+            paint_hint(ui.painter(), rect);
+        }
         self.cursor.paint(ui, &self.targets(&layout), layout.cell);
         self.layout = Some(layout);
     }
@@ -326,6 +346,21 @@ mod tests {
 
     fn layout(harness: &Harness<'_, WordSearchGame>) -> BoardLayout {
         harness.state().layout.expect("laid out")
+    }
+
+    #[test]
+    fn hint_shows_until_the_next_word_is_found() {
+        let mut harness = harness(WordSearchGame::new(Size::Small, 4));
+        harness.run();
+
+        harness.get_by_label("Hint").click();
+        harness.run();
+        assert!(harness.state().hint.showing(0));
+        let first = harness.state().puzzle.words()[0];
+        harness.state_mut().puzzle.select(first.start, first.end);
+        harness.run();
+
+        assert!(!harness.state().hint.showing(harness.state().found()));
     }
 
     #[test]

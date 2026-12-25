@@ -165,6 +165,12 @@ impl Minesweeper {
         self.status
     }
 
+    /// Safe cells still hidden; the game is won when none are left.
+    #[must_use]
+    pub const fn safe_left(&self) -> usize {
+        self.safe_left
+    }
+
     /// Mines minus flags placed; negative when the player has over-flagged.
     #[must_use]
     pub fn mines_left(&self) -> i64 {
@@ -262,6 +268,95 @@ impl Minesweeper {
         }
     }
 
+    /// A hidden cell that is sure to be safe from what the player can see, as `(x, y)`,
+    /// or `None` when the numbers settle no cell (a guess is needed) or the game is over.
+    /// Before the first reveal any cell is safe, and the centre is suggested.
+    ///
+    /// Deduces from the numbers alone, never from the hidden mines: a number whose mines
+    /// are all known makes its other hidden neighbors safe; one with as many hidden
+    /// neighbors as mines left makes them all mines; and when one number's unknown
+    /// neighbors are among another's, the difference in their mines settles the rest.
+    #[must_use]
+    pub fn hint(&self) -> Option<(usize, usize)> {
+        let BoardConfig { width, height, .. } = self.config;
+        match self.status {
+            Status::Won | Status::Lost => return None,
+            Status::Ready => return Some((width / 2, height / 2)),
+            Status::Playing => {}
+        }
+        // What is deduced about each cell: `Some(true)` a mine, `Some(false)` safe.
+        let mut known: Vec<Option<bool>> = vec![None; self.mines.len()];
+        let clues: Vec<usize> = (0..self.mines.len())
+            .filter(|&cell| self.revealed[cell])
+            .filter(|&cell| self.neighbors(cell).any(|next| !self.revealed[next]))
+            .collect();
+        let safe = |known: &[Option<bool>]| {
+            (0..known.len())
+                .find(|&cell| known[cell] == Some(false) && !self.revealed[cell])
+                .map(|cell| (cell % width, cell / width))
+        };
+        loop {
+            // Each number's still-unknown hidden neighbors and the mines among them.
+            let constraints: Vec<(Vec<usize>, usize)> = clues
+                .iter()
+                .map(|&clue| {
+                    let hidden = self.neighbors(clue).filter(|&next| !self.revealed[next]);
+                    let (mines, unknown): (Vec<usize>, Vec<usize>) = hidden
+                        .filter(|&next| known[next] != Some(false))
+                        .partition(|&next| known[next] == Some(true));
+                    let left = usize::from(self.adjacent[clue]).saturating_sub(mines.len());
+                    (unknown, left)
+                })
+                .filter(|(unknown, _)| !unknown.is_empty())
+                .collect();
+            let mut settled: Vec<(usize, bool)> = Vec::new();
+            for (unknown, left) in &constraints {
+                if *left == 0 || *left == unknown.len() {
+                    settled.extend(unknown.iter().map(|&cell| (cell, *left > 0)));
+                }
+            }
+            for (inner, inner_left) in &constraints {
+                for (outer, outer_left) in &constraints {
+                    let contained =
+                        inner.len() < outer.len() && inner.iter().all(|cell| outer.contains(cell));
+                    let Some(extra_mines) = outer_left.checked_sub(*inner_left) else {
+                        continue;
+                    };
+                    if !contained {
+                        continue;
+                    }
+                    let rest = outer.iter().filter(|cell| !inner.contains(cell));
+                    if extra_mines == 0 {
+                        settled.extend(rest.map(|&cell| (cell, false)));
+                    } else if extra_mines == outer.len() - inner.len() {
+                        settled.extend(rest.map(|&cell| (cell, true)));
+                    }
+                }
+            }
+            let mut changed = false;
+            for (cell, mine) in settled {
+                changed |= known[cell].is_none();
+                known[cell] = Some(mine);
+            }
+            if let Some(cell) = safe(&known) {
+                return Some(cell);
+            }
+            if !changed {
+                break;
+            }
+        }
+        // Once every mine is known, every other hidden cell is safe.
+        let mines_known = known.iter().filter(|&&cell| cell == Some(true)).count();
+        if mines_known == self.config.mines {
+            for (cell, state) in known.iter_mut().enumerate() {
+                if state.is_none() && !self.revealed[cell] {
+                    *state = Some(false);
+                }
+            }
+        }
+        safe(&known)
+    }
+
     const fn in_bounds(&self, x: usize, y: usize) -> bool {
         x < self.config.width && y < self.config.height
     }
@@ -328,6 +423,41 @@ mod tests {
         cells(game)
             .filter(|&(x, y)| game.cell(x, y) == wanted)
             .count()
+    }
+
+    #[test]
+    fn hint_starts_in_the_centre_and_only_ever_names_safe_cells() {
+        for seed in 0..30 {
+            let mut game = Minesweeper::new(BoardConfig::BEGINNER, seed);
+            assert_eq!(game.hint(), Some((4, 4)));
+
+            while let Some((x, y)) = game.hint() {
+                assert!(!game.mines[game.index(x, y)], "seed {seed}: hinted a mine");
+                game.reveal(x, y);
+            }
+
+            assert_ne!(game.status(), Status::Lost, "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn hint_uses_one_number_inside_another() {
+        // Row of hidden cells over a revealed row reading 1 2 1 on a 3x2 board with two
+        // mines: the outer cells are mines, so the middle one is safe.
+        // Smaller than the menus allow, so built directly.
+        let tiny = BoardConfig {
+            width: 3,
+            height: 2,
+            mines: 2,
+        };
+        let mut game = Minesweeper::new(tiny, 0);
+        game.status = Status::Playing;
+        game.mines = vec![true, false, true, false, false, false];
+        game.adjacent = vec![0, 2, 0, 1, 2, 1];
+        game.revealed = vec![false, false, false, true, true, true];
+        game.safe_left = 1;
+
+        assert_eq!(game.hint(), Some((1, 0)));
     }
 
     /// Reveal every safe cell directly, using the hidden mine layout.

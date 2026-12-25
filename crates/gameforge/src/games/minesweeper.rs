@@ -11,6 +11,7 @@ use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
+use crate::games::{HintRequest, paint_hint};
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
 use crate::look::{Look, okabe_ito};
@@ -84,6 +85,12 @@ pub struct MinesweeperGame {
     stopwatch: Stopwatch,
     custom: CustomBoard,
     layout: Option<GridLayout>,
+    #[serde(skip)]
+    hint: HintRequest,
+    /// The safe cell found when Hint was pressed; it holds until the next reveal, which
+    /// also hides it.
+    #[serde(skip)]
+    hinted: Option<(usize, usize)>,
 }
 
 impl MinesweeperGame {
@@ -97,7 +104,20 @@ impl MinesweeperGame {
             stopwatch: Stopwatch::default(),
             custom: CustomBoard::default(),
             layout: None,
+            hint: HintRequest::default(),
+            hinted: None,
         }
+    }
+
+    /// Safe cells still hidden, as a count for [`HintRequest`]: it drops with each reveal.
+    /// Boards hold at most 2,500 cells.
+    fn safe_left(&self) -> u32 {
+        u32::try_from(self.game.safe_left()).unwrap_or(u32::MAX)
+    }
+
+    /// Whether the player asked for a hint since the last reveal.
+    fn hint_asked(&self) -> bool {
+        self.hint.showing(self.safe_left())
     }
 
     /// Start a fresh game on `config`, keeping the custom-board fields.
@@ -121,6 +141,12 @@ impl MinesweeperGame {
             let is_custom = self.custom.open || DIFFICULTIES.iter().all(|&(c, _)| c != current);
             if ui.selectable_label(is_custom, "Custom").clicked() {
                 self.custom.open = true;
+            }
+            ui.separator();
+            let over = matches!(self.game.status(), Status::Won | Status::Lost);
+            let safe_left = self.safe_left();
+            if self.hint.button(ui, !over, safe_left) {
+                self.hinted = self.game.hint();
             }
         });
         if self.custom.open {
@@ -279,6 +305,9 @@ impl Game for MinesweeperGame {
                 "Mines: {}    Click any square to start",
                 self.game.mines_left()
             ),
+            Status::Playing if self.hint_asked() && self.hinted.is_none() => {
+                "No square is sure to be safe: this one needs a guess".to_owned()
+            }
             Status::Playing => format!(
                 "Mines left: {}    Time: {seconds} s",
                 self.game.mines_left()
@@ -300,6 +329,9 @@ impl Game for MinesweeperGame {
         let playing = self.game.status() == Status::Playing;
         self.stopwatch.update(ui, playing);
         self.paint(ui, &layout);
+        if let Some((x, y)) = self.hinted.filter(|_| self.hint_asked()) {
+            paint_hint(ui.painter(), layout.cell_rect(x, y));
+        }
         self.cursor.paint(ui, &layout.centers(), layout.cell());
         self.layout = Some(layout);
     }
@@ -342,6 +374,22 @@ mod tests {
             });
             harness.run();
         }
+    }
+
+    #[test]
+    fn hint_marks_the_centre_first_and_hides_after_the_reveal() {
+        let mut harness = harness(5);
+        harness.run();
+
+        harness.get_by_label("Hint").click();
+        harness.run();
+        assert_eq!(harness.state().hinted, Some((4, 4)));
+        assert!(harness.state().hint_asked());
+        let centre = center_of(&harness, 4, 4);
+        press(&mut harness, centre, PointerButton::Primary);
+
+        assert_eq!(harness.state().game.status(), Status::Playing);
+        assert!(!harness.state().hint_asked());
     }
 
     #[test]

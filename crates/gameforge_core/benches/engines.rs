@@ -10,6 +10,7 @@ use gameforge_core::backgammon::{Backgammon, Board};
 use gameforge_core::cards::{Card, Deck};
 use gameforge_core::checkers::Checkers;
 use gameforge_core::chess::{Chess, Position};
+use gameforge_core::code_breaker::CodeBreaker;
 use gameforge_core::connect_four::ConnectFour;
 use gameforge_core::dots_and_boxes::{DotsAndBoxes, MAX_SIZE};
 use gameforge_core::freecell::FreeCell;
@@ -18,6 +19,7 @@ use gameforge_core::hanoi::Hanoi;
 use gameforge_core::lights_out::LightsOut;
 use gameforge_core::mancala::Mancala;
 use gameforge_core::math_sudoku::MathSudoku;
+use gameforge_core::minesweeper::{BoardConfig, Minesweeper};
 use gameforge_core::poker::{Spot, equity, evaluate};
 use gameforge_core::reversi::Reversi;
 use gameforge_core::shogi::Shogi;
@@ -115,6 +117,17 @@ fn benchmarks(criterion: &mut Criterion) {
     let freecell = FreeCell::new(1);
     criterion.bench_function("freecell deal 1 winning plan", |bencher| {
         bencher.iter(|| black_box(black_box(&freecell).plan()));
+    });
+    let mut code_breaker = CodeBreaker::new(3);
+    code_breaker.guess([0, 0, 1, 1]).expect("a valid guess");
+    criterion.bench_function("code breaker hint after one guess", |bencher| {
+        bencher.iter(|| black_box(black_box(&code_breaker).hint()));
+    });
+    // An expert board opened in the middle: a typical first deduction.
+    let mut minesweeper = Minesweeper::new(BoardConfig::EXPERT, 3);
+    minesweeper.reveal(15, 8);
+    criterion.bench_function("minesweeper expert hint", |bencher| {
+        bencher.iter(|| black_box(black_box(&minesweeper).hint()));
     });
     let lights = LightsOut::new(1);
     criterion.bench_function("lights out hint", |bencher| {

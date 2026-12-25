@@ -138,11 +138,77 @@ impl CodeBreaker {
         self.guesses.push((guess, feedback));
         Ok(feedback)
     }
+
+    /// A good next guess, or `None` once the game is over: one that fits every answer so
+    /// far and, of those, leaves the fewest codes possible after its worst answer. The
+    /// first guess is two pairs, which splits the codes best.
+    #[must_use]
+    pub fn hint(&self) -> Option<Code> {
+        if self.status() != Status::Playing {
+            return None;
+        }
+        if self.guesses.is_empty() {
+            return Some([0, 0, 1, 1]);
+        }
+        let fits = |code: &Code| {
+            self.guesses
+                .iter()
+                .all(|(guess, feedback)| score(code, guess) == *feedback)
+        };
+        let candidates: Vec<Code> = all_codes().filter(fits).collect();
+        candidates.iter().copied().min_by_key(|guess| {
+            // Feedback has black and white counts of 0 to 4: 25 kinds at most.
+            let mut kinds = [0_usize; 25];
+            for code in &candidates {
+                let feedback = score(code, guess);
+                kinds[usize::from(feedback.black * 5 + feedback.white)] += 1;
+            }
+            kinds.into_iter().max().unwrap_or(0)
+        })
+    }
+}
+
+/// Every code, counted like an odometer with the first peg turning fastest.
+fn all_codes() -> impl Iterator<Item = Code> {
+    // `successors` makes each item from the one before, stopping at the first `None`.
+    std::iter::successors(Some([0; PEGS]), |&code| {
+        let mut next = code;
+        for peg in &mut next {
+            *peg += 1;
+            if *peg < COLORS {
+                return Some(next);
+            }
+            *peg = 0;
+        }
+        None
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn all_codes_lists_each_code_once() {
+        let codes: std::collections::HashSet<Code> = all_codes().collect();
+
+        assert_eq!(codes.len(), 6 * 6 * 6 * 6);
+        assert_eq!(all_codes().count(), codes.len());
+    }
+
+    #[test]
+    fn following_hints_cracks_every_code_within_the_guesses() {
+        for seed in 0..40 {
+            let mut game = CodeBreaker::new(seed);
+
+            while let Some(guess) = game.hint() {
+                game.guess(guess).expect("hints are valid codes");
+            }
+
+            assert_eq!(game.status(), Status::Won, "seed {seed}");
+            assert!(game.guesses().len() <= 6, "seed {seed}");
+        }
+    }
 
     #[test]
     fn score_counts_exact_and_misplaced_pegs() {

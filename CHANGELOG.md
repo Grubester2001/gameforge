@@ -42,6 +42,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and FreeCell (the
   next move of a winning line, worked out in the background; it solves 99 of the first
   100 deals and says so when it finds none).
+- Hint for Nonograms (puts a wrong square right, or fills in one more, counting hints
+  like Sudoku), Word Search (marks the first letter of a word still to find), Code
+  Breaker (fills in a guess that fits every answer so far and leaves the fewest codes;
+  following it always wins within six guesses) and Minesweeper (marks a square the
+  numbers prove safe, never peeking at the mines, or says a guess is needed).
 
 ### Changed
 

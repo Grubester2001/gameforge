@@ -8,6 +8,7 @@ use eframe::egui::{
 use gameforge_core::entry::EntryGrid;
 use serde::{Deserialize, Serialize};
 
+use super::hints_used;
 use crate::grid::GridLayout;
 
 /// Largest square side in points.
@@ -76,11 +77,7 @@ impl EntryBoard {
     /// Status line: progress (or a solved message) after `name`, plus the hints used.
     #[must_use]
     pub fn status(&self, grid: &EntryGrid, name: &str) -> String {
-        let hints = match self.hints {
-            0 => String::new(),
-            1 => ", 1 hint".to_owned(),
-            count => format!(", {count} hints"),
-        };
+        let hints = hints_used(self.hints);
         if grid.is_solved() {
             format!("{name} solved{hints}!")
         } else {

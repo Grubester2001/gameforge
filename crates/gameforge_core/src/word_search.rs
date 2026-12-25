@@ -239,6 +239,16 @@ impl WordSearch {
         self.found.iter().flatten().count()
     }
 
+    /// The first letter of a word still to find, or `None` once every word is found.
+    #[must_use]
+    pub fn hint(&self) -> Option<Cell> {
+        self.words
+            .iter()
+            .zip(&self.found)
+            .find(|(_, found)| found.is_none())
+            .map(|(placement, _)| placement.start)
+    }
+
     /// Whether every word has been found.
     #[must_use]
     pub fn is_solved(&self) -> bool {
@@ -311,6 +321,16 @@ fn place(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hint_points_at_a_word_still_to_find() {
+        let mut puzzle = WordSearch::new(Size::Small, 4);
+        let first = puzzle.words()[0];
+
+        assert_eq!(puzzle.hint(), Some(first.start));
+        assert_eq!(puzzle.select(first.start, first.end), Some(0));
+        assert_eq!(puzzle.hint(), Some(puzzle.words()[1].start));
+    }
 
     #[test]
     fn every_size_hides_every_word_where_it_says() {

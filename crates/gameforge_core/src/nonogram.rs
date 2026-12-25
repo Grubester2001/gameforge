@@ -490,6 +490,26 @@ impl Nonogram {
             .all(|(&mark, &filled)| (mark == Mark::Filled) == filled)
     }
 
+    /// A square to change, with the mark it should have, or `None` once solved: a wrong
+    /// mark to put right first (a filled square the picture leaves empty, or a cross on
+    /// one it fills), otherwise the first square still to fill.
+    #[must_use]
+    pub fn hint(&self) -> Option<(usize, Mark)> {
+        let mut squares = self.marks.iter().zip(&self.solution).enumerate();
+        let wrong = squares
+            .clone()
+            .find_map(|(index, (&mark, &filled))| match (mark, filled) {
+                (Mark::Filled, false) => Some((index, Mark::Crossed)),
+                (Mark::Crossed, true) => Some((index, Mark::Filled)),
+                _ => None,
+            });
+        wrong.or_else(|| {
+            squares.find_map(|(index, (&mark, &filled))| {
+                (filled && mark == Mark::Blank).then_some((index, Mark::Filled))
+            })
+        })
+    }
+
     /// Whether there is a stroke to undo.
     #[must_use]
     pub fn can_undo(&self) -> bool {
@@ -507,6 +527,23 @@ impl Nonogram {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hint_puts_wrong_marks_right_before_filling_and_following_it_solves() {
+        let mut puzzle = Nonogram::random(5, 3);
+        let empty = puzzle
+            .solution
+            .iter()
+            .position(|&filled| !filled)
+            .expect("a random picture has an empty square");
+        puzzle.set(empty, Mark::Filled, false);
+
+        assert_eq!(puzzle.hint(), Some((empty, Mark::Crossed)));
+        while let Some((index, mark)) = puzzle.hint() {
+            puzzle.set(index, mark, false);
+        }
+        assert!(puzzle.is_solved());
+    }
 
     fn knowns(text: &str) -> Vec<Known> {
         text.bytes()
