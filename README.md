@@ -4,7 +4,7 @@ GameForge is a desktop command center for classic games. The home screen groups 
 into categories (Card, Board, Brain, Logic Puzzles and Word Games). Each game has a Help menu
 for new players.
 
-Status: 1.1.0. All 49 games in the catalog are playable: Solitaire, FreeCell, Spider
+Status: 1.2.0. All 49 games in the catalog are playable: Solitaire, FreeCell, Spider
 Solitaire, Pyramid, Three Peaks, War, Go Fish, Crazy Eights, Blackjack, Hearts, Gin Rummy,
 Cribbage, Poker (Five-Card Draw), Texas Hold 'em, Hangman, Word Search, Word Guess,
 Anagram, Letter Grid, Minesweeper, Sudoku, Math Sudoku, Killer Sudoku, Kakuro, Memory

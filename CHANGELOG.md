@@ -6,6 +6,14 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-25
+
+New: fourteen more games (Pyramid, Three Peaks, Gin Rummy, Cribbage, Nine Men's Morris,
+Gomoku, Hex, Dominoes, Killer Sudoku, Kakuro, Slitherlink, Number Merge, Anagram and Letter
+Grid), for 49 in all, plus a built-in dictionary, save and resume, sound effects, hints
+across most games, color-blind friendly colors, animations, game controllers and screen
+reader labels.
+
 ### Added
 
 - Pyramid, a new solitaire: clear a pyramid of 28 cards by removing uncovered pairs that

@@ -11,7 +11,7 @@ repository.workspace = true
 [dependencies]
 anyhow = "1.0.105"
 eframe = { version = "0.38.1", features = ["persistence"] }
-gameforge_core = { version = "1.1.0", path = "../gameforge_core" }
+gameforge_core = { version = "1.2.0", path = "../gameforge_core" }
 gilrs = "0.11"
 rand = "0.10.5"
 rodio = { version = "0.23", default-features = false, features = ["playback"] }
