@@ -8,6 +8,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Kanji on the Shogi pieces, chosen in Settings: the kanji of a traditional set with a
+  small English name below (the new default), the kanji alone, or the English letters as
+  before. The sixteen kanji come from a 7 KB subset of Noto Serif JP (SIL Open Font
+  License) embedded in the program, and the Shogi help lists them.
 - An Arcade category with three real-time games on a shared game loop that turns elapsed
   time into fixed steps and pauses on P, on losing window focus and when a saved game
   reopens. Snake: steer a growing snake to 30 apples, speeding up as it eats. Brick

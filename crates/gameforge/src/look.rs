@@ -1,4 +1,4 @@
-//! Cosmetic choices from Settings: the card back and the board theme.
+//! Cosmetic choices from Settings: the card back, the board theme and the Shogi pieces.
 //!
 //! The chosen [`Look`] is kept in egui's context (its shared data store), so any painter
 //! can read it, much like egui's own visuals, without passing it through every game.
@@ -103,6 +103,33 @@ impl BoardTheme {
     }
 }
 
+/// What is written on the Shogi pieces.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShogiPieces {
+    /// The kanji of a traditional set with a small English name below, for learning.
+    #[default]
+    Both,
+    /// The kanji alone, as on a traditional set.
+    Japanese,
+    /// The notation letter alone (P, L, N, S, G, B, R, K).
+    English,
+}
+
+impl ShogiPieces {
+    /// Every choice, in the order Settings lists them.
+    pub const ALL: [Self; 3] = [Self::English, Self::Japanese, Self::Both];
+
+    /// Display name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::English => "English",
+            Self::Japanese => "Japanese",
+            Self::Both => "Japanese with English",
+        }
+    }
+}
+
 /// Okabe and Ito's colors, chosen to stay distinct under the common kinds of color
 /// blindness; used in place of the usual colors when [`Look::color_blind`] is on.
 pub mod okabe_ito {
@@ -133,6 +160,8 @@ pub struct Look {
     pub card_back: CardBack,
     /// The Chess and Checkers square colors.
     pub board: BoardTheme,
+    /// What is written on the Shogi pieces.
+    pub shogi: ShogiPieces,
     /// Colors that people with color blindness can tell apart: a four-color deck, and
     /// [`okabe_ito`] colors for Code Breaker pegs and Minesweeper numbers.
     pub color_blind: bool,
@@ -168,12 +197,22 @@ mod tests {
         let look = Look {
             card_back: CardBack::Crimson,
             board: BoardTheme::Slate,
+            shogi: ShogiPieces::English,
             color_blind: true,
         };
 
         look.install(&ctx);
 
         assert_eq!(Look::of(&ctx), look);
+    }
+
+    #[test]
+    fn looks_saved_before_shogi_pieces_read_the_kanji_with_english() -> anyhow::Result<()> {
+        let old: Look = ron::from_str("(card_back: Forest, board: Stone, color_blind: false)")?;
+
+        assert_eq!(old.shogi, ShogiPieces::Both);
+        assert_eq!(old.card_back, CardBack::Forest);
+        Ok(())
     }
 
     #[test]

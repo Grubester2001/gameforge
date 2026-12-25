@@ -153,6 +153,55 @@ impl Kind {
         }
     }
 
+    /// The kanji written on the piece, as on a traditional set. The two kings differ:
+    /// Sente's is the jewel general (玉) and Gote's the king general (王).
+    ///
+    /// # Arguments
+    ///
+    /// * `owner` - [`SENTE`] or [`GOTE`], which tells the kings apart.
+    #[must_use]
+    pub const fn kanji(self, owner: u8) -> &'static str {
+        match self {
+            Self::Pawn => "歩",
+            Self::Lance => "香",
+            Self::Knight => "桂",
+            Self::Silver => "銀",
+            Self::Gold => "金",
+            Self::Bishop => "角",
+            Self::Rook => "飛",
+            Self::King if owner == SENTE => "玉",
+            Self::King => "王",
+            Self::Tokin => "と",
+            Self::PromotedLance => "杏",
+            Self::PromotedKnight => "圭",
+            Self::PromotedSilver => "全",
+            Self::Horse => "馬",
+            Self::Dragon => "龍",
+        }
+    }
+
+    /// A short English label that fits under the kanji on a piece, such as "Silver" or
+    /// "+Lance".
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Pawn => "Pawn",
+            Self::Lance => "Lance",
+            Self::Knight => "Knight",
+            Self::Silver => "Silver",
+            Self::Gold => "Gold",
+            Self::Bishop => "Bishop",
+            Self::Rook => "Rook",
+            Self::King => "King",
+            Self::Tokin => "Tokin",
+            Self::PromotedLance => "+Lance",
+            Self::PromotedKnight => "+Knight",
+            Self::PromotedSilver => "+Silver",
+            Self::Horse => "Horse",
+            Self::Dragon => "Dragon",
+        }
+    }
+
     /// Notation letters: "P", "L", "N", "S", "G", "B", "R", "K", or "+" and the original
     /// letter for promoted pieces.
     #[must_use]

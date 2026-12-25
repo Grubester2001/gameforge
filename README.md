@@ -37,10 +37,11 @@ document.
   and hands are read out too.
 - Zoom with Ctrl + scroll wheel, Ctrl + = and Ctrl + -, or from Settings.
 - Settings also picks the theme (Dark, Light, Dark Blue or Gray), the card back, the Chess
-  and Checkers board colors, and can turn animations and sound effects off. Color-blind
-  friendly colors switch to a four-color deck (green clubs, blue diamonds, vermilion
-  hearts, black spades) and to Okabe-Ito colors for Code Breaker pegs and Minesweeper
-  numbers. Choices are saved.
+  and Checkers board colors, what the Shogi pieces show (the kanji of a traditional set
+  with small English names below, the kanji alone, or English letters), and can turn
+  animations and sound effects off. Color-blind friendly colors switch to a four-color
+  deck (green clubs, blue diamonds, vermilion hearts, black spades) and to Okabe-Ito
+  colors for Code Breaker pegs and Minesweeper numbers. Choices are saved.
 - Sound effects: a knock for each piece placed, a snap for each card played, and a chime
   for a win (falling notes for a loss, level ones for a draw). The sounds are made in code,
   so there are no sound files.
@@ -140,3 +141,7 @@ at your option.
 The word lists in `crates/gameforge_core/data/words` are derived from SCOWL, Copyright
 2000-2018 by Kevin Atkinson, and are distributed under its permission notice in
 [SCOWL-COPYRIGHT.txt](crates/gameforge_core/data/words/SCOWL-COPYRIGHT.txt).
+
+The Shogi piece kanji in `assets/fonts/shogi-kanji.otf` are a subset of Noto Serif JP,
+Copyright 2017-2024 Adobe (http://www.adobe.com/), distributed under the SIL Open Font
+License 1.1 in [OFL.txt](assets/fonts/OFL.txt).

@@ -8,6 +8,7 @@ mod app;
 mod card_painter;
 mod card_table;
 mod daily;
+mod fonts;
 mod game;
 mod gamepad;
 mod games;

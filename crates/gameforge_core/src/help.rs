@@ -719,8 +719,14 @@ pub(crate) const SHOGI: HelpContent = HelpContent {
          drop a pawn to give immediate checkmate, or drop a piece where it could never move.",
     ],
     controls: &[
-        "You play Sente, at the bottom. Pieces are tiles pointing at the opponent, marked P, L, \
-         N, S, G, B, R and K; promoted pieces show their letter in red.",
+        "You play Sente, at the bottom. Pieces are tiles pointing at the opponent, written in \
+         red once promoted.",
+        "Settings chooses what the pieces show: the kanji of a traditional set with a small \
+         English name below (the default), the kanji alone, or the letters P, L, N, S, G, B, R \
+         and K.",
+        "The kanji: pawn 歩, lance 香, knight 桂, silver 銀, gold 金, bishop 角, rook 飛, and the \
+         kings 玉 (yours) and 王. Promoted: tokin と, lance 杏, knight 圭, silver 全, horse 馬 and \
+         dragon 龍.",
         "Click one of your pieces, then a dotted square to move it. When a move may promote or \
          not, choose with the Promote buttons above the board.",
         "Captured pieces wait in your hand on the right (Gote's on the left). Click one, then \

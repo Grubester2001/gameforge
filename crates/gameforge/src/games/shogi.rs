@@ -6,7 +6,7 @@ use std::f32::consts::PI;
 
 use eframe::egui::epaint::TextShape;
 use eframe::egui::{
-    Align2, Color32, FontId, Painter, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, pos2, vec2,
+    Align2, Color32, Context, FontId, Painter, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, pos2, vec2,
 };
 use gameforge_core::ai::SearchGame;
 use gameforge_core::random_seed;
@@ -20,6 +20,7 @@ use super::{Opponent, convex_shape, paint_hint};
 use crate::game::Game;
 use crate::grid::GridLayout;
 use crate::keyboard::KeyCursor;
+use crate::look::{Look, ShogiPieces};
 use crate::stats;
 
 const MAX_CELL: f32 = 64.0;
@@ -59,9 +60,21 @@ const TILE_POINTS: [(f32, f32); 5] = [
     (0.18, 0.2),
 ];
 
-/// Draw `piece` in `rect`: a tile pointing at the opponent with the piece's letter, red
-/// when promoted. The far player's pieces are turned around, as on a real board: Gote's,
-/// or Sente's when the board is `flipped`.
+/// How to write the pieces: the choice from Settings, or the letters if no font with the
+/// kanji is installed (egui refuses to draw a character no font has).
+fn pieces_written(ctx: &Context) -> ShogiPieces {
+    let chosen = Look::of(ctx).shogi;
+    let has_kanji = || ctx.fonts_mut(|fonts| fonts.has_glyph(&FontId::proportional(16.0), '歩'));
+    match chosen {
+        ShogiPieces::Japanese | ShogiPieces::Both if !has_kanji() => ShogiPieces::English,
+        ShogiPieces::Japanese | ShogiPieces::Both | ShogiPieces::English => chosen,
+    }
+}
+
+/// Draw `piece` in `rect`: a tile pointing at the opponent, written in red when promoted
+/// with its letter, its kanji, or its kanji over a small English name, as chosen in
+/// Settings. The far player's pieces are turned around, as on a real board: Gote's, or
+/// Sente's when the board is `flipped`.
 fn paint_piece(painter: &Painter, rect: Rect, piece: Piece, flipped: bool) {
     let size = rect.width();
     // `!=` on two booleans is "exactly one of them": Gote's pieces, unless flipped.
@@ -79,16 +92,30 @@ fn paint_piece(painter: &Painter, rect: Rect, piece: Piece, flipped: bool) {
     } else {
         TEXT
     };
-    let letter = piece.kind.unpromoted().symbol();
-    let galley = painter.layout_no_wrap(letter.to_owned(), FontId::proportional(size * 0.5), color);
-    let center = rect.center() + vec2(0.0, if upside_down { -0.04 } else { 0.06 } * size);
-    // Text rotates about its top-left corner; half a turn puts that corner bottom-right.
-    let (corner, angle) = if upside_down {
-        (center + galley.size() / 2.0, PI)
-    } else {
-        (center - galley.size() / 2.0, 0.0)
+    let kanji = piece.kind.kanji(piece.owner);
+    // Each line of writing: its text, its height and how far below the tile's middle its
+    // center sits, all as fractions of the tile.
+    let lines: &[(&str, f32, f32)] = match pieces_written(painter.ctx()) {
+        ShogiPieces::English => &[(piece.kind.unpromoted().symbol(), 0.5, 0.06)],
+        ShogiPieces::Japanese => &[(kanji, 0.52, 0.08)],
+        ShogiPieces::Both => &[(kanji, 0.4, 0.0), (piece.kind.label(), 0.15, 0.31)],
     };
-    painter.add(TextShape::new(corner, galley, color).with_angle(angle));
+    for &(text, height, below) in lines {
+        let galley =
+            painter.layout_no_wrap(text.to_owned(), FontId::proportional(size * height), color);
+        // Turned around, "below" points up the screen; the text's own spacing under the
+        // letters shifts it by a little more.
+        let shift = if upside_down { 0.02 - below } else { below };
+        let center = rect.center() + vec2(0.0, shift * size);
+        // Text rotates about its top-left corner; half a turn puts that corner
+        // bottom-right.
+        let (corner, angle) = if upside_down {
+            (center + galley.size() / 2.0, PI)
+        } else {
+            (center - galley.size() / 2.0, 0.0)
+        };
+        painter.add(TextShape::new(corner, galley, color).with_angle(angle));
+    }
 }
 
 /// The Shogi game as hosted by the launcher. The player is Sente, at the bottom.
@@ -571,6 +598,18 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn pieces_fall_back_to_letters_without_the_kanji_font() {
+        let mut harness = Harness::new_ui(|_| {});
+        harness.run();
+        assert_eq!(pieces_written(&harness.ctx), ShogiPieces::English);
+
+        crate::fonts::install(&harness.ctx);
+        harness.run();
+
+        assert_eq!(pieces_written(&harness.ctx), ShogiPieces::Both);
+    }
+
     fn harness(opponent: Opponent) -> Harness<'static, ShogiGame> {
         let mut harness = Harness::builder()
             .with_size([1000.0, 760.0])
@@ -578,6 +617,8 @@ mod tests {
                 |ui, game: &mut ShogiGame| game.ui(ui),
                 ShogiGame::new(2, opponent),
             );
+        // The launcher installs the kanji font at startup; this harness has no launcher.
+        crate::fonts::install(&harness.ctx);
         harness.run_steps(2);
         harness
     }

@@ -7,7 +7,7 @@ use crate::achievements::{self, Achievements, Progress};
 use crate::daily::{self, Daily, Day};
 use crate::game::{Game, create_game};
 use crate::gamepad::Gamepads;
-use crate::look::{BoardTheme, CardBack};
+use crate::look::{BoardTheme, CardBack, ShogiPieces};
 use crate::saved_games::SavedGames;
 use crate::settings::{AppTheme, MAX_ZOOM, MIN_ZOOM, Settings, clamp_zoom};
 use crate::sound::{self, Cue, Speaker};
@@ -139,6 +139,7 @@ impl GameForgeApp {
     /// * `creation_context` - Provided by eframe; gives access to storage and the egui context.
     #[must_use]
     pub fn new(creation_context: &eframe::CreationContext<'_>) -> Self {
+        crate::fonts::install(&creation_context.egui_ctx);
         let settings = Settings::load(creation_context.storage);
         settings.apply(&creation_context.egui_ctx);
         let mut app = Self {
@@ -626,6 +627,14 @@ fn settings_screen(
                 ui.horizontal(|ui| {
                     for theme in BoardTheme::ALL {
                         ui.selectable_value(&mut look.board, theme, theme.name());
+                    }
+                });
+                ui.end_row();
+
+                ui.label("Shogi pieces");
+                ui.horizontal(|ui| {
+                    for pieces in ShogiPieces::ALL {
+                        ui.selectable_value(&mut look.shogi, pieces, pieces.name());
                     }
                 });
                 ui.end_row();
@@ -1231,11 +1240,12 @@ mod tests {
 
         click(&mut harness, "Crimson");
         click(&mut harness, "Stone");
+        click(&mut harness, "Japanese");
 
         let look = harness.state().settings.look();
         assert_eq!(
-            (look.card_back, look.board),
-            (CardBack::Crimson, BoardTheme::Stone)
+            (look.card_back, look.board, look.shogi),
+            (CardBack::Crimson, BoardTheme::Stone, ShogiPieces::Japanese)
         );
         assert_eq!(crate::look::Look::of(&harness.ctx), look);
     }
