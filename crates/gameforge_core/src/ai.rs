@@ -50,6 +50,13 @@ pub trait SearchGame: Clone + Send + Sync {
     /// Every legal move for the side to move; empty when the game is over.
     fn legal_moves(&self) -> Vec<Self::Move>;
 
+    /// The moves the search explores, best first when the game can tell. The default is
+    /// every legal move; a game with too many to search, such as Gomoku on its 225 points,
+    /// returns the promising few instead. Never empty while [`Self::legal_moves`] is not.
+    fn search_moves(&self) -> Vec<Self::Move> {
+        self.legal_moves()
+    }
+
     /// The position after `mv`.
     #[must_use]
     fn play(&self, mv: Self::Move) -> Self;
@@ -90,13 +97,13 @@ pub trait SearchGame: Clone + Send + Sync {
     }
 }
 
-/// Choose a move for the side to move.
+/// Choose a move for the side to move from its [`SearchGame::search_moves`].
 ///
 /// # Arguments
 ///
 /// * `game` - The current position.
 /// * `depth` - How many moves ahead to search (at least 1).
-/// * `random_chance` - Probability (0.0 to 1.0) of playing a random legal move instead,
+/// * `random_chance` - Probability (0.0 to 1.0) of playing a random searched move instead,
 ///   which makes easy opponents beatable.
 /// * `rng` - Source of randomness for the random move and for breaking ties between moves
 ///   with equal scores.
@@ -123,7 +130,7 @@ pub fn best_move<G: SearchGame, R: Rng + ?Sized>(
     random_chance: f64,
     rng: &mut R,
 ) -> Option<G::Move> {
-    let moves = game.legal_moves();
+    let moves = game.search_moves();
     if moves.is_empty() {
         return None;
     }
@@ -174,7 +181,7 @@ fn search<G: SearchGame>(game: &G, depth: u32, mut alpha: i32, beta: i32) -> i32
     }
     let side = game.side_to_move();
     let mut best = -WIN_SCORE * 2;
-    for mv in game.legal_moves() {
+    for mv in game.search_moves() {
         let child = game.play(mv);
         // When the same player moves again, the child's score is already ours.
         let score = if child.side_to_move() == side {

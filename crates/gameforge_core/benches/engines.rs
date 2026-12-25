@@ -15,6 +15,7 @@ use gameforge_core::connect_four::ConnectFour;
 use gameforge_core::dots_and_boxes::{DotsAndBoxes, MAX_SIZE};
 use gameforge_core::freecell::FreeCell;
 use gameforge_core::go::Go;
+use gameforge_core::gomoku::Gomoku;
 use gameforge_core::hanoi::Hanoi;
 use gameforge_core::lights_out::LightsOut;
 use gameforge_core::mancala::Mancala;
@@ -204,6 +205,12 @@ fn hard_moves(criterion: &mut Criterion) {
         "go (9 x 9)",
         &middle_game(Go::new(), 20),
         Go::ai_settings,
+    );
+    bench_hard_move(
+        criterion,
+        "gomoku",
+        &middle_game(Gomoku::new(), 16),
+        Gomoku::ai_settings,
     );
     bench_hard_move(
         criterion,

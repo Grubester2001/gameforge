@@ -767,6 +767,31 @@ pub(crate) const NINE_MENS_MORRIS: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const GOMOKU: HelpContent = HelpContent {
+    goal: "Be first to make an unbroken line of five stones.",
+    setup: &["The board is a grid of 15 by 15 lines, and starts empty."],
+    how_to_play: &[
+        "Take turns placing one stone of your color on any empty crossing. Stones never \
+         move and are never removed.",
+        "Five or more of your stones in a row, across, down or diagonally, wins.",
+        "If the board fills with no winner, the game is a draw.",
+    ],
+    controls: &[
+        "Click a crossing to place a stone there. A red dot marks the latest stone.",
+        "You play Black and move first. Pick Easy, Medium or Hard for a computer opponent, \
+         2 players to take turns at one computer, or LAN to play over the network.",
+        "Undo takes back your last stone and the computer's reply.",
+    ],
+    scoring: &[],
+    tips: &[
+        "An open four, with both ends empty, cannot be stopped: the opponent can block only \
+         one end.",
+        "Block an open three at once, before it becomes an open four.",
+        "Look for a move that makes two threats at once, such as two open threes.",
+        "Playing near the center keeps the most lines open.",
+    ],
+};
+
 pub(crate) const BACKGAMMON: HelpContent = HelpContent {
     goal: "Be first to move all 15 of your checkers home and bear them off the board.",
     setup: &[

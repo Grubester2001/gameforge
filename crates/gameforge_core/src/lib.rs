@@ -25,6 +25,7 @@ pub mod freecell;
 pub mod gin;
 pub mod go;
 pub mod go_fish;
+pub mod gomoku;
 mod guessing;
 pub mod hangman;
 pub mod hanoi;
