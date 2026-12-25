@@ -34,6 +34,7 @@ pub mod hearts;
 mod help;
 pub mod hex;
 pub mod holdem;
+pub mod killer;
 pub mod klondike;
 pub mod lights_out;
 pub mod mancala;

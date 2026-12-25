@@ -346,8 +346,14 @@ fn neighbors(index: usize, size: usize) -> impl Iterator<Item = usize> {
 
 /// Split the grid into random connected cages of up to 4 squares, mostly 2 or 3.
 ///
-/// Single squares appear only where a cage cannot grow; generation adds more as needed.
-fn random_cages(size: usize, rng: &mut StdRng) -> Vec<Vec<usize>> {
+/// A cage grows only onto squares that `fits` allows given the cage so far, such as
+/// squares whose digit is not in it yet. Single squares appear only where a cage cannot
+/// grow; generation adds more as needed.
+pub(crate) fn random_cages(
+    size: usize,
+    rng: &mut StdRng,
+    fits: impl Fn(&[usize], usize) -> bool,
+) -> Vec<Vec<usize>> {
     const LENGTHS: [usize; 9] = [2, 2, 2, 2, 3, 3, 3, 4, 4];
     let mut assigned = vec![false; size * size];
     let mut order: Vec<usize> = (0..size * size).collect();
@@ -364,7 +370,7 @@ fn random_cages(size: usize, rng: &mut StdRng) -> Vec<Vec<usize>> {
             let open: Vec<usize> = cage
                 .iter()
                 .flat_map(|&square| neighbors(square, size))
-                .filter(|&square| !assigned[square])
+                .filter(|&square| !assigned[square] && fits(&cage, square))
                 .collect();
             let Some(&next) = open.choose(rng) else {
                 break;
@@ -416,7 +422,7 @@ const MAX_REROLLS: u8 = 2;
 fn generate(size: usize, seed: u64) -> (Vec<Cage>, Vec<u8>) {
     let mut rng = StdRng::seed_from_u64(seed);
     let solution = latin_square(size, &mut rng);
-    let mut cages: Vec<Cage> = random_cages(size, &mut rng)
+    let mut cages: Vec<Cage> = random_cages(size, &mut rng, |_, _| true)
         .into_iter()
         .map(|squares| Cage::from_solution(squares, &solution, &mut rng))
         .collect();
@@ -587,7 +593,7 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(9);
         let size = 7;
 
-        let cages = random_cages(size, &mut rng);
+        let cages = random_cages(size, &mut rng, |_, _| true);
 
         let mut seen: Vec<usize> = cages.iter().flatten().copied().collect();
         seen.sort_unstable();

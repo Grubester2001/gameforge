@@ -1031,6 +1031,38 @@ pub(crate) const SUDOKU: HelpContent = HelpContent {
     ],
 };
 
+pub(crate) const KILLER_SUDOKU: HelpContent = HelpContent {
+    goal: "Fill the grid so every row, column and 3x3 box holds 1 to 9 once, and every cage \
+           adds up to its sum.",
+    setup: &[
+        "Dashed outlines split the 9x9 grid into cages of 1 to 4 squares, each with its sum \
+         in the corner.",
+        "Few squares, often none, start filled in: the sums are the clues.",
+    ],
+    how_to_play: &[
+        "No digit may repeat in a row, a column or a 3x3 box.",
+        "The digits in a cage must add up to the cage's sum.",
+        "No digit may repeat inside a cage.",
+    ],
+    controls: &[
+        "Click a square to select it, or move the selection with the arrow keys.",
+        "Type a digit, or click the digit buttons, to enter it. Delete, Backspace or 0 erases.",
+        "Turn on Pencil marks (or press P) to enter notes instead. Hold Shift while typing to \
+         switch for one digit.",
+        "A digit repeated in its row, column or box turns red, and so does the sum of a full \
+         cage that repeats a digit or misses its sum.",
+        "Hint fills the selected square with its answer, or the next empty or wrong square.",
+    ],
+    scoring: &["The puzzle is solved when every square is filled correctly."],
+    tips: &[
+        "Some sums allow only one set of digits: 3 in two squares is 1 and 2; 17 is 8 and 9; \
+         6 in three squares is 1, 2 and 3.",
+        "Every row, column and box adds up to 45. Add the cages that fit inside a box and \
+         subtract from 45 to find the squares left over.",
+        "A one-square cage's sum is its digit.",
+    ],
+};
+
 pub(crate) const MATH_SUDOKU: HelpContent = HelpContent {
     goal: "Fill the grid so each row and column holds every digit once and every cage hits its \
            target.",

@@ -35,6 +35,7 @@ use crate::games::hangman::HangmanGame;
 use crate::games::hanoi::HanoiGame;
 use crate::games::hearts::HeartsGame;
 use crate::games::hex::HexGame;
+use crate::games::killer::KillerGame;
 use crate::games::klondike::KlondikeGame;
 use crate::games::lights_out::LightsOutGame;
 use crate::games::mancala::MancalaGame;
@@ -154,6 +155,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::TicTacToe => Box::new(TicTacToeGame::new(random_seed(), Opponent::default())),
         GameId::Sudoku => Box::new(SudokuGame::new(Level::Easy, random_seed())),
         GameId::MathSudoku => Box::new(MathSudokuGame::new(6, random_seed())),
+        GameId::KillerSudoku => Box::new(KillerGame::new(random_seed())),
         GameId::MemoryMatch => Box::new(MemoryGame::new(BoardSize::Small, 1, random_seed())),
         GameId::CodeBreaker => Box::new(CodeBreakerGame::new(random_seed())),
         GameId::Nonograms => Box::new(NonogramGame::new(0)),
@@ -228,6 +230,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::TicTacToe => load::<TicTacToeGame>(saved),
         GameId::Sudoku => load::<SudokuGame>(saved),
         GameId::MathSudoku => load::<MathSudokuGame>(saved),
+        GameId::KillerSudoku => load::<KillerGame>(saved),
         GameId::MemoryMatch => load::<MemoryGame>(saved),
         GameId::CodeBreaker => load::<CodeBreakerGame>(saved),
         GameId::Nonograms => load::<NonogramGame>(saved),

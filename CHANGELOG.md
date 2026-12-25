@@ -49,6 +49,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   game runs to 100. Doubles lie crosswise and long lines wrap to fit. The computer sheds
   heavy tiles, keeps numbers it can follow and leaves ends it has seen you unable to
   match; Hint shows its choice for your hand.
+- Killer Sudoku: a 9x9 Sudoku split into dashed cages that show the sum of their digits,
+  with no digit repeated in a cage. A cage-aware solver keeps giving away squares only
+  until the puzzle has one solution, so most start with fewer than five digits filled
+  in. A full cage that repeats a digit or misses its sum shows its sum in red.
 - Scoring for Solitaire, chosen beside Draw 1 and Draw 3. Standard awards points for
   cards sent to foundations, waste cards played and cards turned up, and charges for
   turning the waste over (100 in Draw 1, 20 in Draw 3). Vegas costs $52 a deal and pays

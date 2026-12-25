@@ -17,7 +17,7 @@ pub const SIZE: usize = 9;
 /// Squares in the grid.
 pub const SQUARES: usize = SIZE * SIZE;
 /// Box side.
-const BOX: usize = 3;
+pub(crate) const BOX: usize = 3;
 /// Bits 1 to 9 set: every digit possible.
 const ALL_DIGITS: u16 = 0b11_1111_1110;
 
@@ -52,7 +52,7 @@ impl Level {
 }
 
 /// The box (0 to 8, row by row) holding square `index`.
-const fn box_of(index: usize) -> usize {
+pub(crate) const fn box_of(index: usize) -> usize {
     (index / SIZE / BOX) * BOX + (index % SIZE) / BOX
 }
 
@@ -194,6 +194,14 @@ const fn target_givens(level: Level) -> usize {
     }
 }
 
+/// A random complete grid: every digit once per row, column and box.
+pub(crate) fn random_grid(rng: &mut StdRng) -> [u8; SQUARES] {
+    let mut solver = Solver::empty();
+    let filled = solver.fill_random(rng);
+    debug_assert!(filled, "an empty grid always has a solution");
+    solver.squares
+}
+
 /// Make a puzzle with exactly one solution. Returns `(puzzle, solution)`.
 ///
 /// # Arguments
@@ -203,10 +211,7 @@ const fn target_givens(level: Level) -> usize {
 #[must_use]
 pub fn generate(level: Level, seed: u64) -> ([u8; SQUARES], [u8; SQUARES]) {
     let mut rng = StdRng::seed_from_u64(seed);
-    let mut solver = Solver::empty();
-    let filled = solver.fill_random(&mut rng);
-    debug_assert!(filled, "an empty grid always has a solution");
-    let solution = solver.squares;
+    let solution = random_grid(&mut rng);
 
     let mut puzzle = solution;
     let mut givens = SQUARES;
