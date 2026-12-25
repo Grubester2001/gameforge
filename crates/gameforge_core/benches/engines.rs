@@ -21,6 +21,7 @@ use gameforge_core::go::Go;
 use gameforge_core::go_problems::GoProblem;
 use gameforge_core::gomoku::Gomoku;
 use gameforge_core::hanoi::Hanoi;
+use gameforge_core::hearts::Hearts;
 use gameforge_core::hex::Hex;
 use gameforge_core::lessons::Lesson;
 use gameforge_core::letter_grid::LetterGrid;
@@ -36,6 +37,7 @@ use gameforge_core::shogi::Shogi;
 use gameforge_core::sliding::SlidingPuzzle;
 use gameforge_core::spades::{Phase, Spades};
 use gameforge_core::sudoku::{self, Level};
+use gameforge_core::table::Seated;
 use gameforge_core::tile_pairs::TilePairs;
 use gameforge_core::word_search::{Size, WordSearch};
 use rand::SeedableRng;
@@ -189,6 +191,10 @@ fn puzzles(criterion: &mut Criterion) {
 
 /// Computer players in the trick-taking games.
 fn trick_games(criterion: &mut Criterion) {
+    let hearts = Hearts::new(1);
+    criterion.bench_function("hearts view for a network seat", |bencher| {
+        bencher.iter(|| black_box(black_box(&hearts).view(black_box(2))));
+    });
     criterion.bench_function("euchre hand called and played by computers", |bencher| {
         bencher.iter(|| {
             let mut game = Euchre::new(black_box(1));

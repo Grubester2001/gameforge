@@ -66,6 +66,7 @@ pub mod spades;
 pub mod spider;
 pub mod sudoku;
 pub(crate) mod sum_groups;
+pub mod table;
 pub mod tictactoe;
 pub mod tile_pairs;
 pub mod tricks;

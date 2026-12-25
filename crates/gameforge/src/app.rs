@@ -451,9 +451,27 @@ const NETWORK_HELP: [&str; 5] = [
      own pieces are at the bottom.",
     "New game on either computer starts a new game on both. There is no Undo over the \
      network, except taking back a Backgammon step before pressing Done.",
-    "Hosting may make your firewall ask whether GameForge may accept connections: allow \
-     it on private networks only.",
+    FIREWALL_HELP,
 ];
+
+/// Help shared by the card games whose seats people on other computers can take.
+const TABLE_HELP: [&str; 6] = [
+    "Press Network to play with people on other computers of the same network, each \
+     running GameForge.",
+    "One player presses Host a table and reads out the address shown; the others type it \
+     after \"or join at\" and press Join. The host presses Start once everyone has joined.",
+    "The computer plays every seat nobody takes, and takes over the seat of anyone who \
+     leaves.",
+    "Each computer is sent only its own player's cards: the host's computer holds the deck \
+     and checks every play.",
+    "New game on the host deals everyone a new game; on another computer it leaves the \
+     table. Network games are not saved.",
+    FIREWALL_HELP,
+];
+
+/// The firewall advice in both kinds of network help.
+const FIREWALL_HELP: &str = "Hosting may make your firewall ask whether GameForge may accept \
+                             connections: allow it on private networks only.";
 
 /// The shared Help window: goal, each non-empty section of the game's help, then the
 /// keyboard controls.
@@ -480,10 +498,17 @@ fn help_window(ctx: &egui::Context, info: &GameInfo, open: &mut bool) {
                     }
                 }
             }
-            if info.network_play() {
+            let network: Option<&[&str]> = if info.network_play() {
+                Some(&NETWORK_HELP)
+            } else if info.table_play() {
+                Some(&TABLE_HELP)
+            } else {
+                None
+            };
+            if let Some(lines) = network {
                 ui.add_space(8.0);
                 ui.heading("Network play");
-                for line in NETWORK_HELP {
+                for line in lines {
                     ui.label(format!("- {line}"));
                 }
             }

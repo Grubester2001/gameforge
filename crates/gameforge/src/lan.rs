@@ -38,6 +38,25 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// How often the window checks for the other player's messages while connected.
 pub const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
+/// A kind of message that travels as one line of text, newline included.
+///
+/// [`Link`] works with any such kind: [`Message`] for two-player games, and the table
+/// messages of card games with several players.
+pub trait Wire: Sized + Send + 'static {
+    /// Longest line accepted, in bytes, newline included.
+    const MAX_LINE: u64;
+
+    /// The message as one line of text, newline included.
+    fn encode(&self) -> String;
+
+    /// Read one line (without its newline).
+    ///
+    /// # Errors
+    ///
+    /// [`LanError::BadMessage`] for anything that is not a well-formed message.
+    fn decode(line: &str) -> Result<Self, LanError>;
+}
+
 /// A message between the two computers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Message {
@@ -64,8 +83,9 @@ pub enum Message {
     },
 }
 
-impl Message {
-    /// The message as one line of text, newline included.
+impl Wire for Message {
+    const MAX_LINE: u64 = MAX_LINE;
+
     fn encode(&self) -> String {
         match self {
             Self::Hello { game } => format!("{PROTOCOL} {game}\n"),
@@ -75,11 +95,6 @@ impl Message {
         }
     }
 
-    /// Read one line (without its newline).
-    ///
-    /// # Errors
-    ///
-    /// [`LanError::BadMessage`] for anything that is not a well-formed message.
     fn decode(line: &str) -> Result<Self, LanError> {
         if let Some(game) = line
             .strip_prefix(PROTOCOL)
@@ -139,19 +154,19 @@ pub enum LanError {
 /// A background thread reads its messages into a channel, so checking for one never
 /// blocks the window. Dropping the link closes the connection, which also ends that thread.
 #[derive(Debug)]
-pub struct Link {
+pub struct Link<M = Message> {
     stream: TcpStream,
-    incoming: Receiver<Result<Message, LanError>>,
+    incoming: Receiver<Result<M, LanError>>,
     peer: SocketAddr,
 }
 
-impl Link {
+impl<M: Wire> Link<M> {
     /// Start reading messages from `stream`.
     ///
     /// # Errors
     ///
     /// Any error setting up the stream.
-    fn new(stream: TcpStream) -> io::Result<Self> {
+    pub(crate) fn new(stream: TcpStream) -> io::Result<Self> {
         stream.set_nonblocking(false)?;
         // Send each short message at once instead of waiting to batch them.
         stream.set_nodelay(true)?;
@@ -165,12 +180,12 @@ impl Link {
                 line.clear();
                 // `take` caps how much one line may hold, so a stream without newlines
                 // cannot use up memory.
-                let result = match reader.by_ref().take(MAX_LINE).read_line(&mut line) {
+                let result = match reader.by_ref().take(M::MAX_LINE).read_line(&mut line) {
                     Ok(0) => Err(LanError::Closed),
                     Ok(_) => line
                         .strip_suffix('\n')
                         .ok_or(LanError::BadMessage)
-                        .and_then(|text| Message::decode(text.trim_end_matches('\r'))),
+                        .and_then(|text| M::decode(text.trim_end_matches('\r'))),
                     Err(error) => Err(LanError::Io(error)),
                 };
                 let failed = result.is_err();
@@ -192,23 +207,29 @@ impl Link {
     /// # Errors
     ///
     /// [`LanError::Io`] if the connection has failed.
-    pub fn send(&mut self, message: &Message) -> Result<(), LanError> {
+    pub fn send(&mut self, message: &M) -> Result<(), LanError> {
         self.stream.write_all(message.encode().as_bytes())?;
         Ok(())
     }
 
     /// The next message received, if one has arrived.
     #[must_use]
-    pub fn receive(&self) -> Option<Result<Message, LanError>> {
+    pub fn receive(&self) -> Option<Result<M, LanError>> {
         match self.incoming.try_recv() {
             Ok(result) => Some(result),
             Err(TryRecvError::Empty) => None,
             Err(TryRecvError::Disconnected) => Some(Err(LanError::Closed)),
         }
     }
+
+    /// The other computer's address.
+    #[must_use]
+    pub const fn peer(&self) -> SocketAddr {
+        self.peer
+    }
 }
 
-impl Drop for Link {
+impl<M> Drop for Link<M> {
     fn drop(&mut self) {
         // Ending the connection tells the other side, and stops the reading thread.
         let _ = self.stream.shutdown(Shutdown::Both);
@@ -216,7 +237,7 @@ impl Drop for Link {
 }
 
 /// The address other computers on the network can reach this one at, if it can be found.
-fn local_address() -> Option<std::net::IpAddr> {
+pub(crate) fn local_address() -> Option<std::net::IpAddr> {
     // "Connecting" a UDP socket sends nothing; it only makes the system choose the
     // network interface it would use, whose address is then this computer's address on
     // the local network. The target is a private-range address, never contacted.
@@ -226,7 +247,7 @@ fn local_address() -> Option<std::net::IpAddr> {
 }
 
 /// Listen for one player to join, on [`DEFAULT_PORT`] if it is free.
-fn listen() -> io::Result<TcpListener> {
+pub(crate) fn listen() -> io::Result<TcpListener> {
     let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, DEFAULT_PORT))
         .or_else(|_| TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)))?;
     // Accepting is checked once a frame, so it must never wait.
@@ -235,7 +256,7 @@ fn listen() -> io::Result<TcpListener> {
 }
 
 /// Connect to `address` on a background thread, so the window keeps drawing meanwhile.
-fn connect(address: &str) -> Receiver<Result<TcpStream, LanError>> {
+pub(crate) fn connect(address: &str) -> Receiver<Result<TcpStream, LanError>> {
     let address = address.trim().to_owned();
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
@@ -249,7 +270,7 @@ fn connect(address: &str) -> Receiver<Result<TcpStream, LanError>> {
 }
 
 /// The socket address for `address`, adding [`DEFAULT_PORT`] when no port is given.
-fn resolve(address: &str) -> Result<SocketAddr, LanError> {
+pub(crate) fn resolve(address: &str) -> Result<SocketAddr, LanError> {
     let with_port = if address.parse::<SocketAddr>().is_ok() || address.contains(':') {
         address.to_owned()
     } else {

@@ -1,23 +1,32 @@
-//! Hearts table: the three computers to your left, across and right, the trick in the
-//! middle, and your hand along the bottom.
+//! Hearts table: the three players to your left, across and right, the trick in the
+//! middle, and your hand along the bottom. The other seats are computers, or people on
+//! other computers of the local network.
 
 use std::borrow::Cow;
 
 use eframe::egui::{Button, Pos2, Sense, Ui};
 use gameforge_core::cards::Card;
-use gameforge_core::hearts::{GAME_OVER_AT, Hearts, PASS_SIZE, Phase, PlayError};
+use gameforge_core::hearts::{Action, GAME_OVER_AT, Hearts, PASS_SIZE, Phase, PlayError};
 use gameforge_core::random_seed;
 use serde::{Deserialize, Serialize};
 
+use super::computer::refuse_network;
 use crate::game::Game;
 use crate::games::{Pacer, hint_button, paint_hint};
 use crate::keyboard::KeyCursor;
+use crate::lan_table::{NetTable, TableEvent};
 use crate::seat_table::{
     Holding, hand_card_at, hand_card_rect, hand_spots, paint_hand, paint_seat_panel, seat_name,
 };
 use crate::sound::{Cue, on_ok};
 use crate::stats::Outcome;
 use crate::trick_table::{TrickLayout, computer_delay};
+
+/// Names the game in a network greeting.
+const NET_KEY: &str = "hearts";
+
+/// The seats people on other computers take, in the order they join: across first.
+const GUEST_SEATS: &[usize] = &[2, 1, 3];
 
 /// The Hearts game as hosted by the launcher.
 #[derive(Debug, Serialize, Deserialize)]
@@ -35,6 +44,10 @@ pub struct HeartsGame {
     /// Whether Hint was pressed for this pass or turn. Not saved.
     #[serde(skip)]
     hinting: bool,
+    /// The network table, when playing with people on other computers. A network game is
+    /// never saved: writing one out fails, so the launcher keeps no copy of it.
+    #[serde(serialize_with = "refuse_network", skip_deserializing)]
+    net: Option<NetTable<Hearts>>,
 }
 
 impl HeartsGame {
@@ -49,13 +62,38 @@ impl HeartsGame {
             pacer: Pacer::default(),
             layout: None,
             hinting: false,
+            net: None,
+        }
+    }
+
+    /// Whether this computer is a guest at someone else's table, showing only a view.
+    fn is_guest(&self) -> bool {
+        self.net.as_ref().is_some_and(NetTable::is_guest)
+    }
+
+    /// Whether a person (here or on another computer) plays `seat`.
+    fn is_person(&self, seat: usize) -> bool {
+        self.net
+            .as_ref()
+            .map_or(seat == 0, |net| net.is_person(seat))
+    }
+
+    /// What to call `seat`: "You", "Player 2" for a person elsewhere, or "Computer 3".
+    fn name(&self, seat: usize) -> Cow<'static, str> {
+        if seat != 0 && self.is_person(seat) {
+            Cow::Owned(format!("Player {seat}"))
+        } else {
+            seat_name(seat)
         }
     }
 
     /// Whether you choose cards now: to pass, or to play on your turn.
     fn choosing(&self) -> bool {
+        if self.net.as_ref().is_some_and(NetTable::awaiting_view) {
+            return false;
+        }
         match self.game.phase() {
-            Phase::Passing => true,
+            Phase::Passing => !self.game.has_passed(0),
             Phase::Playing => self.game.current() == 0,
             Phase::HandOver | Phase::GameOver => false,
         }
@@ -71,7 +109,7 @@ impl HeartsGame {
         match self.game.phase() {
             Phase::Passing => self
                 .game
-                .suggested_pass()
+                .suggested_pass(0)
                 .map_or(none, |cards| cards.map(Some)),
             Phase::Playing => [self.game.computer_card(), None, None],
             Phase::HandOver | Phase::GameOver => none,
@@ -87,13 +125,16 @@ impl HeartsGame {
                         self.game.pass_direction().name()
                     );
                     let ready = self.chosen.len() == PASS_SIZE;
-                    if ui.add_enabled(ready, Button::new(label)).clicked()
+                    if ui
+                        .add_enabled(ready && self.choosing(), Button::new(label))
+                        .clicked()
                         && let Ok(cards) = <[Card; PASS_SIZE]>::try_from(self.chosen.as_slice())
                     {
-                        self.refusal = self.game.pass(cards).err();
-                        self.chosen.clear();
-                        self.hinting = false;
+                        self.pass(cards);
                     }
+                }
+                Phase::HandOver if self.is_guest() => {
+                    ui.label("Waiting for the host to deal the next hand");
                 }
                 Phase::HandOver => {
                     if ui.button("Next hand").clicked() {
@@ -108,8 +149,63 @@ impl HeartsGame {
                 self.hinting = true;
             }
             ui.label(format!("Game to {GAME_OVER_AT} points"));
+            ui.separator();
+            self.network_button(ui);
         });
+        if let Some(net) = &mut self.net
+            && net.ui(ui) == Some(TableEvent::Started)
+        {
+            self.game = Hearts::new(random_seed());
+            self.chosen.clear();
+            self.refusal = None;
+        }
         ui.separator();
+    }
+
+    /// Network opens the table setup; Leave network goes back to playing the computers.
+    fn network_button(&mut self, ui: &mut Ui) {
+        if self.net.is_none() {
+            if ui
+                .button("Network")
+                .on_hover_text("Play with people on other computers of the local network")
+                .clicked()
+            {
+                self.net = Some(NetTable::new(NET_KEY, GUEST_SEATS.len() + 1, GUEST_SEATS));
+            }
+        } else if ui.button("Leave network").clicked() {
+            if self.is_guest() {
+                // A guest's game is only a view, which cannot go on without the host.
+                self.game = Hearts::new(random_seed());
+                self.chosen.clear();
+            }
+            self.net = None;
+        }
+    }
+
+    /// Pass the chosen `cards`: send them to the host as a guest, or pass them here.
+    fn pass(&mut self, cards: [Card; PASS_SIZE]) {
+        if let Some(net) = self.net.as_mut().filter(|net| net.is_guest()) {
+            net.send(&Action::Pass(cards));
+        } else {
+            self.refusal = self.game.pass_from(0, cards).err();
+        }
+        self.chosen.clear();
+        self.hinting = false;
+    }
+
+    /// Play `card` from your hand: checked here, then sent to the host as a guest or played.
+    fn play(&mut self, card: Card) {
+        let checked = self.game.check(card);
+        self.refusal = match (checked, self.net.as_mut().filter(|net| net.is_guest())) {
+            (Ok(()), Some(net)) => {
+                net.send(&Action::Play(card));
+                crate::sound::cue(Cue::Card);
+                None
+            }
+            (Ok(()), None) => on_ok(self.game.play(card), Cue::Card).err(),
+            (Err(refusal), _) => Some(refusal),
+        };
+        self.hinting &= self.refusal.is_some();
     }
 
     fn handle_click(&mut self, layout: &TrickLayout, pos: Pos2) {
@@ -119,18 +215,15 @@ impl HeartsGame {
         };
         let card = hand[index];
         match self.game.phase() {
-            Phase::Passing => {
+            Phase::Passing if self.choosing() => {
                 if let Some(position) = self.chosen.iter().position(|&chosen| chosen == card) {
                     self.chosen.remove(position);
                 } else if self.chosen.len() < PASS_SIZE {
                     self.chosen.push(card);
                 }
             }
-            Phase::Playing if self.game.current() == 0 => {
-                self.refusal = on_ok(self.game.play(card), Cue::Card).err();
-                self.hinting &= self.refusal.is_some();
-            }
-            Phase::Playing | Phase::HandOver | Phase::GameOver => {}
+            Phase::Playing if self.game.current() == 0 => self.play(card),
+            Phase::Passing | Phase::Playing | Phase::HandOver | Phase::GameOver => {}
         }
     }
 
@@ -159,11 +252,26 @@ impl HeartsGame {
                 };
                 format!("Your {card}{chosen}{hinted}")
             });
-        layout.label_trick(ui, self.game.trick(), seat_name);
+        layout.label_trick(ui, self.game.trick(), |seat| self.name(seat));
     }
 
+    /// Let the computers pass and play for their seats. A guest runs nothing: the host's
+    /// computer plays them.
     fn run_computers(&mut self, ui: &Ui) {
-        if self.game.phase() != Phase::Playing || self.game.current() == 0 {
+        if self.is_guest() {
+            return;
+        }
+        if self.game.phase() == Phase::Passing {
+            for seat in 1..=GUEST_SEATS.len() {
+                if !self.is_person(seat)
+                    && let Some(pass) = self.game.suggested_pass(seat)
+                {
+                    // The suggestion comes from the seat's own hand, so it is accepted.
+                    let _ = self.game.pass_from(seat, pass);
+                }
+            }
+        }
+        if self.game.phase() != Phase::Playing || self.is_person(self.game.current()) {
             self.pacer.hold(ui);
             return;
         }
@@ -184,7 +292,7 @@ impl HeartsGame {
             let seat = index + 1;
             let title = format!(
                 "{}    Score: {} (+{})",
-                seat_name(seat),
+                self.name(seat),
                 scores[seat],
                 taken[seat]
             );
@@ -203,7 +311,7 @@ impl HeartsGame {
                 0 => Cow::Borrowed(""),
                 points => Cow::Owned(format!(" ({points} points)")),
             };
-            format!("{} took the trick{points}", seat_name(trick.winner))
+            format!("{} took the trick{points}", self.name(trick.winner))
         });
         let last = self
             .game
@@ -246,14 +354,23 @@ impl Game for HeartsGame {
     }
 
     fn new_game(&mut self) {
+        // A host deals everyone a new game; a guest leaves the table for a game of its own.
+        let net = self.net.take().filter(|net| !net.is_guest());
         *self = Self::new(random_seed());
+        self.net = net;
     }
 
     fn status(&self) -> Cow<'_, str> {
         if let Some(refusal) = self.refusal {
             return Cow::Owned(format!("Not allowed: {refusal}"));
         }
+        if self.net.as_ref().is_some_and(NetTable::awaiting_view) {
+            return Cow::Borrowed("Waiting for the host to deal");
+        }
         match self.game.phase() {
+            Phase::Passing if self.game.has_passed(0) => {
+                Cow::Borrowed("Waiting for the other players to pass")
+            }
             Phase::Passing => Cow::Owned(format!(
                 "Choose {PASS_SIZE} cards to pass {} ({} chosen)",
                 self.game.pass_direction().name(),
@@ -263,21 +380,25 @@ impl Game for HeartsGame {
                 Cow::Borrowed("Your turn: click a raised card")
             }
             Phase::Playing => {
-                Cow::Owned(format!("{} is playing...", seat_name(self.game.current())))
+                Cow::Owned(format!("{} is playing...", self.name(self.game.current())))
             }
-            Phase::HandOver => match self.game.moon() {
-                Some(shooter) => Cow::Owned(format!(
-                    "{} shot the moon! Press Next hand",
-                    seat_name(shooter)
-                )),
-                None => Cow::Borrowed("Hand over: press Next hand"),
-            },
+            Phase::HandOver => {
+                let next = if self.is_guest() {
+                    "the host deals next"
+                } else {
+                    "press Next hand"
+                };
+                Cow::Owned(match self.game.moon() {
+                    Some(shooter) => format!("{} shot the moon! Then {next}", self.name(shooter)),
+                    None => format!("Hand over: {next}"),
+                })
+            }
             Phase::GameOver => {
                 let leaders = self.game.leaders();
                 let score = leaders.first().map_or(0, |&seat| self.game.scores()[seat]);
                 Cow::Owned(match leaders.as_slice() {
                     [0] => format!("You win with {score} points!"),
-                    [winner] => format!("{} wins with {score} points", seat_name(*winner)),
+                    [winner] => format!("{} wins with {score} points", self.name(*winner)),
                     _ => format!("A shared win at {score} points"),
                 })
             }
@@ -285,6 +406,13 @@ impl Game for HeartsGame {
     }
 
     fn ui(&mut self, ui: &mut Ui) {
+        if let Some(net) = &mut self.net
+            && net.update(&mut self.game).contains(&TableEvent::Ended)
+        {
+            // The host is gone and this view cannot go on: deal a game against computers.
+            self.game = Hearts::new(random_seed());
+            self.chosen.clear();
+        }
         self.controls(ui);
         let area = ui.available_rect_before_wrap();
         let layout = TrickLayout::new(area);
@@ -297,6 +425,9 @@ impl Game for HeartsGame {
         self.paint(ui, &layout);
         self.label_table(ui, &layout, &targets);
         self.layout = Some(layout);
+        if let Some(net) = &mut self.net {
+            net.publish(&self.game);
+        }
     }
 }
 
@@ -333,7 +464,7 @@ mod tests {
 
         harness.get_by_label("Hint").click();
         harness.step();
-        let suggested = harness.state().game.suggested_pass().expect("passing");
+        let suggested = harness.state().game.suggested_pass(0).expect("passing");
         assert_eq!(harness.state().hint(), suggested.map(Some));
         let table = layout(&harness);
         let cards = hand_cards(table.hand, table.card, 13);
@@ -413,5 +544,55 @@ mod tests {
         );
 
         assert!(harness.state().status().starts_with("Not allowed"));
+    }
+
+    #[test]
+    fn a_guest_passes_through_the_host_and_both_reach_play() {
+        let (host_table, tables, host_game) =
+            crate::lan_table::testing::seated_table(NET_KEY, 4, GUEST_SEATS, 1, || Hearts::new(8));
+        let mut host = HeartsGame::new(0);
+        host.game = host_game;
+        host.net = Some(host_table);
+        let mut guest = HeartsGame::new(0);
+        let (guest_table, view) = tables.into_iter().next().expect("one guest");
+        guest.game = view;
+        guest.net = Some(guest_table);
+        let mut host = harness(host);
+        let mut guest = harness(guest);
+        let run = |host: &mut Harness<'_, HeartsGame>,
+                   guest: &mut Harness<'_, HeartsGame>,
+                   done: &dyn Fn(&HeartsGame, &HeartsGame) -> bool| {
+            let start = std::time::Instant::now();
+            while !done(host.state(), guest.state()) {
+                assert!(
+                    start.elapsed() < std::time::Duration::from_secs(5),
+                    "timed out"
+                );
+                host.step();
+                guest.step();
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        };
+        run(&mut host, &mut guest, &|_, guest| {
+            !guest.net.as_ref().is_some_and(NetTable::awaiting_view)
+        });
+        assert_eq!(guest.state().game.hand(0), host.state().game.hand(2));
+        assert_eq!(guest.state().name(2), "Player 2");
+
+        let pass = guest.state().game.suggested_pass(0).expect("passing");
+        guest.state_mut().pass(pass);
+        run(&mut host, &mut guest, &|_, guest| guest.game.has_passed(0));
+        assert_eq!(
+            guest.state().status(),
+            "Waiting for the other players to pass"
+        );
+        let pass = host.state().game.suggested_pass(0).expect("passing");
+        host.state_mut().pass(pass);
+        run(&mut host, &mut guest, &|_, guest| {
+            guest.game.phase() == Phase::Playing
+        });
+
+        assert_eq!(host.state().game.phase(), Phase::Playing);
+        assert_eq!(guest.state().game.hand(0), host.state().game.hand(2));
     }
 }

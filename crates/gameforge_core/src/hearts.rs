@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cards::{Card, Deck, Rank, Suit};
+use crate::table::{Seated, hidden, turned, turned_seat};
 use crate::tricks::{PLAYERS, sort_by_suits, winner};
 
 /// Cards passed before each hand, except on hold hands.
@@ -100,12 +101,27 @@ pub enum PlayError {
     /// The card breaks a rule; see [`Hearts::is_legal`].
     #[error("{0}")]
     Illegal(&'static str),
+    /// Another player is to play.
+    #[error("it is not your turn")]
+    NotYourTurn,
+}
+
+/// A choice one player makes, sent from their computer to the host's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Action {
+    /// Pass these three cards.
+    Pass([Card; PASS_SIZE]),
+    /// Play this card to the trick.
+    Play(Card),
 }
 
 /// A game of Hearts: hands are played until someone reaches 100 points.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Hearts {
     hands: [Vec<Card>; PLAYERS],
+    /// The cards each seat has chosen to pass this hand, until all four have chosen.
+    #[serde(default)]
+    passes: [Option<[Card; PASS_SIZE]>; PLAYERS],
     /// Cards in the trick so far, with the seats that played them.
     trick: Vec<(usize, Card)>,
     current: usize,
@@ -143,6 +159,7 @@ impl Hearts {
     pub fn new(seed: u64) -> Self {
         let mut game = Self {
             hands: Default::default(),
+            passes: [None; PLAYERS],
             trick: Vec::with_capacity(PLAYERS),
             current: 0,
             broken: false,
@@ -167,6 +184,7 @@ impl Hearts {
             *hand = deck.deal(Deck::STANDARD_SIZE / PLAYERS);
             sort_hand(hand);
         }
+        self.passes = [None; PLAYERS];
         self.trick.clear();
         self.broken = false;
         self.tricks_played = 0;
@@ -286,25 +304,48 @@ impl Hearts {
     ///
     /// # Errors
     ///
-    /// Returns [`PlayError::WrongPhase`] outside the passing phase, [`PlayError::BadPass`] if
-    /// the cards repeat, or [`PlayError::NotHeld`] if you do not hold one of them.
+    /// As [`Self::pass_from`] for seat 0.
     pub fn pass(&mut self, cards: [Card; PASS_SIZE]) -> Result<(), PlayError> {
+        self.pass_from(0, cards)?;
+        for seat in 1..PLAYERS {
+            if let Some(pass) = self.suggested_pass(seat) {
+                self.pass_from(seat, pass)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Choose the three cards `seat` passes. Once all four seats have chosen, the cards
+    /// change hands and play starts.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PlayError::WrongPhase`] outside the passing phase or once `seat` has
+    /// passed, [`PlayError::BadPass`] if the cards repeat, or [`PlayError::NotHeld`] if the
+    /// seat does not hold one of them.
+    pub fn pass_from(&mut self, seat: usize, cards: [Card; PASS_SIZE]) -> Result<(), PlayError> {
         let Some(offset) = self.pass_direction().offset() else {
             return Err(PlayError::WrongPhase);
         };
-        if self.phase != Phase::Passing {
+        if self.phase != Phase::Passing || self.has_passed(seat) {
             return Err(PlayError::WrongPhase);
         }
         if cards[0] == cards[1] || cards[0] == cards[2] || cards[1] == cards[2] {
             return Err(PlayError::BadPass);
         }
-        if !cards.iter().all(|card| self.hands[0].contains(card)) {
+        if !cards.iter().all(|card| self.hands[seat].contains(card)) {
             return Err(PlayError::NotHeld);
         }
-        let mut passes = [cards; PLAYERS];
-        for (seat, pass) in passes.iter_mut().enumerate().skip(1) {
-            *pass = computer_pass(&self.hands[seat]);
-        }
+        self.passes[seat] = Some(cards);
+        // `<[_; N]>::try_from` keeps the four passes only if none is missing.
+        let Ok(passes) = <[[Card; PASS_SIZE]; PLAYERS]>::try_from(
+            self.passes
+                .iter()
+                .map_while(|pass| *pass)
+                .collect::<Vec<_>>(),
+        ) else {
+            return Ok(());
+        };
         for (seat, pass) in passes.iter().enumerate() {
             self.hands[seat].retain(|card| !pass.contains(card));
         }
@@ -315,18 +356,26 @@ impl Hearts {
         for hand in &mut self.hands {
             sort_hand(hand);
         }
+        self.passes = [None; PLAYERS];
         self.start_play();
         Ok(())
     }
 
-    /// The three cards the computer would pass from your hand.
+    /// Whether `seat` has chosen its cards to pass this hand.
+    #[must_use]
+    pub const fn has_passed(&self, seat: usize) -> bool {
+        self.passes[seat].is_some()
+    }
+
+    /// The three cards the computer would pass from `seat`'s hand.
     ///
     /// # Returns
     ///
-    /// `None` outside the passing phase.
+    /// `None` outside the passing phase or once the seat has passed.
     #[must_use]
-    pub fn suggested_pass(&self) -> Option<[Card; PASS_SIZE]> {
-        (self.phase == Phase::Passing).then(|| computer_pass(&self.hands[0]))
+    pub fn suggested_pass(&self, seat: usize) -> Option<[Card; PASS_SIZE]> {
+        (self.phase == Phase::Passing && !self.has_passed(seat))
+            .then(|| computer_pass(&self.hands[seat]))
     }
 
     /// Whether the current player may play `card` now, and if not, why.
@@ -396,6 +445,19 @@ impl Hearts {
         }
         self.finish_trick();
         Ok(())
+    }
+
+    /// Play `card` for `seat`, which must be the seat to play.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PlayError::NotYourTurn`] for any other seat, or the reason from
+    /// [`Self::check`].
+    pub fn play_for(&mut self, seat: usize, card: Card) -> Result<(), PlayError> {
+        if self.phase == Phase::Playing && self.current != seat {
+            return Err(PlayError::NotYourTurn);
+        }
+        self.play(card)
     }
 
     fn finish_trick(&mut self) {
@@ -511,6 +573,60 @@ impl Hearts {
     }
 }
 
+impl Seated for Hearts {
+    type Action = Action;
+    type Refusal = PlayError;
+
+    fn view(&self, seat: usize) -> Self {
+        let turn = |other: usize| turned_seat(other, seat, PLAYERS);
+        let turn_play = |&(other, card): &(usize, Card)| (turn(other), card);
+        let hands = turned(&self.hands, seat);
+        let passes = turned(&self.passes, seat);
+        Self {
+            hands: std::array::from_fn(|other| {
+                if other == 0 {
+                    hands[0].clone()
+                } else {
+                    hidden(&hands[other])
+                }
+            }),
+            // Others' passes stay secret; only whether they have chosen shows.
+            passes: std::array::from_fn(|other| {
+                passes[other].map(|pass| {
+                    if other == 0 {
+                        pass
+                    } else {
+                        [crate::table::HIDDEN; PASS_SIZE]
+                    }
+                })
+            }),
+            trick: self.trick.iter().map(turn_play).collect(),
+            current: turn(self.current),
+            broken: self.broken,
+            tricks_played: self.tricks_played,
+            hand_points: turned(&self.hand_points, seat),
+            scores: turned(&self.scores, seat),
+            hand_number: self.hand_number,
+            phase: self.phase,
+            last_trick: self.last_trick.map(|trick| Trick {
+                cards: trick.cards.map(|play| turn_play(&play)),
+                winner: turn(trick.winner),
+                points: trick.points,
+            }),
+            played: self.played.clone(),
+            moon: self.moon.map(turn),
+            rng: crate::fresh_rng(),
+        }
+    }
+
+    fn act(&mut self, seat: usize, action: Action) -> Result<(), PlayError> {
+        match action {
+            Action::Pass(cards) => self.pass_from(seat, cards),
+            Action::Play(card) => self.play_for(seat, card),
+        }
+    }
+}
+
 /// Penalty points of a card: 1 per heart, 13 for the queen of spades.
 #[must_use]
 pub fn points(card: Card) -> u32 {
@@ -571,6 +687,89 @@ mod tests {
         game.current = current;
         game.tricks_played = 1;
         game
+    }
+
+    #[test]
+    fn passes_wait_for_every_seat_then_change_hands() -> Result<(), PlayError> {
+        let mut game = Hearts::new(4);
+        let given = game.suggested_pass(2).expect("passing");
+
+        game.pass_from(2, given)?;
+        assert!(game.has_passed(2));
+        assert_eq!(game.pass_from(2, given), Err(PlayError::WrongPhase));
+        for seat in [0, 1, 3] {
+            assert_eq!(game.phase(), Phase::Passing);
+            let pass = game.suggested_pass(seat).expect("passing");
+            game.pass_from(seat, pass)?;
+        }
+
+        assert_eq!(game.phase(), Phase::Playing);
+        // The first hand passes left: seat 2's cards go to seat 3.
+        assert!(given.iter().all(|card| game.hand(3).contains(card)));
+        assert!(given.iter().all(|card| !game.hand(2).contains(card)));
+        Ok(())
+    }
+
+    #[test]
+    fn only_the_seat_to_play_may_play() {
+        let hands = [
+            vec![card(Rank::Two, Suit::Clubs)],
+            vec![card(Rank::Three, Suit::Clubs)],
+            vec![card(Rank::Four, Suit::Clubs)],
+            vec![card(Rank::Five, Suit::Clubs)],
+        ];
+        let mut game = with_hands(hands, 1);
+
+        assert_eq!(
+            game.act(2, Action::Play(card(Rank::Four, Suit::Clubs))),
+            Err(PlayError::NotYourTurn)
+        );
+        assert_eq!(
+            game.act(1, Action::Play(card(Rank::Three, Suit::Clubs))),
+            Ok(())
+        );
+        assert_eq!(game.current(), 2);
+    }
+
+    #[test]
+    fn a_view_hides_the_other_hands_and_turns_the_table() -> Result<(), PlayError> {
+        let mut game = Hearts::new(9);
+        let own = game.hand(2).to_vec();
+        let pass = game.suggested_pass(1).expect("passing");
+        game.pass_from(1, pass)?;
+
+        let view = game.view(2);
+
+        assert_eq!(view.hand(0), own);
+        for seat in 1..PLAYERS {
+            assert_eq!(
+                view.hand(seat),
+                hidden(game.hand(turned_seat(seat, 0, PLAYERS)))
+            );
+        }
+        // Seat 1 sits to seat 2's right, which is seat 3 in seat 2's view.
+        assert!(view.has_passed(3));
+        assert_eq!(view.passes[3], Some([crate::table::HIDDEN; PASS_SIZE]));
+        assert!(!view.has_passed(0));
+        Ok(())
+    }
+
+    #[test]
+    fn a_view_turns_the_trick_and_the_turn() {
+        let hands = [
+            vec![card(Rank::Two, Suit::Clubs)],
+            vec![card(Rank::Three, Suit::Clubs)],
+            vec![card(Rank::Four, Suit::Clubs)],
+            vec![card(Rank::Five, Suit::Clubs)],
+        ];
+        let mut game = with_hands(hands, 3);
+        game.play(card(Rank::Five, Suit::Clubs)).expect("legal");
+
+        let view = game.view(3);
+
+        assert_eq!(view.trick(), [(0, card(Rank::Five, Suit::Clubs))]);
+        assert_eq!(view.current(), 1);
+        assert_eq!(view.hand(0), Vec::<Card>::new());
     }
 
     #[test]
@@ -755,11 +954,11 @@ mod tests {
     fn suggested_pass_is_a_legal_pass_only_while_passing() {
         let mut game = Hearts::new(5);
 
-        let pass = game.suggested_pass().expect("the first hand passes left");
+        let pass = game.suggested_pass(0).expect("the first hand passes left");
         game.pass(pass)
             .expect("the suggestion is three cards you hold");
 
-        assert_eq!(game.suggested_pass(), None);
+        assert_eq!(game.suggested_pass(0), None);
     }
 
     #[test]
