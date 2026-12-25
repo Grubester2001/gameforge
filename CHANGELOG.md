@@ -70,6 +70,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   squares, sliding tiles, Word Guess and Code Breaker rows, the Hangman word, Blackjack
   hands, the Hearts trick, the poker board and every seat panel are labelled as well.
   Cards are written out in full, such as "Queen of hearts", in labels and commentary.
+- A Recent chart on the stats screen shows each game's last 30 results, oldest first:
+  wins rise in blue above a line, losses drop in red below it and draws are gray marks on
+  it, so the direction alone tells them apart. Hovering a bar names its result and screen
+  readers hear the run in words. Results from before this version are not in the chart.
 - Copy SGF in Go puts the game on the clipboard in SGF, the format Go programs share
   (board size, komi, area scoring, the players, the result and every move), as Copy PGN
   already does for Chess.

@@ -56,6 +56,8 @@ roadmap" Claude document.
 - Stats keeps every game's wins, losses, draws, win rate and win streaks between sessions,
   with a reset for one game or all of them. Hand-by-hand games such as Blackjack and
   Crazy Eights count each hand; games between two people at one screen are not counted.
+  A Recent chart beside each game shows its last 30 results, oldest first: wins rise in
+  blue, losses drop in red and draws are gray marks on the line.
 
 ## Requirements
 

@@ -1,4 +1,5 @@
-//! Reusable widgets: the clickable tiles on the home and category screens.
+//! Reusable widgets: the clickable tiles on the home and category screens, and the chart
+//! of recent results on the stats screen.
 
 use eframe::egui::{
     self, Color32, CornerRadius, FontId, Painter, Rect, Response, Sense, Stroke, StrokeKind, Ui,
@@ -6,11 +7,30 @@ use eframe::egui::{
 };
 use gameforge_core::Category;
 
+use crate::stats::{Outcome, RECENT};
+
 /// Size of a category tile on the home screen, in points.
 pub const CATEGORY_TILE_SIZE: Vec2 = vec2(230.0, 170.0);
 
 /// Size of a game tile on a category screen, in points.
 pub const GAME_TILE_SIZE: Vec2 = vec2(250.0, 120.0);
+
+/// Width of one result's bar in the results chart, in points.
+const RESULT_BAR: f32 = 4.0;
+/// Space between two results' bars.
+const RESULT_GAP: f32 = 2.0;
+/// Height of the results chart; wins rise above the middle line, losses drop below.
+const RESULT_HEIGHT: f32 = 24.0;
+/// Win and loss colors for light and dark themes: the blue and red of a diverging pair,
+/// checked to stay apart under color blindness and to stand out on every theme's panels.
+const WIN_COLORS: [Color32; 2] = [
+    Color32::from_rgb(0x25, 0x7d, 0xe0),
+    Color32::from_rgb(0x33, 0x8c, 0xed),
+];
+const LOSS_COLORS: [Color32; 2] = [
+    Color32::from_rgb(0xec, 0x46, 0x47),
+    Color32::from_rgb(0xeb, 0x62, 0x63),
+];
 
 const TILE_CORNER: f32 = 10.0;
 const TILE_PADDING: f32 = 14.0;
@@ -160,5 +180,86 @@ fn paint_category_icon(
                 ink,
             );
         }
+    }
+}
+
+/// Chart a game's latest results, oldest at the left: a blue bar rising above the middle
+/// line for a win, a red bar dropping below it for a loss, and a short gray mark on the
+/// line for a draw, so the direction tells the result apart without color. Hovering a
+/// bar names its result; screen readers hear the whole run in words.
+///
+/// # Arguments
+///
+/// * `ui` - Where to draw the chart.
+/// * `results` - Up to [`RECENT`] results, oldest first, such as `Record::recent()`.
+///
+/// # Returns
+///
+/// The chart's response.
+pub fn results_chart(ui: &mut Ui, results: impl Iterator<Item = Outcome> + Clone) -> Response {
+    let step = RESULT_BAR + RESULT_GAP;
+    #[allow(clippy::cast_precision_loss)] // RECENT is 30
+    let size = vec2(step * RECENT as f32, RESULT_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    let count = results.clone().count();
+    let words = results.clone();
+    response.widget_info(|| {
+        let names: Vec<&str> = words.clone().map(outcome_name).collect();
+        let text = format!("Last {count} results, oldest first: {}", names.join(", "));
+        WidgetInfo::labeled(egui::Role::Image, true, text)
+    });
+    let painter = ui.painter();
+    let mode = usize::from(ui.visuals().dark_mode);
+    let middle = rect.center().y;
+    let quiet = ui.visuals().weak_text_color();
+    painter.hline(
+        rect.x_range(),
+        middle,
+        Stroke::new(1.0, quiet.gamma_multiply(0.5)),
+    );
+    // Bars end 1 point short of the middle line, so it stays visible between them.
+    let reach = RESULT_HEIGHT / 2.0 - 1.0;
+    let rounded = CornerRadius::same(2);
+    for (index, outcome) in results.enumerate() {
+        #[allow(clippy::cast_precision_loss)] // at most 30 results
+        let left = rect.left() + index as f32 * step;
+        let column = |top: f32, bottom: f32| {
+            Rect::from_min_max(pos2(left, top), pos2(left + RESULT_BAR, bottom))
+        };
+        match outcome {
+            Outcome::Won => {
+                let bar = column(middle - reach, middle - 1.0);
+                painter.rect_filled(bar, rounded, WIN_COLORS[mode]);
+            }
+            Outcome::Lost => {
+                let bar = column(middle + 1.0, middle + reach);
+                painter.rect_filled(bar, rounded, LOSS_COLORS[mode]);
+            }
+            Outcome::Drawn => {
+                painter.rect_filled(column(middle - 1.5, middle + 1.5), 1.0, quiet);
+            }
+        }
+    }
+    let hovered = response.hover_pos().and_then(|pos| {
+        // The pointer is right of the chart's left edge, so the cast floors it.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let index = ((pos.x - rect.left()) / step) as usize;
+        (index < count).then_some(index)
+    });
+    match hovered {
+        Some(index) => {
+            let name = outcome_name(words.clone().nth(index).unwrap_or(Outcome::Drawn));
+            response.on_hover_text(format!("Game {} of the last {count}: {name}", index + 1))
+        }
+        None => response,
+    }
+}
+
+/// A result in a word, for tooltips and screen readers.
+const fn outcome_name(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::Won => "won",
+        Outcome::Lost => "lost",
+        Outcome::Drawn => "drawn",
     }
 }

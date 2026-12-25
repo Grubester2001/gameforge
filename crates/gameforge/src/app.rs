@@ -12,7 +12,7 @@ use crate::settings::{AppTheme, MAX_ZOOM, MIN_ZOOM, Settings, clamp_zoom};
 use crate::sound::{self, Cue, Speaker};
 use crate::stats::{Outcome, Stats};
 use crate::tutorial::{self, Tutorials};
-use crate::widgets::{CATEGORY_TILE_SIZE, GAME_TILE_SIZE, tile};
+use crate::widgets::{CATEGORY_TILE_SIZE, GAME_TILE_SIZE, results_chart, tile};
 
 /// Root state of the GameForge window.
 #[derive(Debug)]
@@ -703,15 +703,20 @@ fn stats_screen(ui: &mut Ui, stats: &mut Stats, confirm_reset: &mut bool) -> Opt
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
             egui::Grid::new("stats_grid")
-                .num_columns(9)
+                .num_columns(10)
                 .striped(true)
                 .spacing([20.0, 8.0])
                 .show(ui, |ui| {
                     for heading in [
-                        "Game", "Played", "Won", "Lost", "Drawn", "Win rate", "Streak", "Best", "",
+                        "Game", "Played", "Won", "Lost", "Drawn", "Win rate", "Streak", "Best",
                     ] {
                         ui.strong(heading);
                     }
+                    ui.strong("Recent").on_hover_text(
+                        "The last 30 results, oldest first: wins rise in blue, losses drop in \
+                         red, draws are gray marks on the line",
+                    );
+                    ui.label("");
                     ui.end_row();
                     for info in &CATALOG {
                         let record = stats.get(info.id());
@@ -726,6 +731,7 @@ fn stats_screen(ui: &mut Ui, stats: &mut Stats, confirm_reset: &mut bool) -> Opt
                         ui.label(format!("{:.0}%", rate * 100.0));
                         ui.label(record.streak().to_string());
                         ui.label(record.best_streak().to_string());
+                        results_chart(ui, record.recent());
                         if ui.small_button(format!("Reset {}", info.name())).clicked() {
                             stats.reset(info.id());
                         }
@@ -983,6 +989,19 @@ mod tests {
         assert!(harness.state().stats.is_empty());
         harness
             .get_by_label("No games finished yet. Results appear here as you win, lose or draw.");
+    }
+
+    #[test]
+    fn stats_screen_charts_recent_results_in_words_for_screen_readers() {
+        let mut harness = harness();
+        for outcome in [Outcome::Won, Outcome::Lost, Outcome::Drawn] {
+            harness.state_mut().stats.record(GameId::Reversi, outcome);
+        }
+        harness.run();
+
+        click(&mut harness, "Stats");
+
+        harness.get_by_label("Last 3 results, oldest first: won, lost, drawn");
     }
 
     #[test]

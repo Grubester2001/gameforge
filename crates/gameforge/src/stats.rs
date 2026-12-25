@@ -41,6 +41,47 @@ impl Outcome {
     }
 }
 
+/// How many of the latest results a record keeps for its trend chart, as a byte.
+const RECENT_COUNT: u8 = 30;
+/// How many of the latest results a record keeps for its trend chart.
+pub const RECENT: usize = RECENT_COUNT as usize;
+
+/// The latest [`RECENT`] results, packed into bits so a record stays small and `Copy`
+/// (copied like a number, with no heap memory). Bit 0 is the newest result.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+struct Recent {
+    /// Bit set: that result was a win.
+    won: u32,
+    /// Bit set: that result was a draw. A result in neither mask was a loss.
+    drawn: u32,
+    /// Results kept, up to [`RECENT`].
+    len: u8,
+}
+
+impl Recent {
+    /// Keep `outcome` as the newest result, forgetting the oldest past [`RECENT`].
+    fn push(&mut self, outcome: Outcome) {
+        let keep = (1_u32 << RECENT) - 1;
+        self.won = (self.won << 1 | u32::from(outcome == Outcome::Won)) & keep;
+        self.drawn = (self.drawn << 1 | u32::from(outcome == Outcome::Drawn)) & keep;
+        self.len = (self.len + 1).min(RECENT_COUNT);
+    }
+
+    /// The kept results, oldest first.
+    fn iter(self) -> impl Iterator<Item = Outcome> + Clone {
+        (0..self.len).rev().map(move |age| {
+            if self.won >> age & 1 == 1 {
+                Outcome::Won
+            } else if self.drawn >> age & 1 == 1 {
+                Outcome::Drawn
+            } else {
+                Outcome::Lost
+            }
+        })
+    }
+}
+
 /// One game's record.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -51,11 +92,14 @@ pub struct Record {
     /// Wins in a row, up to the latest result.
     streak: u32,
     best_streak: u32,
+    /// The latest results, for the trend chart. Records saved before it start empty.
+    recent: Recent,
 }
 
 impl Record {
     /// Count one more result.
     pub fn add(&mut self, outcome: Outcome) {
+        self.recent.push(outcome);
         match outcome {
             Outcome::Won => {
                 self.won += 1;
@@ -107,6 +151,11 @@ impl Record {
     #[must_use]
     pub const fn best_streak(&self) -> u32 {
         self.best_streak
+    }
+
+    /// The latest results (up to [`RECENT`]), oldest first.
+    pub fn recent(&self) -> impl Iterator<Item = Outcome> + Clone {
+        self.recent.iter()
     }
 
     /// Share of finished games won, from 0 to 1, or `None` before any are finished.
@@ -202,6 +251,27 @@ mod tests {
         assert_eq!((record.streak(), record.best_streak()), (0, 2));
         assert_eq!(record.win_rate(), Some(0.6));
         assert_eq!(Record::default().win_rate(), None);
+    }
+
+    #[test]
+    fn recent_results_keep_the_latest_thirty_oldest_first() {
+        let mut record = Record::default();
+        record.add(Outcome::Drawn);
+        for _ in 0..RECENT {
+            record.add(Outcome::Lost);
+        }
+        record.add(Outcome::Won);
+
+        let recent: Vec<Outcome> = record.recent().collect();
+
+        assert_eq!(recent.len(), RECENT);
+        assert_eq!(
+            recent.first(),
+            Some(&Outcome::Lost),
+            "the draw fell off the end"
+        );
+        assert_eq!(recent.last(), Some(&Outcome::Won));
+        assert_eq!(Record::default().recent().count(), 0);
     }
 
     #[test]
