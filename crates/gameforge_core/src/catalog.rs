@@ -3,6 +3,8 @@
 //! [`CATALOG`] is the single list the launcher reads to build its screens, so adding a game
 //! means adding one [`GameId`] variant and one entry here.
 
+use std::sync::LazyLock;
+
 use crate::help::{self, HelpContent};
 
 /// A group of related games, shown as a tile on the home screen.
@@ -208,6 +210,91 @@ impl GameInfo {
     pub const fn help(&self) -> &'static HelpContent {
         self.help
     }
+}
+
+/// Lower-case `text` without apostrophes, so "hold em" finds "Texas Hold 'em".
+fn searchable(text: &str) -> String {
+    text.chars()
+        .filter(|&c| c != '\'')
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// Each game's searchable name, and its name, summary and category together, worked out
+/// the first time a search runs. `LazyLock` is like a module-level value computed on first
+/// use and kept for the rest of the run.
+static SEARCH_TEXT: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
+    CATALOG
+        .iter()
+        .map(|game| {
+            let name = searchable(game.name);
+            let everywhere = format!(
+                "{name} {} {}",
+                searchable(game.summary),
+                searchable(game.category.name())
+            );
+            (name, everywhere)
+        })
+        .collect()
+});
+
+/// The games that match a search, best first.
+///
+/// Every word of `query` must appear in a game's name, summary or category, ignoring case
+/// and apostrophes. Names that start with the query come first, then names whose words
+/// start with the query's words, then names holding them anywhere, then the rest; ties
+/// keep catalog order.
+///
+/// # Arguments
+///
+/// * `query` - What the player typed; blank finds nothing.
+///
+/// # Returns
+///
+/// The matching games, best first.
+///
+/// # Examples
+///
+/// ```
+/// use gameforge_core::{GameId, search};
+///
+/// let found: Vec<GameId> = search("chess").iter().map(|game| game.id()).collect();
+/// assert_eq!(found[0], GameId::Chess);
+/// assert!(found.contains(&GameId::ChessPuzzles));
+/// assert!(search("   ").is_empty());
+/// ```
+#[must_use]
+pub fn search(query: &str) -> Vec<&'static GameInfo> {
+    let query = searchable(query.trim());
+    let words: Vec<&str> = query.split_whitespace().collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let mut ranked: Vec<(u8, &'static GameInfo)> = CATALOG
+        .iter()
+        .zip(SEARCH_TEXT.iter())
+        .filter_map(|(game, (name, everywhere))| {
+            if !words.iter().all(|word| everywhere.contains(word)) {
+                return None;
+            }
+            let rank = if name.starts_with(&query) {
+                0
+            } else if words.iter().all(|word| {
+                name.split(|c: char| !c.is_alphanumeric())
+                    .any(|part| part.starts_with(word))
+            }) {
+                1
+            } else if words.iter().all(|word| name.contains(word)) {
+                2
+            } else {
+                3
+            };
+            Some((rank, game))
+        })
+        .collect();
+    // A stable sort keeps catalog order among games of the same rank.
+    ranked.sort_by_key(|&(rank, _)| rank);
+    ranked.into_iter().map(|(_, game)| game).collect()
 }
 
 /// Shorthand for building catalog entries.
@@ -732,6 +819,26 @@ mod tests {
 
         assert_eq!(counts, [16, 18, 9, 7, 5, 3]);
         assert_eq!(counts.iter().sum::<usize>(), CATALOG.len());
+    }
+
+    #[test]
+    fn search_ranks_names_first_and_needs_every_word() {
+        let ids = |query: &str| -> Vec<GameId> { search(query).iter().map(|g| g.id()).collect() };
+
+        assert_eq!(ids("hold em"), [GameId::TexasHoldem]);
+        assert_eq!(ids("SUDOKU")[0], GameId::Sudoku);
+        assert_eq!(
+            ids("sudoku"),
+            [GameId::Sudoku, GameId::MathSudoku, GameId::KillerSudoku],
+            "Sudoku starts with the query; the others have it as a whole word"
+        );
+        assert!(
+            ids("arcade").contains(&GameId::Snake),
+            "categories match too"
+        );
+        assert!(ids("snake").starts_with(&[GameId::Snake]));
+        assert_eq!(ids("chess zebra"), []);
+        assert_eq!(ids(""), []);
     }
 
     #[test]

@@ -19,6 +19,11 @@ document.
 ## Using the launcher
 
 - Click a category, then a game. Tab moves between tiles, and Enter or Space opens one.
+- Search from the box at the top of Home (Ctrl+F jumps to it): matching games replace the
+  category tiles as you type, by name, kind of game or category, and Enter opens the best
+  match. Escape or Clear empties it.
+- Favorites: press Favorite at the top of a game, or right-click a game's tile, to keep it
+  in the Favorites tile on Home. A game opened from Favorites or a search goes back there.
 - The first time a game opens, a short welcome shows its goal and an Open Help button.
   Settings can show these again.
 - Escape goes back one screen, and closes the Help window first when it is open.

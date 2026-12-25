@@ -8,6 +8,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A search box on Home (Ctrl+F jumps to it) that lists matching games as you type, by
+  name, kind of game or category, best matches first; Enter opens the top one.
+- Favorites: a Favorite toggle at the top of every game and on each game tile's
+  right-click menu, a Favorites tile on Home, and Back from a game opened there (or from a
+  search) returns to it. Favorites are saved between sessions.
 - Kanji on the Shogi pieces, chosen in Settings: the kanji of a traditional set with a
   small English name below (the new default), the kanji alone, or the English letters as
   before. The sixteen kanji come from a 7 KB subset of Noto Serif JP (SIL Open Font

@@ -193,6 +193,13 @@ fn puzzles(criterion: &mut Criterion) {
     }
 }
 
+/// A search of the catalog, run on every key typed in the search box.
+fn catalog_search(criterion: &mut Criterion) {
+    criterion.bench_function("search the catalog for \"hold em\"", |bencher| {
+        bencher.iter(|| gameforge_core::search(black_box("hold em")).len());
+    });
+}
+
 /// One frame's work in each arcade game: far below a 60 Hz frame's 16 ms.
 fn arcade(criterion: &mut Criterion) {
     criterion.bench_function("snake: start and step to the wall", |bencher| {
@@ -377,7 +384,14 @@ fn hard_moves(criterion: &mut Criterion) {
     });
 }
 
-criterion_group!(card_benches, benchmarks, trick_games, puzzles, arcade);
+criterion_group!(
+    card_benches,
+    benchmarks,
+    trick_games,
+    puzzles,
+    arcade,
+    catalog_search
+);
 criterion_group! {
     name = ai_benches;
     // Searches on Hard take up to 1.5 s, so ten samples each keep the run short.

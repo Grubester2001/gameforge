@@ -80,7 +80,7 @@ pub mod word_search;
 
 // `pub use` re-exports these so callers write `gameforge_core::GameId`
 // instead of `gameforge_core::catalog::GameId`.
-pub use catalog::{CATALOG, Category, GameId, GameInfo};
+pub use catalog::{CATALOG, Category, GameId, GameInfo, search};
 pub use help::{HelpContent, HelpSection};
 
 /// Display name of the application, used for the window title and headings.

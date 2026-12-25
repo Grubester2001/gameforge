@@ -1,10 +1,13 @@
 //! The application: which screen is showing, how screens link together, and settings.
 
+use std::borrow::Cow;
+
 use eframe::egui::{self, Align, Key, Layout, Modifiers, Ui};
-use gameforge_core::{APP_NAME, CATALOG, Category, GameId, GameInfo};
+use gameforge_core::{APP_NAME, CATALOG, Category, GameId, GameInfo, search};
 
 use crate::achievements::{self, Achievements, Progress};
 use crate::daily::{self, Daily, Day};
+use crate::favorites::Favorites;
 use crate::game::{Game, create_game};
 use crate::gamepad::Gamepads;
 use crate::look::{BoardTheme, CardBack, ShogiPieces};
@@ -32,6 +35,10 @@ pub struct GameForgeApp {
     notice: Option<Notice>,
     /// Presses from game controllers, fed in as key presses.
     gamepads: Gamepads,
+    /// The games marked as favorites.
+    favorites: Favorites,
+    /// What is typed in the Home screen's search box. Not saved.
+    search: String,
 }
 
 /// A short notice of newly earned achievements.
@@ -50,6 +57,7 @@ const NOTICE_SECONDS: f64 = 4.0;
 enum Screen {
     Home,
     Category(Category),
+    Favorites,
     Game(ActiveGame),
     Settings,
     Daily,
@@ -72,6 +80,8 @@ struct ActiveGame {
     recorded: bool,
     /// The day whose challenge this is, when opened from the Daily screen.
     daily: Option<Day>,
+    /// Where Back goes: the screen the game was opened from (Home for a search result).
+    back: Navigation,
 }
 
 impl ActiveGame {
@@ -122,6 +132,7 @@ impl ActiveGame {
 enum Navigation {
     Home,
     Category(Category),
+    Favorites,
     Game(GameId),
     /// Today's challenge of a game.
     DailyGame(GameId),
@@ -153,6 +164,8 @@ impl GameForgeApp {
             speaker: Speaker::default(),
             notice: None,
             gamepads: Gamepads::start(&creation_context.egui_ctx),
+            favorites: Favorites::load(creation_context.storage),
+            search: String::new(),
         };
         // Records saved before achievements existed earn theirs quietly.
         app.update_achievements();
@@ -206,9 +219,22 @@ impl GameForgeApp {
 
     fn navigate(&mut self, to: Navigation) {
         self.keep_open_game();
+        // A game opened from Favorites or a search on Home goes back there; any other to
+        // its category.
+        let came_from = match self.screen {
+            Screen::Favorites => Some(Navigation::Favorites),
+            Screen::Home => Some(Navigation::Home),
+            Screen::Category(_)
+            | Screen::Game(_)
+            | Screen::Settings
+            | Screen::Daily
+            | Screen::Achievements
+            | Screen::Stats { .. } => None,
+        };
         self.screen = match to {
             Navigation::Home => Screen::Home,
             Navigation::Category(category) => Screen::Category(category),
+            Navigation::Favorites => Screen::Favorites,
             Navigation::Game(id) => Screen::Game(ActiveGame {
                 info: id.info(),
                 game: self.saved.resume(id).unwrap_or_else(|| create_game(id)),
@@ -216,6 +242,7 @@ impl GameForgeApp {
                 tutorial_open: self.tutorials.first_visit(id),
                 recorded: false,
                 daily: None,
+                back: came_from.unwrap_or(Navigation::Category(id.info().category())),
             }),
             Navigation::DailyGame(id) => {
                 let day = Day::today();
@@ -226,6 +253,7 @@ impl GameForgeApp {
                     tutorial_open: self.tutorials.first_visit(id),
                     recorded: false,
                     daily: Some(day),
+                    back: Navigation::Daily,
                 })
             }
             Navigation::Daily => Screen::Daily,
@@ -262,10 +290,11 @@ impl eframe::App for GameForgeApp {
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let navigation = match &mut self.screen {
-            Screen::Home => home_screen(ui),
-            Screen::Category(category) => category_screen(ui, *category),
+            Screen::Home => home_screen(ui, &mut self.search, &mut self.favorites),
+            Screen::Category(category) => category_screen(ui, *category, &mut self.favorites),
+            Screen::Favorites => favorites_screen(ui, &mut self.favorites),
             Screen::Game(active) => {
-                let navigation = game_screen(ui, active);
+                let navigation = game_screen(ui, active, &mut self.favorites);
                 // `|` (not `||`) runs both, so a daily win is never skipped.
                 if active.record_outcome(&mut self.stats) | active.record_daily(&mut self.daily)
                     && let Some(text) = self.update_achievements()
@@ -299,6 +328,7 @@ impl eframe::App for GameForgeApp {
         self.tutorials.save(storage);
         self.daily.save(storage);
         self.achievements.save(storage);
+        self.favorites.save(storage);
     }
 }
 
@@ -334,7 +364,9 @@ fn tile_grid(ui: &mut Ui, add_tiles: impl FnOnce(&mut Ui)) {
     });
 }
 
-fn home_screen(ui: &mut Ui) -> Option<Navigation> {
+/// The Home screen: the search box, then the category tiles (with Favorites first), or the
+/// games matching the search while one is typed.
+fn home_screen(ui: &mut Ui, query: &mut String, favorites: &mut Favorites) -> Option<Navigation> {
     let mut navigation = None;
     top_bar(ui, APP_NAME, false, |ui| {
         // Right to left: Settings sits at the far right, then Stats, Achievements and Daily.
@@ -351,51 +383,172 @@ fn home_screen(ui: &mut Ui) -> Option<Navigation> {
             navigation = Some(Navigation::Daily);
         }
     });
+    let open_first = search_bar(ui, query);
+    if query.trim().is_empty() {
+        tile_grid(ui, |ui| {
+            navigation = navigation.or(home_tiles(ui, favorites));
+        });
+        return navigation;
+    }
+    let found = search(query);
+    if open_first && let Some(first) = found.first() {
+        return Some(Navigation::Game(first.id()));
+    }
+    if found.is_empty() {
+        egui::CentralPanel::default().show(ui, |ui| {
+            ui.label(format!("No games match \"{}\".", query.trim()));
+        });
+        return navigation;
+    }
     tile_grid(ui, |ui| {
-        for category in Category::ALL {
-            let count = format!("{} games", category.games().count());
-            let lines = [category.description(), count.as_str()];
-            if tile(
-                ui,
-                CATEGORY_TILE_SIZE,
-                Some(category),
-                category.name(),
-                &lines,
-            )
-            .clicked()
-            {
-                navigation = Some(Navigation::Category(category));
-            }
-        }
+        navigation = navigation.or(game_tiles(ui, found.iter().copied(), favorites));
     });
     navigation
 }
 
-fn category_screen(ui: &mut Ui, category: Category) -> Option<Navigation> {
+/// The search box under the Home screen's title bar. Ctrl+F (Cmd+F on a Mac) moves to it
+/// and Escape clears it.
+///
+/// # Returns
+///
+/// Whether Enter was pressed in it, to open the best match.
+fn search_bar(ui: &mut Ui, query: &mut String) -> bool {
+    let mut entered = false;
+    egui::Panel::top("search_bar").show(ui, |ui| {
+        ui.horizontal(|ui| {
+            let label = ui.label("Search");
+            let response = ui
+                .add(
+                    egui::TextEdit::singleline(query)
+                        .hint_text("Game name, kind of game or category")
+                        .desired_width(320.0),
+                )
+                .labelled_by(label.id);
+            if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::F)) {
+                response.request_focus();
+            }
+            entered = response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
+            if !query.is_empty() && (ui.button("Clear").clicked() || escape_pressed(ui)) {
+                query.clear();
+            }
+        });
+    });
+    entered
+}
+
+/// The Favorites tile and the category tiles.
+fn home_tiles(ui: &mut Ui, favorites: &Favorites) -> Option<Navigation> {
+    let mut navigation = None;
+    let count = format!("{} games", favorites.len());
+    let favorite_lines = if favorites.is_empty() {
+        [
+            "Press Favorite in a game, or right-click its tile, to keep it here",
+            "",
+        ]
+    } else {
+        ["The games you marked as favorites", count.as_str()]
+    };
+    if tile(ui, CATEGORY_TILE_SIZE, None, "Favorites", &favorite_lines).clicked() {
+        navigation = Some(Navigation::Favorites);
+    }
+    for category in Category::ALL {
+        let count = format!("{} games", category.games().count());
+        let lines = [category.description(), count.as_str()];
+        if tile(
+            ui,
+            CATEGORY_TILE_SIZE,
+            Some(category),
+            category.name(),
+            &lines,
+        )
+        .clicked()
+        {
+            navigation = Some(Navigation::Category(category));
+        }
+    }
+    navigation
+}
+
+/// A tile for each of `games` that opens it; right-clicking one adds it to the favorites or
+/// takes it off.
+fn game_tiles(
+    ui: &mut Ui,
+    games: impl Iterator<Item = &'static GameInfo>,
+    favorites: &mut Favorites,
+) -> Option<Navigation> {
+    let mut navigation = None;
+    for game in games {
+        let favorite = favorites.contains(game.id());
+        let lines = [
+            game.players(),
+            game.summary(),
+            if favorite { "Favorite" } else { "" },
+        ];
+        let response = tile(ui, GAME_TILE_SIZE, None, game.name(), &lines);
+        if response.clicked() {
+            navigation = Some(Navigation::Game(game.id()));
+        }
+        response.context_menu(|ui| {
+            let label = if favorite {
+                "Remove from Favorites"
+            } else {
+                "Add to Favorites"
+            };
+            if ui.button(label).clicked() {
+                favorites.toggle(game.id());
+                ui.close();
+            }
+        });
+    }
+    navigation
+}
+
+fn category_screen(
+    ui: &mut Ui,
+    category: Category,
+    favorites: &mut Favorites,
+) -> Option<Navigation> {
     let mut navigation = None;
     if top_bar(ui, category.name(), true, |_| {}) || escape_pressed(ui) {
         navigation = Some(Navigation::Home);
     }
     tile_grid(ui, |ui| {
-        for game in category.games() {
-            let lines = [game.players(), game.summary()];
-            if tile(ui, GAME_TILE_SIZE, None, game.name(), &lines).clicked() {
-                navigation = Some(Navigation::Game(game.id()));
-            }
-        }
+        navigation = navigation.or(game_tiles(ui, category.games(), favorites));
     });
     navigation
 }
 
-fn game_screen(ui: &mut Ui, active: &mut ActiveGame) -> Option<Navigation> {
-    // A daily challenge goes back to the Daily screen, any other game to its category.
-    let (back_to_category, title) = if active.daily.is_some() {
-        (Navigation::Daily, format!("Daily {}", active.info.name()))
+fn favorites_screen(ui: &mut Ui, favorites: &mut Favorites) -> Option<Navigation> {
+    let mut navigation = None;
+    if top_bar(ui, "Favorites", true, |_| {}) || escape_pressed(ui) {
+        navigation = Some(Navigation::Home);
+    }
+    if favorites.is_empty() {
+        egui::CentralPanel::default().show(ui, |ui| {
+            ui.label(
+                "No favorites yet. Press Favorite at the top of a game, or right-click a \
+                 game's tile, to keep it here.",
+            );
+        });
+        return navigation;
+    }
+    // Collected first: right-clicking a tile may change the favorites while they are drawn.
+    let games: Vec<&'static GameInfo> = favorites.games().collect();
+    tile_grid(ui, |ui| {
+        navigation = navigation.or(game_tiles(ui, games.into_iter(), favorites));
+    });
+    navigation
+}
+
+fn game_screen(
+    ui: &mut Ui,
+    active: &mut ActiveGame,
+    favorites: &mut Favorites,
+) -> Option<Navigation> {
+    let title = if active.daily.is_some() {
+        Cow::Owned(format!("Daily {}", active.info.name()))
     } else {
-        (
-            Navigation::Category(active.info.category()),
-            active.info.name().to_owned(),
-        )
+        Cow::Borrowed(active.info.name())
     };
     let back = top_bar(ui, &title, true, |ui| {
         if ui.button("Help").clicked() {
@@ -411,6 +564,15 @@ fn game_screen(ui: &mut Ui, active: &mut ActiveGame) -> Option<Navigation> {
         if ui.button("New game").clicked() || active.game.wants_restart() {
             active.game.new_game();
             active.recorded = false;
+        }
+        // Laid out right to left, so this sits left of New game and Help stays rightmost.
+        let id = active.info.id();
+        if ui
+            .selectable_label(favorites.contains(id), "Favorite")
+            .on_hover_text("Keep this game on the Home screen's Favorites")
+            .clicked()
+        {
+            favorites.toggle(id);
         }
     });
     egui::Panel::bottom("status_bar").show(ui, |ui| {
@@ -440,10 +602,10 @@ fn game_screen(ui: &mut Ui, active: &mut ActiveGame) -> Option<Navigation> {
             active.tutorial_open = false;
             active.help_open = false;
         } else {
-            return Some(back_to_category);
+            return Some(active.back);
         }
     }
-    back.then_some(back_to_category)
+    back.then_some(active.back)
 }
 
 /// Keyboard controls shared by every game, listed at the end of each Help window.
@@ -895,6 +1057,86 @@ mod tests {
         harness.get_by_label_contains("Choose Tournament to play three rounds");
     }
 
+    /// Type `text` into the Home screen's search box.
+    fn search_for(harness: &mut Harness<'_, GameForgeApp>, text: &str) {
+        harness
+            .get_by_role(egui::accesskit::Role::TextInput)
+            .click();
+        harness.run();
+        harness
+            .get_by_role(egui::accesskit::Role::TextInput)
+            .type_text(text);
+        harness.run();
+    }
+
+    #[test]
+    fn a_favorite_shows_on_home_and_its_game_goes_back_to_favorites() {
+        let mut harness = harness();
+        click(&mut harness, "Board Games");
+        click(&mut harness, "Go");
+        click(&mut harness, "Start playing");
+
+        click(&mut harness, "Favorite");
+        assert!(harness.state().favorites.contains(GameId::Go));
+        click(&mut harness, "Back");
+        click(&mut harness, "Back");
+        click(&mut harness, "Favorites");
+        click(&mut harness, "Go");
+        click(&mut harness, "Back");
+
+        assert!(matches!(harness.state().screen, Screen::Favorites));
+    }
+
+    #[test]
+    fn right_clicking_a_tile_adds_it_to_the_favorites() {
+        let mut harness = harness();
+        click(&mut harness, "Arcade");
+
+        harness.get_by_label("Snake").click_secondary();
+        harness.run();
+        click(&mut harness, "Add to Favorites");
+
+        assert!(harness.state().favorites.contains(GameId::Snake));
+    }
+
+    #[test]
+    fn searching_lists_matches_and_enter_opens_the_best_one() {
+        let mut harness = harness();
+
+        search_for(&mut harness, "sudoku");
+        harness.get_by_label("Math Sudoku");
+        assert!(
+            harness.query_by_label("Board Games").is_none(),
+            "results replace categories"
+        );
+        harness.key_press(Key::Enter);
+        harness.run();
+
+        let Screen::Game(active) = &harness.state().screen else {
+            panic!("Enter opens a game");
+        };
+        assert_eq!(active.info.id(), GameId::Sudoku);
+        click(&mut harness, "Start playing");
+        click(&mut harness, "Back");
+        assert!(matches!(harness.state().screen, Screen::Home));
+        assert_eq!(
+            harness.state().search,
+            "sudoku",
+            "the search is still there"
+        );
+        click(&mut harness, "Clear");
+        harness.get_by_label("Board Games");
+    }
+
+    #[test]
+    fn a_search_with_no_match_says_so() {
+        let mut harness = harness();
+
+        search_for(&mut harness, "zebra");
+
+        harness.get_by_label_contains("No games match");
+    }
+
     #[test]
     fn every_catalog_game_opens_with_help_and_returns_to_its_category() {
         let mut harness = harness();
@@ -1047,6 +1289,7 @@ mod tests {
             tutorial_open: false,
             recorded: false,
             daily: None,
+            back: Navigation::Home,
         };
         let set = |active: &mut ActiveGame, outcome, can_undo| {
             active.game = Box::new(Scripted {
@@ -1085,6 +1328,7 @@ mod tests {
             tutorial_open: false,
             recorded: false,
             daily: None,
+            back: Navigation::Home,
         };
 
         for (level, outcome) in [
@@ -1195,6 +1439,7 @@ mod tests {
             tutorial_open: false,
             recorded: false,
             daily: Some(today),
+            back: Navigation::Home,
         };
 
         // A win of another deal, such as one started from the level picker.
@@ -1221,6 +1466,7 @@ mod tests {
             tutorial_open: false,
             recorded: false,
             daily: None,
+            back: Navigation::Category(Category::Board),
         });
         harness.run();
 
