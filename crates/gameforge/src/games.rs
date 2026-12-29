@@ -52,6 +52,8 @@ pub mod pyramid;
 pub mod reversi;
 pub mod sea_battle;
 pub mod shogi;
+pub mod shogi_board;
+pub mod shogi_lessons;
 pub mod sliding;
 pub mod slitherlink;
 pub mod snake;

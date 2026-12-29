@@ -1,5 +1,6 @@
-//! What Chess Lessons and Go Lessons share: the lesson bar, the explanation above the
-//! board, the status line and the result. Each game adds only its own board.
+//! What Chess Lessons, Go Lessons and Shogi Lessons share: the lesson bar, the
+//! explanation above the board, the status line and the result. Each game adds only its
+//! own board.
 
 use eframe::egui::{RichText, Ui};
 use gameforge_core::lessons::{Course, Lesson, LessonError, Stage};

@@ -61,6 +61,7 @@ use crate::games::pyramid::PyramidGame;
 use crate::games::reversi::ReversiGame;
 use crate::games::sea_battle::SeaBattleGame;
 use crate::games::shogi::ShogiGame;
+use crate::games::shogi_lessons::ShogiLessonsGame;
 use crate::games::sliding::SlidingGame;
 use crate::games::slitherlink::SlitherlinkGame;
 use crate::games::snake::SnakeGame;
@@ -222,6 +223,7 @@ pub fn create_game(id: GameId) -> Box<dyn Game> {
         GameId::Snake => Box::new(SnakeGame::new(random_seed())),
         GameId::BrickBreaker => Box::new(BrickBreakerGame::new(random_seed())),
         GameId::BlockDrop => Box::new(BlockDropGame::new(random_seed())),
+        GameId::ShogiLessons => Box::<ShogiLessonsGame>::default(),
     }
 }
 
@@ -303,6 +305,7 @@ pub fn restore_game(id: GameId, saved: &str) -> Option<Box<dyn Game>> {
         GameId::Snake => load::<SnakeGame>(saved),
         GameId::BrickBreaker => load::<BrickBreakerGame>(saved),
         GameId::BlockDrop => load::<BlockDropGame>(saved),
+        GameId::ShogiLessons => load::<ShogiLessonsGame>(saved),
     }
 }
 

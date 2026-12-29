@@ -6,6 +6,19 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Shogi Lessons, beside Chess Lessons and Go Lessons: thirteen one-move lessons on a real
+  board covering how every piece moves, promotion, the dragon and horse, capturing and
+  dropping pieces, the pawn drop rules, check and checkmate. A wrong move is taken back,
+  and Hint and Show solution work as in the other lessons.
+- Shogi positions can be read from SFEN, the standard notation for shogi positions.
+
+### Fixed
+
+- In Shogi, clicking the opponent's hand no longer picks up the same kind of piece from
+  your own hand.
+
 ## [2.0.0] - 2026-12-25
 
 ### Added

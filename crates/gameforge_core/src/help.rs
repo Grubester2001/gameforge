@@ -1315,7 +1315,8 @@ pub(crate) const CHESS_PUZZLES: HelpContent = HelpContent {
 
 /// What both lesson courses share: how the steps, buttons and stats work.
 const LESSON_CONTROLS: &[&str] = &[
-    "Click a piece and then a square (chess), or click a point (Go), to make your move.",
+    "Click a piece and then a square (chess and shogi), or click a point (Go), to make \
+     your move. In shogi, click a piece in your hand and then an empty square to drop it.",
     "A move that does not do what the lesson asks is taken back; the status bar repeats \
      the task.",
     "Hint frames a right move. Show solution plays one for you.",
@@ -1363,6 +1364,31 @@ pub(crate) const GO_LESSONS: HelpContent = HelpContent {
         "When you are ready, play a real game of Go against the computer on its easiest \
          level.",
         "Go Problems are a good next step once two eyes make sense.",
+    ],
+};
+
+pub(crate) const SHOGI_LESSONS: HelpContent = HelpContent {
+    goal: "Learn the rules of shogi by playing them, one short lesson at a time.",
+    setup: &[
+        "Thirteen lessons, each a position with one rule to try: how every piece moves, \
+         promotion, the dragon and horse, capturing and dropping pieces, the pawn drop \
+         rules, check and checkmate.",
+        "You play Sente, at the bottom. The text above the board explains the rule; the \
+         status bar says what to do.",
+    ],
+    how_to_play: &[
+        "Read the lesson, then make a move that does what it asks.",
+        "When a piece can promote, buttons above the board ask whether to promote it.",
+        "When the move is right, the board shows it and the status bar says why it works. \
+         Press Next for the following lesson.",
+    ],
+    controls: LESSON_CONTROLS,
+    scoring: &["Finishing the last lesson counts as a win in the stats."],
+    tips: &[
+        "The pieces are written as set in Settings: kanji with English names, kanji alone \
+         or English letters.",
+        "When you are ready, play a real game of Shogi against the computer on its easiest \
+         level.",
     ],
 };
 

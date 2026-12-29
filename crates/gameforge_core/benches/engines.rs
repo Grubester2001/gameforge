@@ -36,7 +36,7 @@ use gameforge_core::minesweeper::{BoardConfig, Minesweeper};
 use gameforge_core::morris::Morris;
 use gameforge_core::poker::{Spot, equity, evaluate};
 use gameforge_core::reversi::Reversi;
-use gameforge_core::shogi::Shogi;
+use gameforge_core::shogi::{Position as ShogiPosition, Shogi};
 use gameforge_core::sliding::SlidingPuzzle;
 use gameforge_core::snake::{Direction, Snake};
 use gameforge_core::spades::{Phase, Spades};
@@ -191,6 +191,16 @@ fn puzzles(criterion: &mut Criterion) {
             bencher.iter(|| black_box(black_box(&lesson).solution_move()));
         });
     }
+    // The last lesson checks each move for checkmate, the costliest goal.
+    if let Ok(lesson) = Lesson::<Shogi>::new(Lesson::<Shogi>::count()) {
+        criterion.bench_function("shogi lesson (checkmate) solution move", |bencher| {
+            bencher.iter(|| black_box(black_box(&lesson).solution_move()));
+        });
+    }
+    let start = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+    criterion.bench_function("shogi sfen (starting position)", |bencher| {
+        bencher.iter(|| black_box(ShogiPosition::from_sfen(black_box(start))));
+    });
 }
 
 /// A search of the catalog, run on every key typed in the search box.

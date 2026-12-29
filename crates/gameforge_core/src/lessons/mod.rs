@@ -3,10 +3,12 @@
 //! Each step sets up a position, explains one rule and asks for a move that uses it, such
 //! as "castle" or "capture the white stone". A move that does not do what the step asks
 //! is refused with the board unchanged; the right move is played and the step is done.
-//! The same course logic serves every game through the [`Course`] trait.
+//! The same course logic serves every game (chess, Go and shogi) through the [`Course`]
+//! trait.
 
 pub mod chess;
 pub mod go;
+pub mod shogi;
 
 use std::fmt::Debug;
 

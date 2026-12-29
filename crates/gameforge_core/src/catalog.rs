@@ -139,6 +139,7 @@ pub enum GameId {
     Snake,
     BrickBreaker,
     BlockDrop,
+    ShogiLessons,
 }
 
 impl GameId {
@@ -327,7 +328,7 @@ const TABLE_GAMES: [&str; 3] = [
 ];
 
 /// Every game, ordered by [`GameId`] discriminant.
-pub static CATALOG: [GameInfo; 58] = {
+pub static CATALOG: [GameInfo; 59] = {
     use Category::{Arcade, Board, Brain, Card, LogicPuzzles, Word};
     use GameId as G;
     [
@@ -795,6 +796,14 @@ pub static CATALOG: [GameInfo; 58] = {
             "Fill rows with falling shapes to clear 40 lines",
             &help::BLOCK_DROP,
         ),
+        game(
+            G::ShogiLessons,
+            "Shogi Lessons",
+            Board,
+            SOLO,
+            "Learn shogi one piece and one rule at a time",
+            &help::SHOGI_LESSONS,
+        ),
     ]
 };
 
@@ -817,7 +826,7 @@ mod tests {
     fn every_category_has_games_and_every_game_has_a_category_in_all() {
         let counts: Vec<usize> = Category::ALL.iter().map(|c| c.games().count()).collect();
 
-        assert_eq!(counts, [16, 18, 9, 7, 5, 3]);
+        assert_eq!(counts, [16, 19, 9, 7, 5, 3]);
         assert_eq!(counts.iter().sum::<usize>(), CATALOG.len());
     }
 

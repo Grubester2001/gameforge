@@ -4,15 +4,15 @@ GameForge is a desktop command center for classic games. The home screen groups 
 categories (Card, Board, Brain, Logic Puzzles, Word Games and Arcade). Each game has a
 Help menu for new players.
 
-Status: 2.0.0. All 58 games in the catalog are playable:
+Status: 2.0.0 plus unreleased additions. All 59 games in the catalog are playable:
 Solitaire, FreeCell, Spider Solitaire, Pyramid, Three Peaks, War, Go Fish, Crazy Eights,
 Blackjack, Hearts, Spades, Euchre, Gin Rummy, Cribbage, Poker (Five-Card Draw), Texas Hold
 'em, Hangman, Word Search, Word Guess, Anagram, Letter Grid, Minesweeper, Sudoku, Math
 Sudoku, Killer Sudoku, Kakuro, Memory Match, Code Breaker, Chess Puzzles, Go Problems,
-Nonograms, Slitherlink, Tic-Tac-Toe, Connect Four, Chess, Chess Lessons, Shogi, Reversi,
-Checkers, Mancala, Nine Men's Morris, Gomoku, Hex, Dominoes, Dots and Boxes, Backgammon,
-Five Dice, Sea Battle, Go (9 x 9), Go Lessons, Lights Out, the 15 Puzzle, Number Merge,
-Tower of Hanoi, Tile Pairs, Snake, Brick Breaker and Block Drop. Downloads for Windows and
+Nonograms, Slitherlink, Tic-Tac-Toe, Connect Four, Chess, Chess Lessons, Shogi, Shogi
+Lessons, Reversi, Checkers, Mancala, Nine Men's Morris, Gomoku, Hex, Dominoes, Dots and
+Boxes, Backgammon, Five Dice, Sea Battle, Go (9 x 9), Go Lessons, Lights Out, the 15
+Puzzle, Number Merge, Tower of Hanoi, Tile Pairs, Snake, Brick Breaker and Block Drop. Downloads for Windows and
 Linux are on the GitHub Releases page. The roadmap lives in the "GameForge roadmap" Claude
 document.
 

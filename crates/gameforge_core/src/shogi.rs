@@ -425,13 +425,7 @@ pub struct Position {
 impl Default for Position {
     /// The standard starting position.
     fn default() -> Self {
-        let mut position = Self {
-            board: [None; SQUARES],
-            hands: [[0; 7]; 2],
-            kings: [0; 2],
-            side: SENTE,
-            hash: 0,
-        };
+        let mut position = Self::empty();
         let back = [
             Kind::Lance,
             Kind::Knight,
@@ -458,7 +452,183 @@ impl Default for Position {
     }
 }
 
+/// Most of one kind a hand can hold: all 18 pawns. The hash keys cover counts up to this.
+const MOST_IN_HAND: u8 = 18;
+
+/// Why an SFEN string could not be read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum SfenError {
+    /// The board, the side to move or the hands is missing.
+    #[error("an SFEN needs a board, a side to move and the hands")]
+    MissingField,
+    /// The board is not 9 rows of 9 squares.
+    #[error("the board must be 9 rows of 9 squares")]
+    BadBoard,
+    /// A letter that names no piece, or a piece that cannot promote marked "+".
+    #[error("'{0}' is not a piece")]
+    BadPiece(char),
+    /// Each player needs exactly one king.
+    #[error("each player needs exactly one king")]
+    Kings,
+    /// The side to move is not "b" (Sente) or "w" (Gote).
+    #[error("the side to move must be b or w")]
+    BadSide,
+    /// The hands are not "-" or counts and letters such as "2Pb", or hold too many.
+    #[error("the pieces in hand cannot be read")]
+    BadHand,
+}
+
+/// The owner and kind an SFEN letter names: capitals are Sente's, small letters Gote's.
+fn sfen_piece(letter: char) -> Result<(u8, Kind), SfenError> {
+    let owner = if letter.is_ascii_uppercase() {
+        SENTE
+    } else {
+        GOTE
+    };
+    let kind = match letter.to_ascii_uppercase() {
+        'P' => Kind::Pawn,
+        'L' => Kind::Lance,
+        'N' => Kind::Knight,
+        'S' => Kind::Silver,
+        'G' => Kind::Gold,
+        'B' => Kind::Bishop,
+        'R' => Kind::Rook,
+        'K' => Kind::King,
+        _ => return Err(SfenError::BadPiece(letter)),
+    };
+    Ok((owner, kind))
+}
+
 impl Position {
+    /// A board with no pieces, Sente to move.
+    const fn empty() -> Self {
+        Self {
+            board: [None; SQUARES],
+            hands: [[0; 7]; 2],
+            kings: [0; 2],
+            side: SENTE,
+            hash: 0,
+        }
+    }
+
+    /// Read a position written in SFEN, the usual notation for shogi positions: the rows
+    /// from the top, each from file 9 to file 1 (capitals for Sente, small letters for
+    /// Gote, "+" before a promoted piece, a digit for that many empty squares), then "b"
+    /// or "w" for Sente or Gote to move, then the pieces in hand ("-" for none, or counts
+    /// and letters such as "2Pb"). A move number may follow and is ignored.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`SfenError`] saying which part could not be read.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use gameforge_core::shogi::{Kind, Position, SENTE};
+    ///
+    /// let position = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b G 1")?;
+    /// assert_eq!(position.in_hand(SENTE, Kind::Gold), 1);
+    /// # Ok::<(), gameforge_core::shogi::SfenError>(())
+    /// ```
+    pub fn from_sfen(sfen: &str) -> Result<Self, SfenError> {
+        let mut fields = sfen.split_whitespace();
+        let (Some(board), Some(side), Some(hands)) = (fields.next(), fields.next(), fields.next())
+        else {
+            return Err(SfenError::MissingField);
+        };
+        let mut position = Self::empty();
+        position.read_board(board)?;
+        match side {
+            "b" => {}
+            "w" => {
+                position.side = GOTE;
+                position.hash ^= KEYS.side;
+            }
+            _ => return Err(SfenError::BadSide),
+        }
+        position.read_hands(hands)?;
+        Ok(position)
+    }
+
+    /// Place the pieces of an SFEN board on this empty board.
+    fn read_board(&mut self, board: &str) -> Result<(), SfenError> {
+        let rows: Vec<&str> = board.split('/').collect();
+        if rows.len() != SIZE {
+            return Err(SfenError::BadBoard);
+        }
+        let mut kings = [0; 2];
+        for (row, text) in rows.into_iter().enumerate() {
+            let mut column = 0;
+            let mut promoted = false;
+            for symbol in text.chars() {
+                match (symbol, symbol.to_digit(10)) {
+                    (_, Some(empty @ 1..=9)) if !promoted => {
+                        // `as usize` is safe: the digit is at most 9.
+                        column += empty as usize;
+                    }
+                    ('+', None) if !promoted => promoted = true,
+                    (letter, None) if column < SIZE => {
+                        let (owner, kind) = sfen_piece(letter)?;
+                        let kind = if promoted {
+                            kind.promoted().ok_or(SfenError::BadPiece(letter))?
+                        } else {
+                            kind
+                        };
+                        if kind == Kind::King {
+                            kings[usize::from(owner)] += 1;
+                        }
+                        self.put(owner, kind, row * SIZE + column);
+                        column += 1;
+                        promoted = false;
+                    }
+                    _ => return Err(SfenError::BadBoard),
+                }
+            }
+            if column != SIZE || promoted {
+                return Err(SfenError::BadBoard);
+            }
+        }
+        if kings == [1, 1] {
+            Ok(())
+        } else {
+            Err(SfenError::Kings)
+        }
+    }
+
+    /// Add the pieces of an SFEN hand field, such as "-" or "2Pb", to the hands.
+    fn read_hands(&mut self, hands: &str) -> Result<(), SfenError> {
+        if hands == "-" {
+            return Ok(());
+        }
+        // The count read so far before a letter; `None` means a single piece.
+        let mut count: Option<u8> = None;
+        for symbol in hands.chars() {
+            if let Some(digit) = symbol.to_digit(10) {
+                let digit = u8::try_from(digit).map_err(|_| SfenError::BadHand)?;
+                let tens = count
+                    .unwrap_or(0)
+                    .checked_mul(10)
+                    .ok_or(SfenError::BadHand)?;
+                count = Some(tens.saturating_add(digit));
+                continue;
+            }
+            let (owner, kind) = sfen_piece(symbol).map_err(|_| SfenError::BadHand)?;
+            let index = kind.hand_index().ok_or(SfenError::BadHand)?;
+            let wanted = count.take().unwrap_or(1);
+            let held = self.hands[usize::from(owner)][index];
+            if wanted == 0 || held.saturating_add(wanted) > MOST_IN_HAND {
+                return Err(SfenError::BadHand);
+            }
+            for _ in 0..wanted {
+                self.change_hand(owner, index, true);
+            }
+        }
+        if count.is_some() {
+            return Err(SfenError::BadHand);
+        }
+        Ok(())
+    }
+
     /// The piece on `square`, if any.
     #[must_use]
     pub fn piece(&self, square: u8) -> Option<Piece> {
@@ -951,12 +1121,17 @@ impl Shogi {
     /// A game from the starting position.
     #[must_use]
     pub fn new() -> Self {
-        let position = Position::default();
+        Self::from_position(Position::default())
+    }
+
+    /// A game that starts from `position`, such as one read with [`Position::from_sfen`].
+    #[must_use]
+    pub fn from_position(position: Position) -> Self {
         Self {
             history: vec![Visited {
                 hash: position.hash,
                 side: position.side,
-                in_check: false,
+                in_check: position.in_check(),
             }],
             position,
             moves: Vec::new(),
@@ -1114,13 +1289,7 @@ mod tests {
 
     /// A position from (row, column, owner, kind) placements, with hands, `side` to move.
     fn setup(pieces: &[(usize, usize, u8, Kind)], hands: [[u8; 7]; 2], side: u8) -> Position {
-        let mut position = Position {
-            board: [None; SQUARES],
-            hands: [[0; 7]; 2],
-            kings: [0; 2],
-            side: SENTE,
-            hash: 0,
-        };
+        let mut position = Position::empty();
         for &(row, column, owner, kind) in pieces {
             position.put(owner, kind, row * SIZE + column);
         }
@@ -1398,5 +1567,71 @@ mod tests {
             }
         }
         assert_eq!(game.outcome(), Some(Outcome::Repetition));
+    }
+
+    #[test]
+    fn the_starting_sfen_is_the_starting_position() -> Result<(), SfenError> {
+        let start = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+
+        assert_eq!(Position::from_sfen(start)?, Position::default());
+        Ok(())
+    }
+
+    #[test]
+    fn sfen_reads_promotions_hands_and_the_side_to_move() -> Result<(), SfenError> {
+        let position = Position::from_sfen("4k4/9/9/9/4+B4/9/9/9/4K4 w 2Pb")?;
+
+        assert_eq!(
+            position.piece(40),
+            Some(Piece {
+                owner: SENTE,
+                kind: Kind::Horse
+            })
+        );
+        assert_eq!(position.side_to_move(), GOTE);
+        assert_eq!(position.in_hand(SENTE, Kind::Pawn), 2);
+        assert_eq!(position.in_hand(GOTE, Kind::Bishop), 1);
+        let same = setup(
+            &[
+                (0, 4, GOTE, Kind::King),
+                (4, 4, SENTE, Kind::Horse),
+                (8, 4, SENTE, Kind::King),
+            ],
+            [[2, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1, 0]],
+            GOTE,
+        );
+        assert_eq!(position.hash(), same.hash());
+        Ok(())
+    }
+
+    #[test]
+    fn broken_sfen_is_refused_with_the_reason() {
+        let cases = [
+            ("4k4/9/9/9/9/9/9/9/4K4 b", SfenError::MissingField),
+            ("4k4/9/9/9/9/9/9/4K4 b -", SfenError::BadBoard),
+            ("4k4/9/9/9/9/9/9/9/4K5 b -", SfenError::BadBoard),
+            ("4k4/9/9/9/9/9/9/9/4K3+ b -", SfenError::BadBoard),
+            ("4k4/9/9/9/4X4/9/9/9/4K4 b -", SfenError::BadPiece('X')),
+            ("4k4/9/9/9/4+G4/9/9/9/4K4 b -", SfenError::BadPiece('G')),
+            ("9/9/9/9/9/9/9/9/4K4 b -", SfenError::Kings),
+            ("4k4/9/9/9/9/9/9/9/4K4 x -", SfenError::BadSide),
+            ("4k4/9/9/9/9/9/9/9/4K4 b K", SfenError::BadHand),
+            ("4k4/9/9/9/9/9/9/9/4K4 b 19P", SfenError::BadHand),
+            ("4k4/9/9/9/9/9/9/9/4K4 b 2", SfenError::BadHand),
+        ];
+        for (sfen, error) in cases {
+            assert_eq!(Position::from_sfen(sfen), Err(error), "{sfen}");
+        }
+    }
+
+    #[test]
+    fn a_game_from_a_position_starts_there() -> Result<(), SfenError> {
+        let position = Position::from_sfen("4k4/9/9/9/9/9/9/9/4K4 b G 1")?;
+        let game = Shogi::from_position(position);
+
+        assert_eq!(*game.position(), position);
+        assert_eq!(game.moves(), []);
+        assert_eq!(game.outcome(), None);
+        Ok(())
     }
 }
